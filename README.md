@@ -146,6 +146,10 @@ settings show a Debug group; players without it never see any of it:
 - **Testing:** scramble the bags with a seed (Drift, Minimal, Full or Maximal; the same seed on the same
   sorted bag makes the same mess), then let auto-sort clean up. An optional status line under the bag's
   search box shows what the last sort cost (hover for details), and the section lists recent sorts.
+- **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10; players always get 1. For
+  finding how many the game takes before it starts dropping moves. Read the results with
+  `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager.lua>` (per lane count: sorts, swaps per second,
+  the game's answer time, drops).
 - **Tools:** `Auto-sort status` (what auto-sort is waiting for, what the last sort cost), `Scan bags` (every
   item's class, subclass, quality, flags and weight in chat, saved for `dev/sim.lua` after a `/reload`),
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`.

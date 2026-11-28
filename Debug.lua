@@ -22,7 +22,7 @@ local Print = function(msg) ns.Print(msg) end
 -- The sort trace: every step of every sort (start, rounds, each move with both slots, waits and why, bag
 -- updates, how it ended), kept in DisorderItemManagerDB.sortTrace (the last 600 lines) for reading after a
 -- /reload. Recorded only while the debug addon is loaded (added 2026-11-27 to find a sort that never finished).
-local TRACE_MAX = 600
+local TRACE_MAX = 5000 -- a whole test session (swap lanes testing, 2026-11-27); ~100 bytes a line in the save
 function ns.SortTrace(...)
 	if not Settings.DebugOn() then
 		return
@@ -185,7 +185,64 @@ local function ScrambleTargets(modeName, seed)
 end
 
 local function RunLabel(run)
-	return run.kind == "auto" and "Auto" or run.kind == "button" and "Button" or "Scramble"
+	return run.kind == "auto" and "Auto" or run.kind == "edit" and "Edit" or run.kind == "button" and "Button"
+		or "Scramble"
+end
+
+-- Everything about a sort on one line, for pasting (click the status text).
+local function RunCopyText(run)
+	local parts = { ("%s sort%s at %s: %d moves in %d rounds, %.1fs, %d swap lane%s"):format(RunLabel(run),
+		run.finished and "" or ", not finished,", run.at or "?", run.moves, run.rounds, run.seconds, run.lanes or 1,
+		(run.lanes or 1) == 1 and "" or "s") }
+	if run.dropPct then
+		parts[#parts + 1] = ("worst second -%.0f%%, %.0f fps, normally %.0f"):format(run.dropPct,
+			run.worstSecondFps, run.beforeFps)
+		parts[#parts + 1] = ("hitches %.1f/s"):format(run.hitchRate)
+		parts[#parts + 1] = ("worst frame %.0fms, normally %.0fms"):format(run.worstMs, run.normalMs)
+	end
+	return table.concat(parts, "; ")
+end
+
+-- WoW won't let an addon put text on the clipboard, so: a box with the text selected, for Ctrl+C.
+local copyBox
+function Debug.ShowCopyBox(text)
+	if not copyBox then
+		local f = CreateFrame("Frame", "DisorderItemManagerCopy", UIParent, "BackdropTemplate")
+		f:SetSize(560, 62)
+		f:SetPoint("CENTER", 0, 150)
+		f:SetFrameStrata("DIALOG")
+		f:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			tile = true, tileSize = 16, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
+		f:SetBackdropColor(0.05, 0.05, 0.05, 1)
+		f:EnableMouse(true)
+		tinsert(UISpecialFrames, "DisorderItemManagerCopy") -- Escape closes it
+		f.label = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		f.label:SetPoint("TOPLEFT", 10, -8)
+		f.label:SetText("Ctrl+C to copy, then Escape.")
+		local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+		close:SetPoint("TOPRIGHT", -2, -2)
+		f.box = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
+		f.box:SetPoint("BOTTOMLEFT", 16, 10)
+		f.box:SetPoint("BOTTOMRIGHT", -12, 10)
+		f.box:SetHeight(20)
+		f.box:SetAutoFocus(false)
+		f.box:SetMaxLetters(0)
+		f.box:SetScript("OnEscapePressed", function() f:Hide() end)
+		f.box:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
+		f.box:SetScript("OnTextChanged", function(self, typed)
+			if typed then -- read-only: typing puts the text back
+				self:SetText(f.text)
+				self:HighlightText()
+			end
+		end)
+		f:Hide()
+		copyBox = f
+	end
+	copyBox.text = text
+	copyBox.box:SetText(text)
+	copyBox:Show()
+	copyBox.box:SetFocus()
+	copyBox.box:HighlightText()
 end
 
 -- One short line for the bag: what ran, moves, time, worst-second drop, worst frame.
@@ -203,8 +260,8 @@ end
 -- The full detail, for the tooltip on the status text.
 local function BenchRunTooltip(run)
 	GameTooltip_SetTitle(GameTooltip, "Last sort: " .. RunLabel(run))
-	GameTooltip_AddNormalLine(GameTooltip, ("%d moves in %d rounds, %.1f seconds"):format(
-		run.moves, run.rounds, run.seconds))
+	GameTooltip_AddNormalLine(GameTooltip, ("%d moves in %d rounds, %.1f seconds, %d swap lane%s"):format(
+		run.moves, run.rounds, run.seconds, run.lanes or 1, (run.lanes or 1) == 1 and "" or "s"))
 	if run.dropPct then
 		GameTooltip_AddNormalLine(GameTooltip, ("Worst second: -%.0f%% (%.0f fps, normally %.0f)"):format(
 			run.dropPct, run.worstSecondFps, run.beforeFps))
@@ -212,6 +269,7 @@ local function BenchRunTooltip(run)
 		GameTooltip_AddNormalLine(GameTooltip, ("Worst frame: %.0fms (normally %.0fms)"):format(
 			run.worstMs, run.normalMs))
 	end
+	GameTooltip_AddInstructionLine(GameTooltip, "Click to copy")
 end
 
 -- The status text: one line in the strip between the bag's search box and its first row.
@@ -251,6 +309,13 @@ local function Readout()
 		end
 	end)
 	readout:SetScript("OnLeave", GameTooltip_Hide)
+	readout:SetScript("OnMouseUp", function()
+		local run = ns.Sort.lastRun or (DisorderItemManagerDB.benchHistory or {})[1]
+		if run then
+			GameTooltip_Hide()
+			Debug.ShowCopyBox(RunCopyText(run))
+		end
+	end)
 	readout:Hide()
 	return readout
 end
@@ -389,6 +454,16 @@ local function BuildToolsPage(page)
 	page.mute = Tool("Mute test", "Mutes the item pick-up and put-down sounds for 15 seconds, to check muting works.",
 		function() ns.Sound.Test() end, GAP_GROUP)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
+	-- Swap lanes (user, 2026-11-27): how many of our swaps may wait for the game at once. Players always get 1;
+	-- this is for finding where the game starts dropping moves. Watch for red that stays.
+	LabeledBox(page, place, GAP_GROUP, "Swap lanes", "How many swaps may wait for the game at once, 1 to 10. Players "
+		.. "always get 1. Each sort's trace records the lanes it ran with.",
+		function() return DisorderItemManagerDB.swapLanes or 1 end,
+		function(n)
+			n = math.floor(math.max(1, math.min(10, n)))
+			DisorderItemManagerDB.swapLanes = n > 1 and n or nil
+			ns.SortTrace("swap lanes set to", n)
+		end)
 	page.clearTrace = Tool("Clear sort trace", "Empties the sort trace (every step of every sort, kept for reading "
 		.. "after a /reload).", function()
 		DisorderItemManagerDB.sortTrace = nil

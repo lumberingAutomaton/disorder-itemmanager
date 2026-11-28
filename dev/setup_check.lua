@@ -590,6 +590,12 @@ assert(not buttons[2].DisorderLockMark.shown, "a red overlay without the debug a
 contents[2].isLocked = nil
 print("files section OK")
 print("red overlay on locked items OK")
+-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
+ns.Debug.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
+assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",
+	"the copy box didn't show the text")
+DisorderItemManagerCopy:Hide()
+print("copy box OK")
 
 -- The weight popup: the levels that apply, most specific first; the winner marked; Add only above it.
 ns.Bags.SpecialBagItem = function() return false end

@@ -193,6 +193,7 @@ bit = { band = function(a, b) return a & b end }
 ClearCursor = function() cursor = nil end
 InCombatLockdown = function() return false end
 GetTime = function() return now end
+date = os.date
 -- A fake clock that advances 0.3ms per reading, so streaming spreads swaps over several frames.
 local fakeMs = 0
 debugprofilestop = function() fakeMs = fakeMs + 0.3 return fakeMs end
@@ -780,6 +781,20 @@ print("edit sort after a big reshuffle: " .. Run(false, false, EditSort))
 assert(MostLocked <= 2, "more than one swap waited for the game at once (" .. MostLocked .. " slots)")
 Check(false)
 print(("edit sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
+
+-- Swap lanes (the debug addon's setting): with N lanes, never more than N swaps wait for the game at once, and the
+-- result is the same.
+for _, lanes in ipairs({ 2, 4, 6 }) do
+	ns.Settings = { DebugOn = function() return true end }
+	DisorderItemManagerDB.swapLanes = lanes
+	ShuffleMain()
+	MostLocked = 0
+	local r = Run(false, false, EditSort)
+	assert(MostLocked <= 2 * lanes, ("%d lanes: %d swaps waited at once"):format(lanes, MostLocked // 2))
+	Check(false)
+	print(("%d swap lanes: %s (at most %d waiting at once)"):format(lanes, r, MostLocked // 2))
+end
+ns.Settings, DisorderItemManagerDB.swapLanes = nil, nil
 
 -- A slot the game never unlocks: the sort leaves that item where it is, says nothing, sorts everything else
 -- around it and finishes; the next sort finds nothing to do.

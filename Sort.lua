@@ -17,7 +17,8 @@ local UPDATE_TIMEOUT = 2  -- seconds to wait for the game to confirm a move
 local CURSOR_TIMEOUT = 3  -- seconds to wait for the user to drop something from the cursor
 local MAX_MOVES = 1000
 local MAX_REPEATS = 3     -- same batch this many times in a row = stuck
-local MAX_IN_FLIGHT = 1   -- our swaps waiting for the game at once (2026-11-27). Every lockup today had several
+local MAX_IN_FLIGHT = 1   -- our swaps waiting for the game at once, for players (2026-11-27). The debug addon can
+                          -- set more, "swap lanes" (Debug > Tools), to find how many the game takes. Every lockup had several
                           -- swaps waiting at once: one went unanswered and every swap sent behind it was lost too,
                           -- each leaving its items locked until a client restart. Auto-sort, which never failed,
                           -- in effect has one at a time. (Bag Master allows 4; we tried 4 and lost 4.)
@@ -30,6 +31,7 @@ local moves, rounds, startedAt, lastKey, repeats
 local waitingForUpdate, waitStarted, cursorSince
 local flying, flyingSince, lastLandCheck -- our swaps sent and not yet landed (see Fly), and since when
 local skipTraced -- locked slots this sort has already noted in the trace
+local sortWhy, sortLanes -- this sort's kind ("edit", or nil) and swap lanes, for its record
 
 -- The debug addon's sort trace (Debug.lua, ns.SortTrace): what the sort does, step by step. Nothing without it.
 local function Trace(...)
@@ -434,7 +436,8 @@ local function Stop(msg, success)
 		local seconds = GetTime() - startedAt
 		local beforeFps = perfBase and 1 / perfBase or 0
 		local run = {
-			kind = wasScramble and "scramble" or (quiet and "auto" or "button"),
+			kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
+			lanes = sortLanes, at = date("%H:%M:%S"),
 			moves = moves, rounds = rounds, seconds = seconds, ourMs = cpuMs,
 			worstMs = perfWorst * 1000,
 			normalMs = perfBase and perfBase * 1000 or 0,
@@ -533,6 +536,16 @@ local function Fly(move)
 	flyingSince = GetTime()
 end
 
+-- Swap lanes: how many of our swaps may wait for the game at once. 1 for players; the debug addon's Tools section
+-- can set more (DisorderItemManagerDB.swapLanes) to test where the game starts dropping moves (user, 2026-11-27).
+local function Lanes()
+	local settings = ns.Settings
+	if settings and settings.DebugOn and settings.DebugOn() then
+		return DisorderItemManagerDB.swapLanes or MAX_IN_FLIGHT
+	end
+	return MAX_IN_FLIGHT
+end
+
 -- Drop the swaps that have landed: both slots hold what they should and neither is locked.
 local function Land(slots)
 	if not flying then
@@ -554,6 +567,9 @@ local function Land(slots)
 		if not landed then
 			still[#still + 1] = f
 		end
+	end
+	if #still < #flying then
+		Trace("landed", #flying - #still, "still waiting", #still)
 	end
 	flying = #still > 0 and still or nil
 end
@@ -844,7 +860,7 @@ Sort.sender:SetScript("OnUpdate", function(self)
 			return
 		end
 		-- No more than MAX_IN_FLIGHT of our swaps waiting for the game at once.
-		if WaitingToLand(MAX_IN_FLIGHT) then
+		if WaitingToLand(Lanes()) then
 			break
 		end
 		local i = sending.i
@@ -916,7 +932,8 @@ function Sort.Start(isQuiet, why)
 	ns.Sound.MuteItemSounds()
 	moves, rounds, startedAt, lastKey, repeats = 0, 0, GetTime(), nil, 0
 	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced = false, nil, nil, false, nil, {}
-	Trace("start", quiet and "auto" or why or "button", mode)
+	sortWhy, sortLanes = why, Lanes()
+	Trace("start", quiet and "auto" or why or "button", mode, "lanes", sortLanes)
 	ticker = C_Timer.NewTicker(TICK, Step)
 	ns.OnSortStateChanged()
 end
