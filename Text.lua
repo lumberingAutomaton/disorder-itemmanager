@@ -34,6 +34,7 @@ ns.TEXT = {
 	KeepSaveButton = "Pin",
 	UnkeepSaveButton = "Unpin",
 	UndoButton = "Undo",
+	ApplyButton = "Apply",         -- Order: sort the bags to the list (nothing moves while Ordering is open until then)
 
 	-- The rule that keeps items out of reagent and profession bags.
 	KeepOutRule = "Keep out of special bags",

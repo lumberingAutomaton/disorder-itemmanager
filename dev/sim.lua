@@ -94,6 +94,7 @@ local now, cursor = 0, nil
 local locked = {} -- slot -> when the game answers and unlocks it
 local LAND_DELAY = 0.1 -- seconds from a move to the game's answer
 MostLocked = 0 -- the most slots of ours waiting for the game at once (two per swap)
+SentThisFrame, MostPerFrame = 0, 0 -- swaps sent in the frame being drawn, and the most in any one frame
 local stuckLocked = {} -- slots the game never unlocks (a dropped move): only a client restart frees them
 local function Key(b, s) return b * 100 + s end
 local tickFn
@@ -159,6 +160,7 @@ C_Container = {
 		local n = 0
 		for _ in pairs(locked) do n = n + 1 end
 		MostLocked = math.max(MostLocked, n)
+		SentThisFrame = SentThisFrame + 1
 		cursor = nil
 	end,
 	SplitContainerItem = function(b, s, n)
@@ -354,9 +356,11 @@ local function Run(quiet, interrupt, starter)
 		tickFn()
 		-- Frames drawn between ticks: run any OnUpdate handlers (the streaming sender).
 		for _ = 1, 3 do
+			SentThisFrame = 0
 			for _, f in ipairs(frames) do
 				if f.shown and f.OnUpdate then f:OnUpdate() end
 			end
+			MostPerFrame = math.max(MostPerFrame, SentThisFrame)
 		end
 		-- The game answers each move LAND_DELAY after it was made: those slots unlock and the bags-changed
 		-- event fires.
@@ -782,19 +786,53 @@ assert(MostLocked <= 2, "more than one swap waited for the game at once (" .. Mo
 Check(false)
 print(("edit sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
 
--- Swap lanes (the debug addon's setting): with N lanes, never more than N swaps wait for the game at once, and the
--- result is the same.
+-- Swap lanes per kind of sort (the debug addon's settings): an edit sort with N lanes fills them, never has more
+-- than N swaps waiting for the game, and gets the same result.
+ns.Settings = { DebugOn = function() return true end }
 for _, lanes in ipairs({ 2, 4, 6 }) do
-	ns.Settings = { DebugOn = function() return true end }
-	DisorderItemManagerDB.swapLanes = lanes
+	DisorderItemManagerDB.swapLanes = { edit = lanes }
 	ShuffleMain()
-	MostLocked = 0
+	MostLocked, MostPerFrame = 0, 0
 	local r = Run(false, false, EditSort)
 	assert(MostLocked <= 2 * lanes, ("%d lanes: %d swaps waited at once"):format(lanes, MostLocked // 2))
+	assert(MostLocked > 2, ("%d lanes: never more than one swap waited"):format(lanes))
 	Check(false)
-	print(("%d swap lanes: %s (at most %d waiting at once)"):format(lanes, r, MostLocked // 2))
+	print(("%d swap lanes: %s (at most %d waiting at once, %d sent in one frame)"):format(lanes, r, MostLocked // 2,
+		MostPerFrame))
 end
-ns.Settings, DisorderItemManagerDB.swapLanes = nil, nil
+-- One swap per frame: the lanes still fill, but no frame sends two.
+DisorderItemManagerDB.swapLanes, DisorderItemManagerDB.onePerFrame = { edit = 4 }, true
+ShuffleMain()
+MostLocked, MostPerFrame = 0, 0
+local onePer = Run(false, false, EditSort)
+assert(MostPerFrame == 1, MostPerFrame .. " swaps sent in one frame with one per frame on")
+assert(MostLocked > 2, "one per frame kept the lanes from filling")
+Check(false)
+print(("4 swap lanes, one per frame: %s (at most %d waiting at once)"):format(onePer, MostLocked // 2))
+DisorderItemManagerDB.onePerFrame = nil
+-- Each kind keeps its own lanes: the sort button still has 1 while edits have 4.
+ShuffleMain()
+MostLocked = 0
+Run(false, false)
+assert(MostLocked <= 2, "the sort button used the edit sorts' lanes")
+Check(false)
+-- An auto-sort that finds the bags open switches to the bags-open lanes.
+DisorderItemManagerDB.swapLanes = { hurry = 3 }
+ShuffleMain()
+MostLocked = 0
+Run(true, true)
+assert(MostLocked <= 6 and MostLocked > 2, "an auto-sort with the bags open didn't use its lanes: " .. MostLocked)
+Check(false)
+-- The one number for every kind (before 2026-11-28) still works, and setting one kind keeps it for the others.
+DisorderItemManagerDB.swapLanes = 3
+assert(ns.Sort.Lanes("auto") == 3 and ns.Sort.Lanes("button") == 3, "the old one-number lanes stopped applying")
+ns.Sort.SetTestLanes("edit", 5)
+assert(ns.Sort.Lanes("edit") == 5 and ns.Sort.Lanes("hurry") == 3, "setting one kind's lanes lost the others")
+-- Without the debug addon, every kind gets the players' lanes.
+ns.Settings = nil
+assert(ns.Sort.Lanes("edit") == 1 and not ns.Sort.OnePerFrame(), "test lanes applied without the debug addon")
+DisorderItemManagerDB.swapLanes = nil
+print("lanes per kind of sort OK")
 
 -- A slot the game never unlocks: the sort leaves that item where it is, says nothing, sorts everything else
 -- around it and finishes; the next sort finds nothing to do.
@@ -817,6 +855,37 @@ stuckLocked = {}
 Run(true)
 Check(false)
 print("stuck slot: sorted around it without a word, and sorted normally once it unlocked")
+
+-- The sort button after auto-sort (user, 2026-11-28: "clicking the sort button should do nothing now"): every sort
+-- uses the same order, so once auto-sort has sorted, the button finds nothing to do, also after loot and use.
+do
+	local mainSlots = {}
+	for b = 0, 4 do
+		if not IsSpecial(b) then
+			for s = 1, BAG_SIZES[b] do mainSlots[#mainSlots + 1] = { b, s } end
+		end
+	end
+	Run(true)
+	for event = 1, 30 do
+		-- One item used up, and one of another item arrives in the first free slot.
+		local filled, free = {}, nil
+		for _, p in ipairs(mainSlots) do
+			if bags[p[1]][p[2]] then filled[#filled + 1] = p elseif not free then free = p end
+		end
+		local used, from = filled[math.random(#filled)], filled[math.random(#filled)]
+		local c = {}
+		for k, v in pairs(bags[from[1]][from[2]]) do c[k] = v end
+		c.count = 1
+		bags[used[1]][used[2]] = nil
+		if free then bags[free[1]][free[2]] = c end
+		Run(true)
+		local again = Run(false)
+		assert(again:find("^already sorted"), ("event %d: the sort button moved things after auto-sort: %s"):format(event,
+			again))
+	end
+	Check(false)
+	print("sort button after auto-sort: nothing to do, after each of 30 loot-and-use events")
+end
 
 print(("in-flight check: %d waits for the game timed out"):format(NotLanded))
 assert(NotLanded == 0, "a swap didn't land the way Sort.lua predicted")

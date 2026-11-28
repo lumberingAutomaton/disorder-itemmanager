@@ -17,11 +17,13 @@ local UPDATE_TIMEOUT = 2  -- seconds to wait for the game to confirm a move
 local CURSOR_TIMEOUT = 3  -- seconds to wait for the user to drop something from the cursor
 local MAX_MOVES = 1000
 local MAX_REPEATS = 3     -- same batch this many times in a row = stuck
-local MAX_IN_FLIGHT = 1   -- our swaps waiting for the game at once, for players (2026-11-27). The debug addon can
-                          -- set more, "swap lanes" (Debug > Tools), to find how many the game takes. Every lockup had several
-                          -- swaps waiting at once: one went unanswered and every swap sent behind it was lost too,
-                          -- each leaving its items locked until a client restart. Auto-sort, which never failed,
-                          -- in effect has one at a time. (Bag Master allows 4; we tried 4 and lost 4.)
+-- Swap lanes: how many of our swaps may wait for the game at once, per kind of sort (see SortKind). Players get
+-- these; the debug addon can set others (Debug > Tools) to find what the game takes. All 1 since 2026-11-27: every
+-- lockup had several swaps waiting at once; one went unanswered and every swap sent behind it was lost too, each
+-- leaving its items locked until a client restart. Auto-sort, which never failed, in effect had one at a time.
+-- To be picked per kind from testing (TODO.md, group 1; the user's first guess: 2 closed, 6 open, 4 edits).
+local LANES = { auto = 1, hurry = 1, edit = 1, button = 1 }
+local ONE_PER_FRAME = false -- at most one swap sent per frame, however many lanes; makes no difference at 1 lane
 local LAND_WAIT = 2       -- seconds to wait for our swaps to land before carrying on around whatever is still locked
 local LAND_CHECK = 0.05   -- seconds between looks at the bags while waiting for swaps to land
 local SETTLE = 0.5        -- seconds after the last edit before its sort starts, so a burst of edits makes one sort
@@ -29,9 +31,12 @@ local SETTLE = 0.5        -- seconds after the last edit before its sort starts,
 local ticker
 local moves, rounds, startedAt, lastKey, repeats
 local waitingForUpdate, waitStarted, cursorSince
-local flying, flyingSince, lastLandCheck -- our swaps sent and not yet landed (see Fly), and since when
+local flying, lastLandCheck -- our swaps sent and not yet landed (see Fly)
 local skipTraced -- locked slots this sort has already noted in the trace
-local sortWhy, sortLanes -- this sort's kind ("edit", or nil) and swap lanes, for its record
+local sortWhy -- why this sort started ("edit", or nil), for its kind (SortKind)
+local lanesNoted, lanesPath -- the lanes last written to the trace, and every kind/lanes this sort ran with
+local held, unapplied = false, false -- Ordering holds edits until Apply; edits made since (see Sort.HoldEdits)
+
 
 -- The debug addon's sort trace (Debug.lua, ns.SortTrace): what the sort does, step by step. Nothing without it.
 local function Trace(...)
@@ -71,31 +76,100 @@ end
 
 -- Planning ------------------------------------------------------------------------------------
 
--- The full order (button sorts): lighter first, then by equipment set (so each set stays together),
--- then by category, then by item, then bigger stacks first. Same bag in, same layout out.
+-- Partial order, for every sort (user, 2026-11-28; it was auto-sort's order in 0.9-0.19, removed in 0.20 for
+-- the one exact order, and back because moves aren't free: a crafted bandage stack cost 17 moves and 5 seconds
+-- under the exact order, and every stuck swap came from sorts making many moves). The Ordering decides the order
+-- between entries; items under one entry keep their current order, identical stacks together and the partial
+-- stack last. An item gets an exact spot by having its own entry. Items not ordered yet share one block and keep
+-- their order too.
+-- Within a block: by where the item's group first appears (identical items stay together), then bigger stacks
+-- first, then where each stack is now.
 local function Compare(a, b)
 	if a.weight ~= b.weight then
 		return a.weight < b.weight
 	end
-	if a.equipmentSets ~= b.equipmentSets then
-		return a.equipmentSets < b.equipmentSets
-	end
-	if a.classID ~= b.classID then
-		return a.classID < b.classID
-	end
-	if a.subclassID ~= b.subclassID then
-		return a.subclassID < b.subclassID
-	end
-	if a.itemID ~= b.itemID then
-		return a.itemID < b.itemID
+	if a.groupFirst ~= b.groupFirst then
+		return a.groupFirst < b.groupFirst
 	end
 	if a.count ~= b.count then
 		return a.count > b.count
 	end
-	if a.sig ~= b.sig then
-		return a.sig < b.sig
-	end
 	return a.index < b.index
+end
+
+-- When an earlier block grows or shrinks by N, every later block's slots shift by N. Rather than slide a whole
+-- block along, move whole groups of identical items adding up to N from one end of the block to the other (the
+-- user's idea, 0.9.0): a block then costs about N moves, not one per item. For each block, try the current order,
+-- moving any one group to the front or back, and every rotation at group boundaries; keep whichever leaves the
+-- fewest slots holding the wrong thing. Identical stacks are never split. Benchmarked in dev/sim.lua as
+-- "stableFill2": 50-80% fewer moves on everyday events.
+local function BestBands(list, start, slots)
+	local out, i = {}, 1
+	while i <= #list do
+		local j = i
+		while j + 1 <= #list and list[j + 1].weight == list[i].weight do
+			j = j + 1
+		end
+		local groups, g = {}, nil
+		for k = i, j do
+			local item = list[k]
+			if not g or g.sig ~= item.sig then
+				g = { sig = item.sig, items = {} }
+				groups[#groups + 1] = g
+			end
+			g.items[#g.items + 1] = item
+		end
+		local bandStart = start + (i - 1)
+		local function Cost(order)
+			local pos, cost = bandStart, 0
+			for _, grp in ipairs(order) do
+				for _ = 1, #grp.items do
+					local sl = slots[pos]
+					if not (sl.item and sl.item.sig == grp.sig) then
+						cost = cost + 1
+					end
+					pos = pos + 1
+				end
+			end
+			return cost
+		end
+		local best, bestCost = groups, Cost(groups)
+		local function Try(order)
+			local cost = Cost(order)
+			if cost < bestCost then
+				best, bestCost = order, cost
+			end
+		end
+		for a = 1, #groups do
+			local front, back = { groups[a] }, {}
+			for c = 1, #groups do
+				if c ~= a then
+					front[#front + 1] = groups[c]
+					back[#back + 1] = groups[c]
+				end
+			end
+			back[#back + 1] = groups[a]
+			Try(front)
+			Try(back)
+		end
+		for k = 1, #groups - 1 do
+			local order = {}
+			for c = k + 1, #groups do
+				order[#order + 1] = groups[c]
+			end
+			for c = 1, k do
+				order[#order + 1] = groups[c]
+			end
+			Try(order)
+		end
+		for _, grp in ipairs(best) do
+			for _, item in ipairs(grp.items) do
+				out[#out + 1] = item
+			end
+		end
+		i = j + 1
+	end
+	return out
 end
 
 -- All stack merges for this round. For each item with two or more partial stacks, pair them up
@@ -140,10 +214,6 @@ local function MergeMoves(slots)
 	return batch
 end
 
--- Every sort, button or auto, uses the one full order (Compare above): every item always has the same spot.
--- (A partial order for auto-sorts, keeping equal-weight items where they were for fewer moves, was removed
--- in 0.20: user, 2026-11-26, "no partial sort".)
-
 -- The target signature for every position: floaters from the top, sinkers at the bottom.
 local function PlanTargets(slots)
 	local items = {}
@@ -154,6 +224,15 @@ local function PlanTargets(slots)
 			item.index = index
 			items[#items + 1] = item
 		end
+	end
+	local groupFirst = {}
+	for _, item in ipairs(items) do
+		if not groupFirst[item.sig] or item.index < groupFirst[item.sig] then
+			groupFirst[item.sig] = item.index
+		end
+	end
+	for _, item in ipairs(items) do
+		item.groupFirst = groupFirst[item.sig]
 	end
 	table.sort(items, Compare)
 
@@ -166,6 +245,8 @@ local function PlanTargets(slots)
 			sinkers[#sinkers + 1] = item
 		end
 	end
+	floaters = BestBands(floaters, 1, slots)
+	sinkers = BestBands(sinkers, #slots - #sinkers + 1, slots)
 
 	local targets = {}
 	for i, item in ipairs(floaters) do
@@ -437,7 +518,7 @@ local function Stop(msg, success)
 		local beforeFps = perfBase and 1 / perfBase or 0
 		local run = {
 			kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
-			lanes = sortLanes, at = date("%H:%M:%S"),
+			lanes = table.concat(lanesPath or {}, ", "), at = date("%H:%M:%S"),
 			moves = moves, rounds = rounds, seconds = seconds, ourMs = cpuMs,
 			worstMs = perfWorst * 1000,
 			normalMs = perfBase and perfBase * 1000 or 0,
@@ -447,9 +528,13 @@ local function Stop(msg, success)
 			finished = success or false,
 		}
 		trackUntil = GetTime() + 1
+		local startTraced = ("%.2f"):format(startedAt) -- matches the trace's start line, for dev/trace_report.lua
 		C_Timer.After(1.05, function()
 			run.worstSecondFps = perfMinWindowFps < math.huge and perfMinWindowFps or beforeFps
 			run.dropPct = beforeFps > 0 and math.max(0, (1 - run.worstSecondFps / beforeFps) * 100) or 0
+			Trace("cost of sort started", startTraced, "worst-frame-ms", ("%.0f"):format(run.worstMs), "normal-ms",
+				("%.0f"):format(run.normalMs), "worst-second-drop", ("%.0f"):format(run.dropPct), "hitches/s",
+				("%.1f"):format(run.hitchRate))
 			Sort.lastRun = run
 			DisorderItemManagerDB.benchHistory = DisorderItemManagerDB.benchHistory or {}
 			table.insert(DisorderItemManagerDB.benchHistory, 1, run)
@@ -515,12 +600,13 @@ end
 local ExecuteSwap
 
 -- Moves in flight (user, 2026-11-27): once a swap is sent, neither of its slots is touched again until the game
--- shows it landed, and no more than MAX_IN_FLIGHT swaps wait for the game at once. Each swap records what its two
--- slots should hold once it lands (bag*1000+slot -> { sig, count }).
+-- shows it landed, and no more swaps wait for the game at once than the sort has lanes (Sort.Lanes). Each swap
+-- records when it was sent and what its two slots should hold once it lands (bag*1000+slot -> { sig, count }).
 local function Fly(move)
 	local src, dst = move.src, move.dst
 	local si, di = src.item, dst.item
 	local f = {}
+	local flight = { at = GetTime(), slots = f }
 	if move.kind == "merge" then
 		-- Part (or all) of the source stack onto the destination stack of the same item.
 		local left = si.count - move.amount
@@ -532,18 +618,73 @@ local function Fly(move)
 		f[dst.bag * 1000 + dst.slot] = { sig = si.sig, count = si.count }
 	end
 	flying = flying or {}
-	flying[#flying + 1] = f
-	flyingSince = GetTime()
+	flying[#flying + 1] = flight
 end
 
--- Swap lanes: how many of our swaps may wait for the game at once. 1 for players; the debug addon's Tools section
--- can set more (DisorderItemManagerDB.swapLanes) to test where the game starts dropping moves (user, 2026-11-27).
-local function Lanes()
-	local settings = ns.Settings
-	if settings and settings.DebugOn and settings.DebugOn() then
-		return DisorderItemManagerDB.swapLanes or MAX_IN_FLIGHT
+-- The kind of sort running, which picks its swap lanes: auto-sort with the bags closed ("auto"), an auto-sort
+-- finishing at full speed because the bags opened ("hurry"), an Ordering edit ("edit"), or the sort button
+-- ("button", also a button click taking over an auto-sort, and the test bench's scramble).
+local function SortKind()
+	if quiet then
+		return hurry and "hurry" or "auto"
 	end
-	return MAX_IN_FLIGHT
+	return sortWhy == "edit" and "edit" or "button"
+end
+
+Sort.LANE_KINDS = { "auto", "hurry", "edit", "button" } -- in the order Debug > Tools lists them
+
+local function TestingOn()
+	local settings = ns.Settings
+	return settings and settings.DebugOn and settings.DebugOn()
+end
+
+-- Swap lanes for a kind of sort (the one running if none given). With the debug addon loaded, Debug > Tools can
+-- set each kind's lanes (DisorderItemManagerDB.swapLanes, by kind; one number for all before 2026-11-28).
+function Sort.Lanes(kind)
+	kind = kind or SortKind()
+	local test = TestingOn() and DisorderItemManagerDB.swapLanes
+	if type(test) == "number" then
+		return test
+	end
+	return type(test) == "table" and test[kind] or LANES[kind]
+end
+
+function Sort.SetTestLanes(kind, n)
+	local db = DisorderItemManagerDB
+	if type(db.swapLanes) ~= "table" then
+		local old = tonumber(db.swapLanes)
+		db.swapLanes = {}
+		for k in pairs(LANES) do
+			db.swapLanes[k] = old
+		end
+	end
+	db.swapLanes[kind] = n ~= LANES[kind] and n or nil
+	if not next(db.swapLanes) then
+		db.swapLanes = nil
+	end
+end
+
+-- At most one swap sent per frame (user, 2026-11-28): with several lanes, several swaps could go out in one
+-- frame, and each costs the game several ms (four at once pulled a crowded city's frame rate down). This keeps the
+-- lanes, so several still wait for the game at once, but sends them a frame apart. Debug > Tools can switch it.
+function Sort.OnePerFrame()
+	if TestingOn() and DisorderItemManagerDB.onePerFrame ~= nil then
+		return DisorderItemManagerDB.onePerFrame
+	end
+	return ONE_PER_FRAME
+end
+
+-- The trace (and the sort's record) get the kind, lanes and one-per-frame whenever they change: at the start, when
+-- the bags open mid-sort, when the button takes over, or when Debug > Tools changes them mid-sort.
+local function NoteLanes()
+	local kind = SortKind()
+	local lanes, perFrame = Sort.Lanes(kind), Sort.OnePerFrame()
+	local note = ("%s %d %s"):format(kind, lanes, perFrame and "one" or "any")
+	if note ~= lanesNoted then
+		lanesNoted = note
+		lanesPath[#lanesPath + 1] = ("%s %d%s"):format(kind, lanes, perFrame and " one per frame" or "")
+		Trace("lanes", kind, lanes, "per-frame", perFrame and "one" or "any")
+	end
 end
 
 -- Drop the swaps that have landed: both slots hold what they should and neither is locked.
@@ -555,10 +696,10 @@ local function Land(slots)
 	for _, sl in ipairs(slots) do
 		now[sl.bag * 1000 + sl.slot] = sl
 	end
-	local still = {}
+	local still, ages, t = {}, {}, GetTime()
 	for _, f in ipairs(flying) do
 		local landed = true
-		for key, e in pairs(f) do
+		for key, e in pairs(f.slots) do
 			local item = now[key] and now[key].item
 			if (item and item.sig or EMPTY) ~= e.sig or (item and item.count or 0) ~= e.count or (item and item.isLocked) then
 				landed = false
@@ -566,18 +707,22 @@ local function Land(slots)
 		end
 		if not landed then
 			still[#still + 1] = f
+		else
+			ages[#ages + 1] = ("%.0f"):format((t - f.at) * 1000)
 		end
 	end
-	if #still < #flying then
-		Trace("landed", #flying - #still, "still waiting", #still)
+	if #ages > 0 then
+		Trace("landed", #ages, "still waiting", #still, "ms", table.concat(ages, " "))
 	end
 	flying = #still > 0 and still or nil
 end
 
--- Wait for our swaps to land: true while still waiting (at most LAND_WAIT); after that, carry on: whatever is
--- still locked is planned around.
+-- Wait for our swaps to land: true while `need` or more are still waiting for the game. A swap not answered within
+-- LAND_WAIT is given up on (its slots, still locked, are planned around); each swap has its own clock, so with
+-- several lanes one lost swap doesn't hold up the others. Landings are looked for whenever any swap is waiting, so
+-- the answer times in the trace are true to within LAND_CHECK.
 local function WaitingToLand(need)
-	if not flying or #flying < need then
+	if not flying then
 		return false
 	end
 	local now = GetTime()
@@ -585,15 +730,35 @@ local function WaitingToLand(need)
 		lastLandCheck = now
 		Land((ns.Bags.Read()))
 	end
-	if not flying or #flying < need then
-		return false
+	if flying then
+		local still, gaveUp = {}, {}
+		for _, f in ipairs(flying) do
+			if now - f.at < LAND_WAIT then
+				still[#still + 1] = f
+			else
+				gaveUp[#gaveUp + 1] = f
+			end
+		end
+		if #gaveUp > 0 then
+			Trace("not landed after", LAND_WAIT, "s:", #gaveUp, "swaps; carrying on around them")
+			-- For each, whether its slots are still locked (stuck: the red that stays) or free but holding something
+			-- other than we expected (the swap went through; our expectation was off).
+			for _, f in ipairs(gaveUp) do
+				local parts, stuck = {}, false
+				for key, e in pairs(f.slots) do
+					local bag, slot = math.floor(key / 1000), key % 1000
+					local item = ns.Bags.ReadSlot(bag, slot)
+					stuck = stuck or (item and item.isLocked) or false
+					parts[#parts + 1] = ("%d/%d %s, holds %s x%d, expected x%d%s"):format(bag, slot,
+						item and item.isLocked and "locked" or "free", item and (item.link or item.itemID) or "nothing",
+						item and item.count or 0, e.count, (item and item.sig or EMPTY) == e.sig and "" or " of another item")
+				end
+				Trace("gave up on swap:", stuck and "stuck" or "unmatched", table.concat(parts, "; "))
+			end
+		end
+		flying = #still > 0 and still or nil
 	end
-	if now - flyingSince < LAND_WAIT then
-		return true
-	end
-	Trace("not landed after", LAND_WAIT, "s:", #flying, "swaps; carrying on around them")
-	flying = nil
-	return false
+	return flying ~= nil and #flying >= need
 end
 
 -- Is this slot locked right now (a swap of ours landing, an item in use, anything the game holds)?
@@ -843,6 +1008,7 @@ Sort.sender:SetScript("OnUpdate", function(self)
 	end
 	Sort.lastFrames = (Sort.lastFrames or 0) + 1
 	HurryIfBagsOpen() -- bags opened mid-stream: the rest goes out unpaced
+	NoteLanes()
 	-- Paced only for an auto-sort that isn't hurrying. A button sort, or one that took over an auto-sort
 	-- (Sort.Start), sends the rest at once.
 	local paced = quiet and not hurry
@@ -853,14 +1019,15 @@ Sort.sender:SetScript("OnUpdate", function(self)
 	end
 	local start = debugprofilestop()
 	local batch = sending.batch
+	local lanes, onePerFrame, sent = Sort.Lanes(), Sort.OnePerFrame(), 0
 	repeat
 		if InCombatLockdown() then
 			cpuMs = cpuMs + (debugprofilestop() - start)
 			CombatStop()
 			return
 		end
-		-- No more than MAX_IN_FLIGHT of our swaps waiting for the game at once.
-		if WaitingToLand(Lanes()) then
+		-- No more of our swaps waiting for the game at once than this kind of sort has lanes.
+		if WaitingToLand(lanes) then
 			break
 		end
 		local i = sending.i
@@ -876,6 +1043,7 @@ Sort.sender:SetScript("OnUpdate", function(self)
 		end
 		local before = debugprofilestop()
 		Execute(move)
+		sent = sent + 1
 		allowance = allowance - (debugprofilestop() - before)
 		if GetCursorInfo() then
 			if not HandleFailedMove(move, sending.keys[i]) then
@@ -887,7 +1055,10 @@ Sort.sender:SetScript("OnUpdate", function(self)
 		end
 		sending.i = i + 1
 		ReportProgress(#batch - i)
-	until sending.i > #batch or (paced and allowance < budget)
+	until sending.i > #batch or (paced and allowance < budget) or (onePerFrame and sent >= 1)
+	if sent > 1 then
+		Trace("sent", sent, "in one frame")
+	end
 	cpuMs = cpuMs + (debugprofilestop() - start)
 	if sending.i > #batch then
 		sending = nil
@@ -932,22 +1103,49 @@ function Sort.Start(isQuiet, why)
 	ns.Sound.MuteItemSounds()
 	moves, rounds, startedAt, lastKey, repeats = 0, 0, GetTime(), nil, 0
 	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced = false, nil, nil, false, nil, {}
-	sortWhy, sortLanes = why, Lanes()
-	Trace("start", quiet and "auto" or why or "button", mode, "lanes", sortLanes)
+	sortWhy, lanesNoted, lanesPath = why, nil, {}
+	unapplied = false -- any sort sorts to the list as it stands
+	Trace("start", quiet and "auto" or why or "button", mode)
+	NoteLanes()
 	ticker = C_Timer.NewTicker(TICK, Step)
 	ns.OnSortStateChanged()
 end
 
+-- Apply (user, 2026-11-28): while Ordering is open, edits don't sort. Every stuck swap came from sorts started by
+-- Ordering edits (never auto-sort or the sort button), and items moving while you click them was the other problem.
+-- Ordering holds edits while it shows (Sort.HoldEdits); its Apply button sorts (Sort.Apply). Auto-sort waits too
+-- (AutoSort.lua), so nothing moves until Apply. (held, unapplied: declared with the sort's state at the top.)
+
+function Sort.HoldEdits(on)
+	held = on
+end
+
+function Sort.EditsHeld()
+	return held
+end
+
+-- Edits made since the last Apply (Ordering's Apply button is enabled while there are some).
+function Sort.Unapplied()
+	return unapplied
+end
+
 -- A sort soon, to show the result of a change the player just made (an Ordering edit, the popup's Add, a History
 -- save loaded): bags open or not. It starts SETTLE seconds after the last change, so a burst of edits makes one
--- sort, and after any sort still running (which planned with the old rules).
+-- sort, and after any sort still running (which planned with the old rules). While Ordering holds edits, the
+-- change only waits for Apply.
 local sortWaiting, settleUntil = false, 0
 
-function Sort.StartSoon()
+function Sort.StartSoon(now)
 	if InCombatLockdown() then
 		return
 	end
-	settleUntil = GetTime() + SETTLE
+	if held and not now then
+		unapplied = true
+		ns.Settings.Refresh() -- Ordering's Apply button
+		return
+	end
+	unapplied = false
+	settleUntil = GetTime() + (now and 0 or SETTLE)
 	if sortWaiting then
 		return
 	end
@@ -963,6 +1161,11 @@ function Sort.StartSoon()
 		end
 	end
 	C_Timer.After(0.1, Try)
+end
+
+-- Ordering's Apply button: sort to the list as it stands now (after any sort still running).
+function Sort.Apply()
+	Sort.StartSoon(true)
 end
 
 -- Test bench: rearrange the normal bags into targets (one item signature or nil per normal-bag

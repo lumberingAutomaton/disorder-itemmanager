@@ -151,10 +151,22 @@ ns.Bags = {
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
 	SpecialBags = function() return {} end, KeepOutRules = function() return {} end, FillSpecialBags = function() return true end,
 }
-local sorts = 0
-ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.cancelled = true end,
-	StartSoon = function() sorts = sorts + 1 end, IsRunning = function() return false end,
-	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end }
+-- Sorts started; and Ordering's hold (nothing moves until Apply while it shows, like Sort.lua).
+local sorts, held, unapplied = 0, false, false
+ns.Sort = { Start = function() sorts, unapplied = sorts + 1, false end, Cancel = function() ns.cancelled = true end,
+	StartSoon = function(now)
+		if held and not now then unapplied = true return end
+		sorts, unapplied = sorts + 1, false
+	end,
+	Apply = function() ns.Sort.StartSoon(true) end,
+	HoldEdits = function(on) held = on end, EditsHeld = function() return held end,
+	Unapplied = function() return unapplied end,
+	IsRunning = function() return false end,
+	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end,
+	LANE_KINDS = { "auto", "hurry", "edit", "button" }, testLanes = {},
+	OnePerFrame = function() return DisorderItemManagerDB.onePerFrame or false end }
+ns.Sort.Lanes = function(kind) return ns.Sort.testLanes[kind] or 1 end
+ns.Sort.SetTestLanes = function(kind, n) ns.Sort.testLanes[kind] = n end
 ns.Popup = { Refresh = function() end, Open = function() ns.popupOpened = true end, Close = function() end,
 	BenchRefresh = function() end, BENCH_MODES = { "Drift" } }
 ns.AutoSort = { Resume = function() end, Delay = function() return 1.1 end, Status = function() ns.statusShown = true end }
@@ -201,7 +213,10 @@ RunTimers()
 local P = ns.Order.pane
 assert(DisorderItemManagerSettings.shown and S.currentTab == "Order", "the gear didn't open Ordering")
 assert(DisorderItemManagerDB.laidOut, "the first open wasn't remembered")
-assert(sorts > sortsBefore, "the first layout didn't sort")
+-- Nothing moves until Apply (user, 2026-11-28): the layout waits for it, and Apply sorts.
+assert(held and sorts == sortsBefore and P.apply.enabled, "the first layout sorted without Apply, or Apply is off")
+Click(P.apply)
+assert(sorts == sortsBefore + 1 and not P.apply.enabled, "Apply didn't sort, or stayed on with nothing to apply")
 assert(W.History()[1] and W.History()[1].kind == "created", "Start Fresh didn't add a Created entry")
 assert(cvars.combinedBags == "1", "Start Fresh didn't turn on Combined Backpack")
 assert(Plain(P.widenLabel.text):find("Combined Backpack"), "no notice on the page")
@@ -228,8 +243,10 @@ local function Choices()
 	for _, b in ipairs(P.widen) do if b.shown then labels[#labels + 1] = b.text end end
 	return table.concat(labels, "|")
 end
--- Start Fresh's order: the Hearthstone, the Empty Space, Gray Quality; everything else isn't ordered yet.
-assert(RowIds() == "item:6948 gap flag:gray", "fresh rows: " .. RowIds())
+-- Start Fresh's order: Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear, the Empty Space, Weapon,
+-- Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet.
+assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear gap class:2 class:4 class:9 class:7 flag:gray",
+	"fresh rows: " .. RowIds())
 -- A longer order for the rest of the walkthrough (Start Fresh's old ten groups), written directly.
 local function Rung(...)
 	local rules = {}
@@ -237,6 +254,7 @@ local function Rung(...)
 	return { rules = rules }
 end
 local function LongerOrder()
+	W.SetWeights({ sinkLine = 50, default = 50, items = {}, flags = {}, subclasses = {}, classes = {} })
 	W.WriteRankingList({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass", "0:7"), Rung("class", 0),
 		Rung("flag", "quest", "class", 12), Rung("flag", "unboundGear"), Rung("class", 1), { divider = true },
 		Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
@@ -300,7 +318,8 @@ sortsBefore = sorts
 Drag("class:7", 9)
 assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 gap class:2 class:7 "
 	.. "class:4 class:15 flag:gray", "Trade Goods above Armor: " .. RowIds())
-assert(sorts > sortsBefore and RowById("class:7").selected.shown, "a drop didn't sort, or didn't select the row")
+assert(sorts == sortsBefore and P.apply.enabled and RowById("class:7").selected.shown,
+	"a drop sorted without Apply, or didn't select the row")
 assert(Weight(contents[2]) < Weight(contents[15]), "trade goods don't sort before armor")
 -- A click right after the drop is the release, not a click.
 Click(RowById("class:4"))
@@ -338,7 +357,8 @@ local orderBefore = RowIds()
 Wait(1)
 sortsBefore = sorts
 Click(RowById("class:7").remove)
-assert(DisorderItemManagerDB.weights.classes[7] == nil and sorts > sortsBefore, "x didn't remove the rule and sort")
+assert(DisorderItemManagerDB.weights.classes[7] == nil and sorts == sortsBefore and P.apply.enabled,
+	"x didn't remove the rule, or sorted without Apply")
 local ghostRow
 for _, r in ipairs(OrderRows()) do if r.ghost then ghostRow = r end end
 assert(ghostRow and ghostRow.undo.shown and not ghostRow.remove.shown, "no greyed row with Undo")
@@ -383,7 +403,10 @@ sortsBefore = sorts
 SlotClick(2)
 assert(not ns.popupOpened, "a pick opened the weight popup")
 assert(RowIds():find("item:2589 class:7", 1, true), "the pick isn't right above Trade Goods: " .. RowIds())
-assert(RowById("item:2589").selected.shown and sorts > sortsBefore, "the new row isn't selected, or no sort")
+assert(RowById("item:2589").selected.shown and sorts == sortsBefore and P.apply.enabled,
+	"the new row isn't selected, or it sorted without Apply")
+Click(P.apply)
+assert(sorts == sortsBefore + 1, "Apply after picks didn't sort once")
 assert(Choices() == "Trade Goods/Cloth|Trade Goods", "widen choices: " .. Choices())
 assert(Plain(P.widenLabel.text) == "Sort item2589 as:", "widen heading: " .. P.widenLabel.text)
 P.widen[1].scripts.OnEnter(P.widen[1])
@@ -426,7 +449,8 @@ assert(DisorderItemManagerDB.weights.items[2002] == nil and DisorderItemManagerD
 local h = W.History()
 assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" and h[2].keepOut.subclasses["7:5"],
 	"Start Fresh didn't save the rules first and add a Created entry")
-assert(RowIds() == "item:6948 gap flag:gray", "fresh again: " .. RowIds())
+assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear gap class:2 class:4 class:9 class:7 flag:gray",
+	"fresh again: " .. RowIds())
 assert(not (ns.lastPrint and Plain(ns.lastPrint):find("Combined")), "a notice although Combined Backpack was already on")
 LongerOrder()
 
@@ -451,6 +475,7 @@ S.Open("Order")
 S.OnCombat()
 assert(not DisorderItemManagerSettings.shown and not ns.Overlays.IsSelecting(), "combat didn't close the settings and end picking")
 contents[#contents] = false
+assert(not held, "closing Ordering didn't release the hold")
 print(("order section OK (%d sorts)"):format(sorts))
 
 -- The History section: a row per entry, the pinned one first; Pin / Unpin, Load, x with Undo.
@@ -557,6 +582,23 @@ for _, f in ipairs(allFrames) do
 	if f.text == "Cancel sort" then Click(f) end
 end
 assert(ns.statusShown and ns.cancelled, "the Tools buttons didn't run status and cancel")
+-- Swap lanes per kind of sort: typing a number sets that kind's lanes, kept to 1-10; the switch sets one per frame.
+local lanePage
+for _, f in ipairs(allFrames) do
+	if f.lanes then lanePage = f end
+end
+assert(lanePage and lanePage.lanes.edit and lanePage.onePerFrame, "Tools has no swap lanes boxes or switch")
+local editBox = lanePage.lanes.edit
+editBox.text = "4"
+editBox.scripts.OnEditFocusLost(editBox)
+assert(ns.Sort.testLanes.edit == 4 and not ns.Sort.testLanes.auto, "the Ordering edits box didn't set its lanes")
+editBox.text = "40"
+editBox.scripts.OnEditFocusLost(editBox)
+assert(ns.Sort.testLanes.edit == 10 and editBox.text == "10", "lanes weren't kept to 10 at most")
+lanePage.onePerFrame.checked = true
+lanePage.onePerFrame.scripts.OnClick(lanePage.onePerFrame)
+assert(DisorderItemManagerDB.onePerFrame == true, "the one-per-frame switch didn't stick")
+DisorderItemManagerDB.onePerFrame, ns.Sort.testLanes = nil, {}
 print("tools section OK")
 
 -- Debug > Files: the version, a summary, and each expected file loaded or missing (Missing.lua here).

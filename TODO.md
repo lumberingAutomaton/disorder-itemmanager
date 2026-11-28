@@ -15,6 +15,7 @@ because several swaps can go out in one frame. Small, and fresh: finish it befor
   soon as its own swap is answered, and the next swap goes out on the next frame.
 - **Lanes per behavior,** debug settings: auto-sort with the bags closed, auto-sort finishing when the bags
   open, Ordering edits, the sort button. The user's starting guess: 2, 6, 4.
+- Both built 2026-11-28 (Debug > Tools; dev/trace_report.lua reads the results).
 - **Test and pick the defaults** from the traces (dev/trace_report.lua): lanes per behavior, and whether one
   send per frame is needed. Players then get those numbers; the debug settings stay for later testing.
 
@@ -55,20 +56,16 @@ because several swaps can go out in one frame. Small, and fresh: finish it befor
 - **Readable help.** The Order help paragraph is small (GameFontHighlightSmall) and dense; nobody reads it.
   Quick win: a normal-size font. Full answer: a guided tour of callouts, one thing at a time (parked
   2026-11-26; the discussion, suggested steps and open decisions are in NOTES.md, "Idea details: Guided tour").
+  User, 2026-11-28: Apply took away Ordering's live, interactive feel (the bags no longer move as you edit), so a
+  tutorial is needed at some point.
 - **Options > AddOns entry.** Disorder isn't in Blizzard's AddOns settings list, where players look first. An
   entry there that opens the settings window.
 
 ## 5. Features (each its own discussion)
 
-- **Building an order without chasing items** (user, 2026-11-27, brainstorm; not needed yet). Since sorts went
-  to one swap at a time (stable, but a big reorder takes several seconds), items keep moving while you click
-  them in Select Mode during setup. Ideas:
-  - Tell players the first setup is slow. Doesn't fix the chasing.
-  - Hold sorting while Ordering is open: edits only change the list, the bags sort once when Ordering closes,
-    and an Apply button sorts on demand. Nothing moves while building; one sort instead of one per edit; it
-    removes the per-edit sort and its settle. Cost: no live sorting while editing (asked for on 2026-11-25).
-  - Middle ground: hold sorting only while Select Mode is on (picking items in the bags); dragging entries in
-    the list still sorts live.
+- **Building an order without chasing items:** built 2026-11-28 as Apply (while Ordering is open, nothing moves
+  until Apply; every stuck swap had come from sorts started by Ordering edits). Not built: sorting when Ordering
+  closes (closing keeps the changes; the next sort uses them).
 - **Category browser** (a dictionary of types to pull into the order; user, 2026-11-27). Add entries for kinds of
   items you don't carry yet, from a list of every group, group/part and flag, without needing the items in the
   bags; today Ordering only knows what's in the bags or already has an entry. Also the nicer way to build an

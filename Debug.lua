@@ -189,11 +189,20 @@ local function RunLabel(run)
 		or "Scramble"
 end
 
+-- The swap lanes a sort ran with: each kind of sort it was, in turn, with its lanes ("auto 2, hurry 6"; one
+-- number for sorts recorded before 2026-11-28).
+local function RunLanes(run)
+	if type(run.lanes) == "string" and run.lanes ~= "" then
+		return run.lanes
+	end
+	return tostring(run.lanes or 1)
+end
+
 -- Everything about a sort on one line, for pasting (click the status text).
 local function RunCopyText(run)
-	local parts = { ("%s sort%s at %s: %d moves in %d rounds, %.1fs, %d swap lane%s"):format(RunLabel(run),
-		run.finished and "" or ", not finished,", run.at or "?", run.moves, run.rounds, run.seconds, run.lanes or 1,
-		(run.lanes or 1) == 1 and "" or "s") }
+	local parts = { ("%s sort%s at %s: %d moves in %d rounds, %.1fs"):format(RunLabel(run),
+		run.finished and "" or ", not finished,", run.at or "?", run.moves, run.rounds, run.seconds),
+		"swap lanes " .. RunLanes(run) }
 	if run.dropPct then
 		parts[#parts + 1] = ("worst second -%.0f%%, %.0f fps, normally %.0f"):format(run.dropPct,
 			run.worstSecondFps, run.beforeFps)
@@ -260,8 +269,9 @@ end
 -- The full detail, for the tooltip on the status text.
 local function BenchRunTooltip(run)
 	GameTooltip_SetTitle(GameTooltip, "Last sort: " .. RunLabel(run))
-	GameTooltip_AddNormalLine(GameTooltip, ("%d moves in %d rounds, %.1f seconds, %d swap lane%s"):format(
-		run.moves, run.rounds, run.seconds, run.lanes or 1, (run.lanes or 1) == 1 and "" or "s"))
+	GameTooltip_AddNormalLine(GameTooltip, ("%d moves in %d rounds, %.1f seconds"):format(
+		run.moves, run.rounds, run.seconds))
+	GameTooltip_AddNormalLine(GameTooltip, "Swap lanes: " .. RunLanes(run))
 	if run.dropPct then
 		GameTooltip_AddNormalLine(GameTooltip, ("Worst second: -%.0f%% (%.0f fps, normally %.0f)"):format(
 			run.dropPct, run.worstSecondFps, run.beforeFps))
@@ -435,6 +445,10 @@ local function BuildTestingPage(page)
 end
 
 -- Tools (debug addon): what used to be /sed commands, as buttons. Output goes to chat.
+-- Debug > Tools' names for the kinds of sort that have their own swap lanes (Sort.LANE_KINDS).
+local LANE_LABELS = { auto = "Auto-sort, bags closed", hurry = "Auto-sort, bags opened mid-sort",
+	edit = "Ordering edits", button = "Sort button" }
+
 local function BuildToolsPage(page)
 	page.refreshers = {}
 	local place = Flow(page)
@@ -454,16 +468,48 @@ local function BuildToolsPage(page)
 	page.mute = Tool("Mute test", "Mutes the item pick-up and put-down sounds for 15 seconds, to check muting works.",
 		function() ns.Sound.Test() end, GAP_GROUP)
 	page.cancel = Tool("Cancel sort", "Stops a sort that's running.", function() ns.Sort.Cancel() end, GAP_GROUP)
-	-- Swap lanes (user, 2026-11-27): how many of our swaps may wait for the game at once. Players always get 1;
-	-- this is for finding where the game starts dropping moves. Watch for red that stays.
-	LabeledBox(page, place, GAP_GROUP, "Swap lanes", "How many swaps may wait for the game at once, 1 to 10. Players "
-		.. "always get 1. Each sort's trace records the lanes it ran with.",
-		function() return DisorderItemManagerDB.swapLanes or 1 end,
-		function(n)
-			n = math.floor(math.max(1, math.min(10, n)))
-			DisorderItemManagerDB.swapLanes = n > 1 and n or nil
-			ns.SortTrace("swap lanes set to", n)
+	-- Swap lanes (user, 2026-11-27 / 28): how many of our swaps may wait for the game at once, for each kind of sort,
+	-- and whether each swap goes out in a frame of its own. Players get Sort.lua's numbers; these are for finding
+	-- what the game takes. Watch for red that stays.
+	place(Text(page, "GameFontNormal", "Swap lanes"), GAP_GROUP, 4)
+	place(HelpText(page, "How many swaps may wait for the game at once, 1 to 10, for each kind of sort. Players get 1. "
+		.. "The sort trace records the lanes each sort ran with."), GAP_HELP, 4, true)
+	-- A label with a small number box, one line: a whole number from low to high.
+	local function NumberRow(text, gap, x, low, high, get, set)
+		local label = place(Text(page, "GameFontHighlight", text), gap, x)
+		local box = NewBox(page, 40)
+		box:SetPoint("LEFT", label, "LEFT", CONTROL_X - 12 - (x - 16), 0)
+		box:SetScript("OnEnterPressed", function(self)
+			self:ClearFocus()
 		end)
+		box:SetScript("OnEditFocusLost", function(self)
+			local n = tonumber(self:GetText())
+			if n then
+				set(math.floor(math.max(low, math.min(high, n))))
+			end
+			self:SetText(tostring(get()))
+		end)
+		page.refreshers[#page.refreshers + 1] = function()
+			if not box:HasFocus() then
+				box:SetText(tostring(get()))
+			end
+		end
+		return box
+	end
+	page.lanes = {} -- for dev/setup_check.lua
+	for _, kind in ipairs(ns.Sort.LANE_KINDS) do
+		page.lanes[kind] = NumberRow(LANE_LABELS[kind], GAP_HELP + 8, 16, 1, 10, function()
+			return ns.Sort.Lanes(kind)
+		end, function(n)
+			ns.Sort.SetTestLanes(kind, n)
+			ns.SortTrace("swap lanes for", kind, "set to", n)
+		end)
+	end
+	page.onePerFrame = CheckRow(page, place, GAP_GROUP, "One swap sent per frame", ns.Sort.OnePerFrame, function(on)
+		DisorderItemManagerDB.onePerFrame = on
+		ns.SortTrace("one swap per frame", on and "on" or "off")
+	end, "Each swap goes out in a frame of its own, so no frame carries several swaps' work. The lanes still let "
+		.. "several wait for the game at once.")
 	page.clearTrace = Tool("Clear sort trace", "Empties the sort trace (every step of every sort, kept for reading "
 		.. "after a /reload).", function()
 		DisorderItemManagerDB.sortTrace = nil

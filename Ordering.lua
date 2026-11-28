@@ -7,7 +7,8 @@
 -- too, unneeded once this worked). Clicking a row outlines its items in the bags (gold) and lists ways to widen it in the right
 -- column ("all Armor/Cloth", "all Armor", "all BoE Gear"; hovering a choice outlines what it would cover).
 -- Items with nothing set are outlined orange and stay attached to the Empty Space (Weights.PinDefault);
--- selecting the Empty Space outlines them. The bags sort on every change. x removes a row: it stays greyed in
+-- selecting the Empty Space outlines them. While the section shows, edits only change the list: nothing in the bags
+-- moves until Apply (user, 2026-11-28; Sort.HoldEdits). x removes a row: it stays greyed in
 -- place with Undo until the list next changes or the section closes.
 --
 -- Select Mode is on whenever the list shows, until its button ("Select Mode: On") turns it off: hovering a bag
@@ -668,7 +669,8 @@ function Order.Build(page, width)
 	pane.help:SetText("Top to bottom, the way your bags sort. Drag a row to move it; click one to outline its items "
 		.. "in your bags. Put the " .. N("LootGap") .. " where new loot should land; whatever isn't set yet stays next "
 		.. "to it, outlined orange. While " .. N("SelectMode") .. " is on, hover an item in your bags to find its "
-		.. "row, or click it to give it a row of its own.")
+		.. "row, or click it to give it a row of its own. Nothing in your bags moves until you click "
+		.. B("ApplyButton") .. ".")
 
 	-- "N items in your bags aren't ordered yet", orange; its space is always kept, so nothing below shifts.
 	pane.unset = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -697,7 +699,14 @@ function Order.Build(page, width)
 	pane.pick:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 30, 0)
 	pane.pick:SetScript("OnClick", TogglePicking)
 	pane.widenLabel = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	pane.widenLabel:SetPoint("TOPLEFT", pane.pick, "BOTTOMLEFT", 0, -18)
+	-- Apply: sort the bags to the list. Edits made here don't sort until then (Sort.HoldEdits).
+	pane.apply = Button(pane, L("ApplyButton"), colW)
+	pane.apply:SetPoint("TOPLEFT", pane.pick, "BOTTOMLEFT", 0, -6)
+	pane.apply:SetScript("OnClick", function()
+		ns.Sort.Apply()
+		Order.Refresh()
+	end)
+	pane.widenLabel:SetPoint("TOPLEFT", pane.apply, "BOTTOMLEFT", 0, -18)
 	pane.widenLabel:SetWidth(colW)
 	pane.widenLabel:SetJustifyH("LEFT")
 	pane.widen = {}
@@ -845,6 +854,7 @@ function Order.Refresh()
 	-- The state, not the action (user, 2026-11-25: "Pick from Bags" / "Stop Picking" read badly once it was
 	-- on by default).
 	pane.pick:SetText(L("SelectMode") .. (picking and ": On" or ": Off"))
+	pane.apply:SetEnabled(ns.Sort.Unapplied())
 
 	local rule = SelectedRule()
 	local choices = rule and WidenChoices(rule) or {}
@@ -869,6 +879,7 @@ end
 
 -- The settings window shows the section: open the bags (the outlines are the point) and draw.
 function Order.OnShow()
+	ns.Sort.HoldEdits(true) -- nothing moves until Apply, the first-open layout included
 	if not InCombatLockdown() then
 		OpenAllBags()
 		-- The first open with nothing ordered lays out the default order: nothing to lose yet. Only once, so a
@@ -885,6 +896,7 @@ end
 
 -- The section or the window closes: stop picking, no outlines, removed rows are final.
 function Order.OnHide()
+	ns.Sort.HoldEdits(false)
 	StopPicking()
 	ghosts, notice, dragging, press, hoverRule = {}, nil, nil, nil, nil
 	pane:SetScript("OnUpdate", nil)

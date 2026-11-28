@@ -20,9 +20,12 @@ This is the point of **Disorder**: your bags sort themselves.
   an item is on your cursor, and while a vendor, bank, mail, trade, auction or guild bank window is open.
 - **The sort button** in the bag sorts right now, at full speed. **Disorder** takes it over from the built-in
   sort. Clicking it again during a sort cancels that sort.
-- **Every sort uses the same exact order**, so every item always has the same spot. Identical stacks sit
-  side by side with the partial stack last, and equipment sets stay together. Every normal bag is sorted:
-  Blizzard's per-bag "Ignore cleanup" option is ignored.
+- **Your Ordering decides what comes before what; items under the same entry stay as they are.** Every
+  sort, auto or button, moves as little as it can: an entry's items keep their order among themselves,
+  identical stacks sit side by side with the partial stack last, and when a new stack pushes an entry along,
+  an item or two moves from one end of it to the other instead of every item sliding over. To give an item
+  a fixed spot, give it an entry of its own. Every normal bag is sorted: Blizzard's per-bag "Ignore
+  cleanup" option is ignored.
 - **It's quiet:** the item clinks are muted while it sorts, and a cooldown sweep on the sort button and the
   backpack button shows it working.
 
@@ -34,18 +37,23 @@ expect.
 
 Where you decide the order. The settings open here, next to your bags.
 
-**Getting started.** The first time you open it, the list starts with three entries: Hearthstone, the
-**Empty Space**, and Gray Quality. Everything else isn't ordered yet and sorts by type next to the **Empty
-Space**, so your bags look much like WoW's own sort: Hearthstone first, junk last. It also turns on
+**Getting started.** The first time you open it, the list starts with the basic groups: Hearthstone,
+Consumable/Potions, Consumable/Bandages, Consumable, Quest Items and BoE Gear, then the **Empty Space**,
+then Weapon, Armor, Recipe, Trade Goods and Gray Quality. Everything else isn't ordered yet and stays next to the **Empty Space**, in the order it's
+in. It also turns on
 Blizzard's Combined Backpack if it's off (**Disorder** sorts in that window's order). From there, add the
-things you care about (see Select Mode below) and drag them where you want them; your bags sort as you go.
+things you care about (see Select Mode below) and drag them where you want them, then click `Apply` to sort
+your bags that way.
 
 `Start Fresh`, at the bottom, goes back to those three entries whenever you like. It asks first, saves your
 rules to **History**, clears them (Keep out of special bags too), and adds a Created entry.
 
 **The list** shows your **Ordering** top to bottom, the way your bags sort, with the **Empty Space** among
 the entries. Drag an entry to move it: press anywhere on it and move the mouse. Click one to outline its
-items in your bags in gold. Your bags sort on every change. x removes an entry; it stays greyed with `Undo`
+items in your bags in gold. While **Ordering** is open, nothing in your bags moves until you click `Apply`
+(under `Select Mode`), so items stay put while you click them; changes only change the list until then. If
+you close **Ordering** without `Apply`, your changes are kept, and the next sort uses them. x removes an
+entry; it stays greyed with `Undo`
 until you leave **Ordering**, right below the entry that was above it, wherever that entry moves. `Undo`
 puts it back there.
 
@@ -82,7 +90,8 @@ Alt+right-click any bag item: a small window opens just above your bags and says
 example "Sorted as BoE Gear", naming the entry in your **Ordering**. Below that, everything that applies to
 the item, most specific first: the item itself, its flags, its group/part, its group. The one that decides
 is marked `wins`. Each one above it has `Add`, which gives it an entry right above the deciding one, so it
-takes over and your bags sort; the ones below it can't change this item, so they have no button. For items a
+takes over and your bags sort (with **Ordering** open, at `Apply`); the ones below it can't change this item, so
+they have no button. For items a
 special bag would take, it also has the Keep out of special bags checkboxes. `Settings` opens **Ordering**
 with the deciding entry selected.
 
@@ -146,10 +155,12 @@ settings show a Debug group; players without it never see any of it:
 - **Testing:** scramble the bags with a seed (Drift, Minimal, Full or Maximal; the same seed on the same
   sorted bag makes the same mess), then let auto-sort clean up. An optional status line under the bag's
   search box shows what the last sort cost (hover for details), and the section lists recent sorts.
-- **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10; players always get 1. For
-  finding how many the game takes before it starts dropping moves. Read the results with
-  `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager.lua>` (per lane count: sorts, swaps per second,
-  the game's answer time, drops).
+- **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10, for each kind of sort:
+  auto-sort with the bags closed, auto-sort when the bags open mid-sort, Ordering edits, and the sort button.
+  Players get 1. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
+  swaps' work, while the lanes still let several wait. For finding what the game takes; read the results with
+  `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager.lua> [sorts]`: every sort in order, then a
+  summary per setting (swaps per second, the game's answer time, the most sent in one frame, frame cost, drops).
 - **Tools:** `Auto-sort status` (what auto-sort is waiting for, what the last sort cost), `Scan bags` (every
   item's class, subclass, quality, flags and weight in chat, saved for `dev/sim.lua` after a `/reload`),
   `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`.
@@ -157,7 +168,7 @@ settings show a Debug group; players without it never see any of it:
   loaded or missing. A missing file usually means the game needs a full restart.
 - **Red overlay on locked items:** any bag item the game has locked gets a red overlay over its whole slot as
   soon as the game reports it, and loses it when it unlocks. A normal move flashes red for a moment; an item that stays red is
-  stuck (a move the game never answered; a full restart of the game frees it).
+  stuck (a move the game never answered; switching to another character and back frees it).
 
 **Words.** `Text.lua` holds every word for one of **Disorder**'s own things and every button label, under
 keys named for their role. Change a word there and nowhere else.

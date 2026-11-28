@@ -28,9 +28,11 @@ User-facing overview: README.md. This section is the developer's view; history i
   after a redraw are ignored); x greys a save with Undo, and closing the window deletes it; the newest 20
   unpinned are kept. dev/rules_check.lua.
 - **Layout**: below the sink line packs from the top, at or above it from the bottom, gap in the middle.
-  One full order for every sort, button or auto: weight, equipment set names, class, subclass, item ID,
-  bigger stack first. Identical stacks stay together; the partial stack goes last. An item's identity (sig)
-  = link + bound + equipment sets. (The partial auto-sort order, BestBands, was removed in 0.20.)
+  The partial order for every sort, button or auto (since 2026-11-28; 0.20 had one full order, by weight,
+  equipment set names, class, subclass, item ID): by weight, and within one weight the items keep their order,
+  identical stacks together, the partial stack last; a block whose position shifted moves whole groups from
+  one end to the other instead of sliding (BestBands). An item's identity (sig) = link + bound + equipment
+  sets.
 - **Zones** (Bags.lua): normal bags in on-screen order (backpack slot 1 top-left), then each special bag,
   identified by the bag item (container subclass 11 = reagent) or its family. Profession bags fill before the
   reagent bag. Blizzard's per-bag "Ignore cleanup" flag is ignored.
@@ -125,6 +127,51 @@ User-facing overview: README.md. This section is the developer's view; history i
   hold; nothing new is planned until all of them do (3 s, then re-read and re-plan if nothing is locked);
   dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
   (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
+
+## Swap lanes testing (2026-11-28)
+
+Debug > Tools' swap lanes (how many of our swaps wait for the game at once, per kind of sort) and the trace
+report (dev/trace_report.lua), testing how far past one swap at a time the game goes.
+- **A stuck item clears by switching characters.** Logging out and back in on the same character doesn't free
+  it, nor does /reload; switching to another character and back does, as does restarting the game (user).
+- **A stuck swap is one the game never carried out.** The trace's new give-up line (in game 2026-11-28, 4 lanes,
+  an Ordering edit): both slots still held their original items, both locked, and no answer came.
+- **The stuck ones went out in bunches.** At 4 lanes (edit sorts, no one per frame), round 4 sent 4 swaps in one
+  frame; the 1st and 2nd landed, the 3rd and 4th stuck. At 6 lanes, one stuck swap was the 4th of 4 sent in one
+  frame, the other was sent alone right after a bunch landed. Earlier rounds of 4 in one frame often all landed.
+- **So far:** 1 lane, about 370 swaps, nothing stuck. 4 lanes: auto-sorts (paced by Smoothness), about 1,100
+  swaps, nothing stuck (6 give-ups, all slots free afterwards); edits, 2 stuck in the first long session. 6
+  lanes: about 280 swaps, 2 stuck.
+- **Frame cost of bunches:** 6 swaps sent in one frame made 95 ms frames (normally 7 ms) and a 50-59% frame rate
+  drop in the worst second; 4 in one frame, 75-113 ms frames.
+- **One per frame didn't stop it.** 6 lanes, one per frame: 6 swaps went out within 80 ms, the first 2 landed,
+  then the game answered nothing for 1.8 s and 6 swaps stuck at once (12 slots); after the give-up the next swap
+  landed in 216 ms, and one more stuck in the next round (14 slots in all). The lanes cap what waits at once, not
+  what can stick over a whole sort: a given-up swap frees its lane.
+- **No throttle fits the trace** (user's idea: N swaps per X ms, per second, per 10 s, per minute). Checked
+  against 2,095 swaps, 10 stuck: landed swaps often had more sent before them than stuck ones in every window
+  (0.25 s to 2 min); no token bucket (2-120 swaps, refill 0.5-30/s) separates them (the best catching half the
+  stuck ones also calls 64 landed swaps lost). Caveats: the trace sees only our swaps (looting, using items or
+  other addons might count too), and 10 stuck swaps from 4 incidents is a small sample. What fits best: several
+  of our swaps waiting at once (never at 1 lane, never in Smoothness-paced auto-sorts), and luck.
+- **Every stuck swap so far came from an Ordering edit sort** (user, 2026-11-28: "this just doesn't happen on auto
+  or button push"). Auto-sorts: about 1,100 swaps at 4 lanes, none stuck; button sorts: about 130 at 4-6 lanes,
+  some faster than any edit sort (24 swaps a second), none stuck. Next: Apply, so nothing moves while Ordering is
+  being edited (TODO.md).
+
+## Partial order back, for every sort (2026-11-28)
+
+The user's call: 0.20 picked the exact order for every sort, for simplicity; the partial order (auto-sort's in
+0.9-0.19) is now the order for every sort instead, still with no setting. Why: moves aren't free (stuck swaps
+came from sorts making many moves at once), and the exact order's cost showed in game: crafting bandages, one
+new bandage stack and one used-up cloth stack cost 17 moves in 5 rounds and 5 seconds, every item between each
+change and the Empty Space sliding over one slot. dev/sim.lua bench on the user's bags, moves per event, exact vs
+partial: loot + use 9.6 vs 3.05, set swap 9.1 vs 1.5, loot 3 19.7 vs 5.7, use 3 20.2 vs 8.3. The cost: items
+under one entry no longer have a fixed spot (an item gets one by having its own entry), and items not ordered
+yet keep their order instead of sorting by type, so Start Fresh now lays out the basic groups (Hearthstone,
+Potions, Bandages, Consumable, Quest Items, BoE Gear; the Empty Space; Weapon, Armor, Recipe, Trade Goods, Gray
+Quality). Discussed and not built: keeping items not ordered yet grouped by type. The sort button after an
+auto-sort has nothing to do (same order; dev/sim.lua checks it after 30 loot-and-use events).
 
 ## The name: Disorder - Item Manager (2026-11-26 to 27)
 

@@ -131,11 +131,12 @@ local function Wt(item) return (W.Resolve(item)) end
 assert(Wt(potion) < Wt(cloth) and Wt(cloth) < 50 and Wt(misc) >= 50, "items don't follow the order")
 assert(W.HasOwnRule(potion) and not W.HasOwnRule(Item(4, 9)), "HasOwnRule wrong")
 
--- Start Fresh's default order: the Hearthstone, the Empty Space, Gray Quality; everything else isn't ordered
--- yet and sits next to the Empty Space.
+-- Start Fresh's default order (2026-11-28): Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear,
+-- the Empty Space, Weapon, Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet and sits
+-- next to the Empty Space.
 Fresh(nil)
 W.DefaultOrder()
-Expect("item:6948 default | flag:gray", "default order")
+Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear default | class:2 class:4 class:9 class:7 flag:gray", "default order")
 CheckSides()
 
 -- A longer order to move rows in (Start Fresh's old ten groups), with a row holding two rules (Quest Items).

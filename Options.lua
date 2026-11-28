@@ -20,7 +20,7 @@ local function Heading(page, place, gap, text)
 	return place(Text(page, "GameFontNormalLarge", text), gap, 4)
 end
 
--- Timing: the two numbers worth tuning. Auto-sort itself is always on, sorts in the full order, and an
+-- Timing: the two numbers worth tuning. Auto-sort itself is always on, sorts like every sort, and an
 -- auto-sort running when the bags open finishes at full speed (user, 2026-11-26: those aren't choices).
 local function BuildTiming(page, place)
 	Heading(page, place, 0, "Timing")

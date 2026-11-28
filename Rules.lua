@@ -16,8 +16,8 @@ if not ns.L then
 end
 
 -- The default rule set: no rules. Copied into DisorderItemManagerDB on first load, and by Start Fresh; after
--- that the saved copy is what counts. With no rules every item ties, and ties fall back to the full order
--- (class > subclass > item), so Sediment starts out as an ordinary by-type bag sort; rules add the
+-- that the saved copy is what counts. With no rules every item ties, and tied items keep their order (the
+-- partial order since 2026-11-28; before, ties fell back to class > subclass > item, an ordinary by-type sort); rules add the
 -- player's own preferences. (It used to ship with the developer's own opinions, hearthstone on top and
 -- weights for specific tools; the first outside tester found those unhelpful, 2026-11-24.)
 local DEFAULTS = {
@@ -759,14 +759,24 @@ function Weights.ReplaceRule(oldKind, oldKey, newKind, newKey)
 	Weights.WriteRankingList(list)
 end
 
--- Start Fresh's order (user, 2026-11-27): only the Hearthstone first and Gray Quality last, the Empty Space between
--- them; everything else isn't ordered yet and sorts by type next to the Empty Space, close to WoW's own sort, so
--- nothing jarring on the first open. (It used to lay out ten groups.)
+-- Start Fresh's order (user, 2026-11-27: just Hearthstone, the Empty Space and Gray Quality; 2026-11-28: plus the
+-- basic groups, since with the partial order a group that isn't ordered keeps its items where they are). Places as
+-- in the 2026-11-25 default: what you use near the top, quest items and BoE gear just above the Empty Space, gear,
+-- recipes and trade goods below it, gray last. Everything else isn't ordered yet and sits next to the Empty Space.
 function Weights.DefaultOrder()
 	Weights.WriteRankingList({
-		{ rules = { { kind = "item", key = 6948 } } }, -- Hearthstone
+		{ rules = { { kind = "item", key = 6948 } } },          -- Hearthstone
+		{ rules = { { kind = "subclass", key = "0:1" } } },     -- Consumable/Potions
+		{ rules = { { kind = "subclass", key = "0:7" } } },     -- Consumable/Bandages
+		{ rules = { { kind = "class", key = 0 } } },            -- Consumable
+		{ rules = { { kind = "flag", key = "quest" }, { kind = "class", key = 12 } } }, -- Quest Items: both quest rules
+		{ rules = { { kind = "flag", key = "unboundGear" } } }, -- BoE Gear
 		{ divider = true },
-		{ rules = { { kind = "flag", key = "gray" } } }, -- Gray Quality
+		{ rules = { { kind = "class", key = 2 } } },            -- Weapon
+		{ rules = { { kind = "class", key = 4 } } },            -- Armor
+		{ rules = { { kind = "class", key = 9 } } },            -- Recipe
+		{ rules = { { kind = "class", key = 7 } } },            -- Trade Goods
+		{ rules = { { kind = "flag", key = "gray" } } },        -- Gray Quality
 	})
 end
 

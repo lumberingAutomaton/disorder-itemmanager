@@ -10,7 +10,7 @@
 -- - A quest log change also makes a sort pending: the quest flag on an item can show up later
 --   than the item itself.
 -- - Always on (user, 2026-11-26: auto-sort is the point of the addon; the on/off switch went in 0.20).
--- So whenever the bags are closed, they're in exact order.
+-- So whenever the bags are closed, they're in your order (the partial order: see Sort.lua's Compare).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -71,7 +71,9 @@ local function Check()
 		StopTicker()
 		return
 	end
-	if ns.Sort.IsRunning() or InCombatLockdown() or GetCursorInfo() or BagsOpen() or BusyWindowOpen() then
+	-- While Ordering is open, nothing moves until its Apply button (Sort.HoldEdits).
+	if ns.Sort.IsRunning() or InCombatLockdown() or GetCursorInfo() or BagsOpen() or BusyWindowOpen()
+		or ns.Sort.EditsHeld() then
 		return
 	end
 	if GetTime() - lastBagUpdate < AutoSort.Delay() then
@@ -121,6 +123,7 @@ function AutoSort.Status()
 	local reasons = {}
 	if not ready then reasons[#reasons + 1] = "login grace period" end
 	if ns.Sort.IsRunning() then reasons[#reasons + 1] = "a sort is running" end
+	if ns.Sort.EditsHeld() then reasons[#reasons + 1] = "Ordering is open: waiting for Apply" end
 	if InCombatLockdown() then reasons[#reasons + 1] = "in combat" end
 	if GetCursorInfo() then reasons[#reasons + 1] = "cursor is holding something" end
 	if BagsOpen() then reasons[#reasons + 1] = "bags are open" end
