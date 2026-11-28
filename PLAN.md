@@ -24,6 +24,8 @@ then a stop for the user to try it in game; commits only when the user says so.
 - [x] Rename at the same time as the file split.
 - [x] Old saves: the main addon never reads them. A dev script converts them once (Lua or Python).
 - [x] Work on a feature branch, `disorder`, checked out in its own folder (see Phase 0).
+- [x] Its own repo (user, 2026-11-28), instead of renaming SedimentSort: Disorder is a new product (name,
+      folder, saved settings, command), and Sediment stays frozen. See Phase 0.
 
 ## Phase 0: working setup
 
@@ -35,6 +37,11 @@ folder would hand the game a half-built addon. A second checkout of the same rep
 - [x] After Phase 1 creates its `.toc`: link the new addon folder and its debug addon into AddOns.
 - [ ] The rule while both exist: enable only one of Sediment and Disorder in the AddOns list. Two sorters at
       once would fight over the bags.
+- [x] Own repo (2026-11-28): github.com/lumberingAutomaton/disorder-itemmanager, checked out in
+      `~/Source/disorder-itemmanager`, with the whole history (Sediment's commits included: NOTES.md refers to
+      them). `main` there is the `disorder` branch as it was (a1180b8). The AddOns links `Disorder_ItemManager`
+      and `Disorder_ItemManager_Debug` point at it. Sediment's last release is tagged `sediment-0.20.0`
+      (695fdb3) in the SedimentSort repo.
 
 ## Phase 1: rename and split (no change in behaviour)
 
@@ -95,6 +102,17 @@ phase, so the final debug tools move once.
 
 ## Phase 4: the Ordering list becomes the data
 
+Two candidates (user, 2026-11-28): `main` keeps the weights (the working version); Phase 4 is built on a
+branch, `listed`, in a second worktree. If listed looks good it becomes `main`; if not, `main` stays weighted.
+- Both are the same addon to the game (folder, saved settings), so listed writes its list next to the weights
+  and leaves them as they are: switching back to `main` still works. Back up the WTF file before switching too.
+- Shared work (lane defaults, fixes, Phase 3) goes on `main` and is merged into `listed`, never the other way,
+  so the comparison stays fair.
+- Switch in game by pointing the AddOns links at the other checkout (/reload if both have the same files,
+  otherwise restart).
+- Looking good means: the equivalence check passes (the same rules give the same order), measurably less code,
+  and it feels the same or better in game.
+
 - [ ] New saved format: the Ordering as an ordered list of entries, the Empty Space being one of them; an
       entry can hold more than one rule (Quest Items holds the quest flag and the Quest group). An item entry
       also keeps the item's name (and icon), updated whenever the game tells us the name. Keep out of special
@@ -135,9 +153,9 @@ phase, so the final debug tools move once.
 
 - [ ] Close the game; back up the WTF saves; run the converter.
 - [ ] Remove the old `AddOns/SedimentSort` and `AddOns/SedimentSort_Debug` links.
-- [ ] Merge `disorder` into `main` and push; remove the second checkout.
-- [ ] Rename the repo folder and point the AddOns links at it.
-- [ ] Rename the GitHub repo (the user, on GitHub; the old address keeps redirecting) and update the remote.
+- [ ] Pick `main` or `listed` (Phase 4); the winner is `main`; remove the second worktree.
+- [x] Own repo and folder, AddOns links pointed at it (2026-11-28, instead of renaming the old ones).
+- [ ] Archive the SedimentSort repo on GitHub (read-only; the user's call).
 - [ ] Start the game and check everything once more.
 
 ## Risks

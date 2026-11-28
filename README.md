@@ -132,7 +132,9 @@ back to.
 
 Put this folder in `World of Warcraft/_forever_/Interface/AddOns/` (copy or symlink) as
 `Disorder_ItemManager`: WoW only loads an addon whose folder matches its `.toc` name
-(`Disorder_ItemManager.toc`). It shows as "Disorder - Item Manager" in the AddOns list and as "Disorder" in
+(`Disorder_ItemManager.toc`). With git, name the folder in the clone:
+`git clone https://github.com/lumberingAutomaton/disorder-itemmanager.git Disorder_ItemManager`. A zip from
+GitHub unpacks as `disorder-itemmanager-main`; rename it to `Disorder_ItemManager`. It shows as "Disorder - Item Manager" in the AddOns list and as "Disorder" in
 the game. After updating, a `/reload` is enough (checked on
 Forever, 2026-11-25, with a newly added file). A brand-new addon folder needs a full restart of the game.
 
