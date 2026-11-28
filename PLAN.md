@@ -81,6 +81,9 @@ folder would hand the game a half-built addon. A second checkout of the same rep
 
 ## Phase 3: debug code into the debug addon
 
+Order of work (triage with the user, 2026-11-28; TODO.md): the swap lanes work first, then Phase 4, then this
+phase, so the final debug tools move once.
+
 - [ ] The settings window lets another addon add a group of sections.
 - [ ] The sort engine gets small hooks (a sort started, a sort finished, a frame's timing), so the frame-time
       tracking can live outside it.

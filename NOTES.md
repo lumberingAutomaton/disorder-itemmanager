@@ -126,6 +126,31 @@ User-facing overview: README.md. This section is the developer's view; history i
   dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
   (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
 
+## The name: Disorder - Item Manager (2026-11-26 to 27)
+
+Decided 2026-11-27: "Disorder - Item Manager", folder Disorder_ItemManager, saved settings
+DisorderItemManagerDB, /dim; "Disorder" as a brand the user's other addons may share (PLAN.md). "Sediment"
+came from the float/sink model, which the UI no longer shows. The search before it:
+- LootLadder is taken: an active CurseForge addon (gear comparison from raider.io data, Oct 2026) using
+  /ladder, and an old SourceForge raid loot-distribution project; "loot ladder" also names that kind of
+  raid loot system. "LootLadder - Bag Manager" would still need its own folder name (WoW identifies addons
+  by folder; two with one folder can't both be installed), its own saved settings and slash command.
+- BagLadder: rejected by the user (reads as "bladder").
+- Searched 2026-11-26 (web search, not CurseForge's own search): Packing Order (Claude's pick; rejected by
+  the user: "sounds like I'm going to send mail"; "order" in a name reads as shipping or crafting orders;
+  Pecking Order, also Claude's, is out for the same reason). Standing
+  Order: nothing found, but retail crafting/work orders give "order" a WoW meaning. Rank & File: nothing
+  found, but "rank" means guild/PvP ranks in addon names (e.g. Rank Command, a Forever PvP tracker).
+  Quartermaster: taken twice ("Quartermaster", "The Quartermaster"). Settris (user's idea, "item setting
+  tetris"): no addon, but a released 2023 block-placement puzzle game of that name (Zoo Corporation;
+  Steam, consoles, Android); "inventory tetris" means fitting shapes into a grid, which WoW bags don't
+  have, and "set" reads as equipment sets in WoW. Disorder (user's idea): nothing found; memorable and
+  names the problem it fixes, but says the opposite of what it does at a glance, and the everyday
+  meaning is medical; a subtitle ("Disorder - Bag Sorter") would fix the first. Unsearched: Top Shelf,
+  Rungs, Loot Rungs.
+- With a ladder name, the words could follow: Order becomes Ladder, "Add to Ladder" in the popup (no
+  "row" for players to learn; the user dislikes "row" in player-facing text).
+
 ## Verified in game
 Settings rework, select mode incl. the reagent bag, windows closing in combat (2026-11-24;
 the combat close had been cut short by the same select-mode error); editing safety (2026-11-24); gliding sweep and combat mid-sort (2026-11-24); dropped the identical-copy-in-a-set test (the
