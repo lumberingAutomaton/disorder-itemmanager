@@ -22,7 +22,10 @@ then a stop for the user to try it in game; commits only when the user says so.
       itself (what Start Fresh does now, without asking: there's nothing to lose yet), including turning on
       the Combined Backpack. The ? button goes with it. `Start Fresh` stays at the bottom of Ordering.
 - [x] Rename at the same time as the file split.
-- [x] Old saves: the main addon never reads them. A dev script converts them once (Lua or Python).
+- [x] Old saves: the main addon never reads them. No backward compatibility at all (user, 2026-11-28): the
+      list version neither reads nor converts the weights, and there's no converter; the player rebuilds the
+      order (Start Fresh). The rules in the weights format, from Disorder's and Sediment's saves, are backed up
+      in the SedimentSort repo (`backups/2026-11-28`, 7e3914b).
 - [x] Work on a feature branch, `disorder`, checked out in its own folder (see Phase 0).
 - [x] Its own repo (user, 2026-11-28), instead of renaming SedimentSort: Disorder is a new product (name,
       folder, saved settings, command), and Sediment stays frozen. See Phase 0.
@@ -104,8 +107,9 @@ phase, so the final debug tools move once.
 
 Two candidates (user, 2026-11-28): `main` keeps the weights (the working version); Phase 4 is built on a
 branch, `listed`, in a second worktree. If listed looks good it becomes `main`; if not, `main` stays weighted.
-- Both are the same addon to the game (folder, saved settings), so listed writes its list next to the weights
-  and leaves them as they are: switching back to `main` still works. Back up the WTF file before switching too.
+- No backward compatibility (user, 2026-11-28): listed keeps its list in its own saved key and ignores the
+  weights entirely (it doesn't read, convert or clear them), so they stay in the save untouched and switching
+  back to `main` happens to keep working. Back up the WTF file before switching anyway.
 - Shared work (lane defaults, fixes, Phase 3) goes on `main` and is merged into `listed`, never the other way,
   so the comparison stays fair.
 - Switch in game by pointing the AddOns links at the other checkout (/reload if both have the same files,
@@ -116,14 +120,15 @@ branch, `listed`, in a second worktree. If listed looks good it becomes `main`; 
 - [ ] New saved format: the Ordering as an ordered list of entries, the Empty Space being one of them; an
       entry can hold more than one rule (Quest Items holds the quest flag and the Quest group). An item entry
       also keeps the item's name (and icon), updated whenever the game tells us the name. Keep out of special
-      bags as today. History saves hold the same list, names included.
+      bags as today. History saves hold the same list, names included; History starts empty (old History saves
+      are in the weights format: backed up, not converted).
 - [ ] An item's place = the position of the entry that decides it (most specific match: item, flag,
       group/part, group). Above the Empty Space packs from the top, below it from the bottom; items not
-      ordered yet stay next to the Empty Space, as today. Ties inside an entry keep today's order (class,
-      group/part, item, bigger stack first).
+      ordered yet stay next to the Empty Space, as today. Inside an entry, the partial order as today (items keep
+      their order, identical stacks together, groups rotated between the ends).
 - [ ] **Equivalence check before deleting anything:** a dev check that runs the old code (kept in dev/ only)
       and the new code on thousands of random rule sets and real bag scans, and requires the same item
-      order every time.
+      order every time. (Behavior only; saved data isn't carried over.)
 - [ ] Move onto the list: Ordering (drag, x and Undo, Select Mode adds, "Sort X as"), Start Fresh's default
       order, the popup (what decides, Add), History (save, Load, summary, tooltip).
 - [ ] Remove: weight numbers, `sinkLine`, renumbering after every move, the tie and Empty Space special
@@ -132,16 +137,10 @@ branch, `listed`, in a second worktree. If listed looks good it becomes `main`; 
 - [ ] The simulator and checks move to the new format (resolve, ranking, rules, the click-through test).
 - [ ] All checks pass; the user tries it in game; commit.
 
-## Phase 5: the converter (dev script, not in the addon)
+## Phase 5: the converter: dropped
 
-- [ ] `dev/convert_save` (Lua, since the save file is Lua; Python works too): reads the old
-      `SavedVariables/SedimentSort.lua` and writes the new addon's saved settings file.
-- [ ] Converts: the rules into the Ordering list, Keep out of special bags, every History save (with its
-      pin, Active and Previous), the Timing values, the fill switch, the settings window's position. Item
-      names aren't in old saves; the addon fills them in as the game loads the items.
-- [ ] Backs up the old file first; refuses to run while the game is running (the game writes saves when it
-      exits and would overwrite the result).
-- [ ] A check: a converted save loads, and its Ordering matches the old one entry for entry.
+No backward compatibility (user, 2026-11-28): no converter. The old rules are backed up in the SedimentSort
+repo; the player rebuilds the order with Start Fresh.
 
 ## Phase 6: comments and docs
 
@@ -151,7 +150,7 @@ branch, `listed`, in a second worktree. If listed looks good it becomes `main`; 
 
 ## Phase 7: switch over
 
-- [ ] Close the game; back up the WTF saves; run the converter.
+- [ ] Close the game; back up the WTF saves.
 - [ ] Remove the old `AddOns/SedimentSort` and `AddOns/SedimentSort_Debug` links.
 - [ ] Pick `main` or `listed` (Phase 4); the winner is `main`; remove the second worktree.
 - [x] Own repo and folder, AddOns links pointed at it (2026-11-28, instead of renaming the old ones).
