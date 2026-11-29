@@ -55,12 +55,6 @@ local function RuleId(kind, key)
 	return kind == "default" and "default" or (kind .. ":" .. tostring(key))
 end
 
--- Any weight rules (items, flags, subclasses, classes)? Keep-out rules don't count.
-local function HasWeightRules()
-	local w = DisorderItemManagerDB.weights
-	return next(w.items) ~= nil or next(w.flags) ~= nil or next(w.subclasses) ~= nil or next(w.classes) ~= nil
-end
-
 local function Shown()
 	return pane ~= nil and pane:IsVisible()
 end
@@ -312,7 +306,7 @@ local function Remove(row)
 	ghost.label, ghost.icon = RungLabel(e)
 	for _, r in ipairs(e.rules) do
 		ghost.rules[#ghost.rules + 1] = { kind = r.kind, key = r.key }
-		ns.Weights.SetLevel(r.kind, r.key, nil)
+		ns.Weights.RemoveRule(r.kind, r.key)
 	end
 	for _, g in ipairs(ghosts) do
 		if g.anchor == row.id then
@@ -884,7 +878,7 @@ function Order.OnShow()
 		OpenAllBags()
 		-- The first open with nothing ordered lays out the default order: nothing to lose yet. Only once, so a
 		-- list emptied on purpose stays empty.
-		if not HasWeightRules() and not DisorderItemManagerDB.laidOut then
+		if not ns.Weights.HasEntries() and not DisorderItemManagerDB.laidOut then
 			Order.StartFresh()
 		end
 	end

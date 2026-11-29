@@ -21,29 +21,23 @@ local historyRows = {}
 -- A save's rules for its tooltip: its order top to bottom with the Empty Space among them, no numbers (user,
 -- 2026-11-26: no Weights shown anywhere), then what it keeps out of special bags.
 local function VersionTooltip(entry)
-	local w, list = entry.weights, {}
-	for id, v in pairs(w.items) do list[#list + 1] = { v, ItemLabel(id) } end
-	for k, v in pairs(w.flags) do list[#list + 1] = { v, ns.Weights.FlagLabel(k) } end
-	for k, v in pairs(w.subclasses) do list[#list + 1] = { v, SubclassLabel(k) } end
-	for k, v in pairs(w.classes) do list[#list + 1] = { v, ClassLabel(k) } end
-	list[#list + 1] = { w.default, "Not ordered yet" }
-	table.sort(list, function(a, b)
-		if a[1] ~= b[1] then
-			return a[1] < b[1]
-		end
-		return a[2] < b[2]
-	end)
-	local gapLine = "|cffffb040---- " .. L("LootGap") .. " ----|r"
-	local lines, sinkShown = {}, false
-	for _, e in ipairs(list) do
-		if not sinkShown and e[1] >= w.sinkLine then
-			lines[#lines + 1] = gapLine
-			sinkShown = true
-		end
-		lines[#lines + 1] = e[2]
+	-- The saved order as it reads in Ordering, top to bottom, with the unordered items by the Empty Space.
+	local list = {}
+	for i, e in ipairs(entry.order or {}) do
+		list[i] = e
 	end
-	if not sinkShown then
-		lines[#lines + 1] = gapLine
+	ns.Weights.PinDefault(list)
+	local lines = {}
+	for _, e in ipairs(list) do
+		if e.divider then
+			lines[#lines + 1] = "|cffffb040---- " .. L("LootGap") .. " ----|r"
+		else
+			for _, r in ipairs(e.rules) do
+				lines[#lines + 1] = r.kind == "default" and "Not ordered yet" or r.kind == "item" and ItemLabel(r.key)
+					or r.kind == "flag" and ns.Weights.FlagLabel(r.key) or r.kind == "subclass" and SubclassLabel(r.key)
+					or ClassLabel(r.key)
+			end
+		end
 	end
 	local ko = entry.keepOut or {}
 	for k in pairs(ko.subclasses or {}) do

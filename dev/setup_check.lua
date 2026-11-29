@@ -202,7 +202,20 @@ end
 DisorderItemManagerDB = {}
 ns.Weights.Init()
 local W, S = ns.Weights, ns.Settings
-local w = function() return DisorderItemManagerDB.weights end
+-- Is this rule in the saved order? And a quick edit: a new entry at the top (the rules then differ from any save).
+local function HasRule(kind, key)
+	for _, e in ipairs(DisorderItemManagerDB.order) do
+		for _, r in ipairs(e.rules or {}) do
+			if r.kind == kind and r.key == key then return true end
+		end
+	end
+	return false
+end
+local function AddOnTop(kind, key)
+	local list = W.CopyOrder()
+	table.insert(list, 1, { rules = { { kind = kind, key = key } } })
+	W.SetOrder(list)
+end
 local function Weight(it) return (W.Resolve(it)) end
 
 -- A new user clicks the gear: the settings open at Ordering, and with nothing ordered yet the default order is
@@ -254,7 +267,6 @@ local function Rung(...)
 	return { rules = rules }
 end
 local function LongerOrder()
-	W.SetWeights({ sinkLine = 50, default = 50, items = {}, flags = {}, subclasses = {}, classes = {} })
 	W.WriteRankingList({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass", "0:7"), Rung("class", 0),
 		Rung("flag", "quest", "class", 12), Rung("flag", "unboundGear"), Rung("class", 1), { divider = true },
 		Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
@@ -264,7 +276,6 @@ LongerOrder()
 local FRESH = "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 gap class:2 class:4 "
 	.. "class:7 class:15 flag:gray"
 assert(RowIds() == FRESH, "longer order rows: " .. RowIds())
-assert(DisorderItemManagerDB.weights.sinkLine == 50, "sink line isn't 50")
 assert(P.unset.text == "" and P.unset.shown, "the not-set line should be empty but kept")
 
 -- Click Trade Goods: its items are outlined gold, nothing else; a group has nothing to widen to.
@@ -327,11 +338,11 @@ assert(RowById("class:7").selected.shown, "the click ending a drag selected anot
 
 -- The Empty Space drags like any row: below Weapon, weapons float; to the top, everything sinks.
 Drag("gap", 9)
-assert(Weight(contents[16]) < 50 and Weight(contents[2]) >= 50, "weapons should float, trade goods sink")
+assert(Weight(contents[16]) < W.SinkLine() and Weight(contents[2]) >= W.SinkLine(), "weapons should float, trade goods sink")
 Drag("gap", 0)
 assert(RowIds():match("^gap "), "Empty Space didn't reach the top: " .. RowIds())
 for _, it in ipairs(contents) do
-	if it then assert(Weight(it) >= 50, "item " .. it.itemID .. " floats with the Empty Space at the top") end
+	if it then assert(Weight(it) >= W.SinkLine(), "item " .. it.itemID .. " floats with the Empty Space at the top") end
 end
 local before = RowIds()
 Drag("gap", 1) -- just below itself: no move
@@ -348,7 +359,7 @@ assert(Plain(P.unset.text) == "1 item in your bags isn't ordered yet.", "top lin
 Wait(1)
 Click(RowById("gap"))
 assert(Gold(#contents), "selecting the Empty Space doesn't outline the unset item")
-assert(Weight(contents[#contents]) >= 50 and Weight(contents[#contents]) < Weight(contents[2]),
+assert(Weight(contents[#contents]) >= W.SinkLine() and Weight(contents[#contents]) < Weight(contents[2]),
 	"with the Empty Space at the top, unset items should sit just below it")
 
 -- x removes a row: it stays greyed in place with Undo, even when the list changes, until the section closes; the
@@ -357,14 +368,14 @@ local orderBefore = RowIds()
 Wait(1)
 sortsBefore = sorts
 Click(RowById("class:7").remove)
-assert(DisorderItemManagerDB.weights.classes[7] == nil and sorts == sortsBefore and P.apply.enabled,
+assert(not HasRule("class", 7) and sorts == sortsBefore and P.apply.enabled,
 	"x didn't remove the rule, or sorted without Apply")
 local ghostRow
 for _, r in ipairs(OrderRows()) do if r.ghost then ghostRow = r end end
 assert(ghostRow and ghostRow.undo.shown and not ghostRow.remove.shown, "no greyed row with Undo")
 assert(RowIds() == orderBefore:gsub("class:7", "ghost"), "the removed row didn't stay in place: " .. RowIds())
 Click(ghostRow.undo)
-assert(RowIds() == orderBefore and DisorderItemManagerDB.weights.classes[7], "Undo didn't put it back in place")
+assert(RowIds() == orderBefore and HasRule("class", 7), "Undo didn't put it back in place")
 -- Removed, then the list changes (the row above it is dragged to the top): the removed row stays, under that
 -- row; Undo puts Trade Goods back under it, wherever it is now.
 local above
@@ -417,7 +428,7 @@ for i, it in ipairs(contents) do
 end
 P.widen[1].scripts.OnLeave(P.widen[1])
 Click(P.widen[1])
-assert(DisorderItemManagerDB.weights.items[2589] == nil and DisorderItemManagerDB.weights.subclasses["7:5"], "widening didn't swap the rule")
+assert(not HasRule("item", 2589) and HasRule("subclass", "7:5"), "widening didn't swap the rule")
 assert(RowIds():find("subclass:7:5 class:7", 1, true), "the Cloth row didn't take the item's place: " .. RowIds())
 assert(Choices() == "Trade Goods", "a group/part row should offer its group: " .. Choices())
 SlotClick(14) -- 2000, BoE chest: a flag choice too
@@ -439,13 +450,13 @@ Click(P.pick)
 assert(ns.Overlays.IsSelecting() and P.pick.text == "Select Mode: On", "the button didn't turn Select Mode back on")
 
 -- Start Fresh with rules (the bottom button asks first): saves them, keep-out included, clears, lays out again.
-DisorderItemManagerDB.weights.items[2002] = 5
+AddOnTop("item", 2002)
 DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
 local nBefore = #W.History()
 ns.lastPrint = nil
 StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.OnAccept()
 RunTimers()
-assert(DisorderItemManagerDB.weights.items[2002] == nil and DisorderItemManagerDB.keepOut == nil, "Start Fresh didn't clear")
+assert(not HasRule("item", 2002) and DisorderItemManagerDB.keepOut == nil, "Start Fresh didn't clear")
 local h = W.History()
 assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" and h[2].keepOut.subclasses["7:5"],
 	"Start Fresh didn't save the rules first and add a Created entry")
@@ -464,12 +475,12 @@ Wait(1)
 Click(RowById("class:7"))
 assert(Gold(2), "outlines didn't come back on returning to Order")
 -- A list emptied on purpose stays empty: the automatic layout happens only on the very first open.
-local kept = W.CopyWeights()
-W.SetWeights({ sinkLine = 50, default = 50, items = {}, flags = {}, subclasses = {}, classes = {} })
+local kept = W.CopyOrder()
+W.SetOrder({ { divider = true } })
 S.Open("Options")
 S.Open("Order")
-assert(next(DisorderItemManagerDB.weights.classes) == nil, "the default order came back on an emptied list")
-W.SetWeights(kept)
+assert(not W.HasEntries(), "the default order came back on an emptied list")
+W.SetOrder(kept)
 S.Open("Options")
 S.Open("Order")
 S.OnCombat()
@@ -480,7 +491,7 @@ print(("order section OK (%d sorts)"):format(sorts))
 
 -- The History section: a row per entry, the pinned one first; Pin / Unpin, Load, x with Undo.
 DisorderItemManagerDB.setup = nil
-DisorderItemManagerDB.weights.classes[4] = 31
+AddOnTop("class", 31)
 W.Snapshot()
 S.Open("History")
 local function HistoryRows()
@@ -497,7 +508,7 @@ local hrows = HistoryRows()
 assert(#hrows == #W.History() and #hrows >= 2, "History rows: " .. #hrows .. " for " .. #W.History() .. " saves")
 assert(Plain(hrows[1].info.text):find("%d+ ordered"), "row summary missing: " .. hrows[1].info.text)
 -- Load a save that isn't in use; the rules in use (changed since the last save) are saved first.
-DisorderItemManagerDB.weights.classes[4] = 32
+AddOnTop("class", 32)
 S.Refresh()
 hrows = HistoryRows()
 local target
@@ -673,7 +684,7 @@ local got, list = PopupRows()
 assert(got == "item3301 [Add] | Gray Quality <wins | Armor/sub4:1 | Armor", "gray armor rows: " .. got)
 sortsBefore = sorts
 Click(list[1].add)
-assert(DisorderItemManagerDB.weights.items[3301] and sorts > sortsBefore, "Add didn't give the item a row and sort")
+assert(HasRule("item", 3301) and sorts > sortsBefore, "Add didn't give the item a row and sort")
 assert(Plain(DisorderItemManagerPopup.summary.text) == "Sorted as item3301.",
 	"summary after Add: " .. DisorderItemManagerPopup.summary.text)
 got = PopupRows()

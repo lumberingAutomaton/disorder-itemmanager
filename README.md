@@ -185,11 +185,14 @@ keys named for their role. Change a word there and nowhere else.
   `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed] [show|bench]` (scans saved before the
   rename, in `SedimentSort.lua`, work too). `SEDIMENT_MEASURE=1` compares
   plans with the proven minimum swaps (`dev/min_swaps.lua`).
-- `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade.
-- `dev/rules_check.lua`: new installs start empty, older saves migrate once, retired settings are cleared,
+- `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
+  orders.
+- `dev/equivalence_check.lua`: the list version against the weights version it replaced (`dev/old_rules.lua`,
+  dev only): thousands of random orders must put every item in the same order.
+- `dev/rules_check.lua`: new installs start empty, a save in the old weights format is ignored and left alone,
   and **History** (saving, no duplicates, loading, the 20-entry limit) behaves.
-- `dev/ranking_check.lua`: the order behind the **Ordering** list: the default layout, moving entries and the
-  **Empty Space**, unset items attached to it, old saves converting, ties kept.
+- `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,
+  unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
 - `dev/setup_check.lua`: clicks through the settings against mocked frames: **Ordering** (the first layout, `Start
   Fresh`, outlines, moves, the **Empty Space**, unset items, x with `Undo`, **Select Mode**, wider choices,
   drag and drop), **History**, Options, the Debug group's gating, Tools and Files, and the ordering

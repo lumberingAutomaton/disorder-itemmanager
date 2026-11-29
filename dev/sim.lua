@@ -11,7 +11,7 @@ dofile(svPath)
 -- Scans saved before the rename (0.20 and earlier) are under the old variable name.
 DisorderItemManagerDB = DisorderItemManagerDB or SedimentDB
 local scan = DisorderItemManagerDB.lastScan.rows
-local savedRules = DisorderItemManagerDB.weights -- for SIM_KEEP_RULES below
+local savedOrder, savedWeights = DisorderItemManagerDB.order, DisorderItemManagerDB.weights -- for SIM_KEEP_RULES
 DisorderItemManagerDB = {}
 math.randomseed(seed)
 
@@ -327,16 +327,38 @@ if MEASURE then
 	end
 end
 ns.Weights.Init()
--- Test fixture: the old starter rules (the addon now starts with none), so the sorts have real weights.
--- SIM_KEEP_RULES=1 keeps the save's own rules instead (to reproduce what a player sees).
-if os.getenv("SIM_KEEP_RULES") == "1" then DisorderItemManagerDB.weights = savedRules
-else DisorderItemManagerDB.weights = {
-	sinkLine = 50, default = 20,
-	items = { [6948] = 0, [2901] = 0.01, [6206] = 0.01, [5956] = 0.01, [6256] = 0.02, [4471] = 0.03 },
-	flags = { equipmentSet = 35, quest = 51, gray = 100, unboundGear = 45 },
-	subclasses = { ["0:1"] = 8, ["0:5"] = 9 },
-	classes = { [0] = 10, [2] = 40, [4] = 40, [7] = 30, [12] = 51, [15] = 15 },
-} end
+-- Test fixture: the old starter rules as an order (the addon now starts with none), so the sorts have real rules.
+-- SIM_KEEP_RULES=1 keeps the save's own rules instead (to reproduce what a player sees); a save from before the
+-- list version has only weights, read as a list by the old code kept in dev/ (the addon itself never reads them).
+local function E(...)
+	local rules = {}
+	for i = 1, select("#", ...), 2 do rules[#rules + 1] = { kind = select(i, ...), key = select(i + 1, ...) } end
+	return { rules = rules }
+end
+if os.getenv("SIM_KEEP_RULES") == "1" and savedOrder then
+	ns.Weights.SetOrder(savedOrder)
+elseif os.getenv("SIM_KEEP_RULES") == "1" and savedWeights then
+	local old, db = {}, DisorderItemManagerDB
+	DisorderItemManagerDB = { weights = savedWeights }
+	assert(loadfile("dev/old_rules.lua"))("Disorder_ItemManager", old)
+	local list = old.Weights.RankingList()
+	DisorderItemManagerDB = db
+	ns.Weights.SetOrder(list)
+else
+	ns.Weights.SetOrder({ E("item", 6948), E("item", 2901, "item", 6206, "item", 5956), E("item", 6256), E("item", 4471),
+		E("subclass", "0:1"), E("subclass", "0:5"), E("class", 0), E("class", 15), E("class", 7),
+		E("flag", "equipmentSet"), E("class", 2, "class", 4), E("flag", "unboundGear"), { divider = true },
+		E("flag", "quest", "class", 12), E("flag", "gray") })
+end
+-- An item's own entry at the very top or bottom of the order, or none.
+local function ItemEntry(itemID, where)
+	ns.Weights.RemoveRule("item", itemID)
+	if where then
+		local list = ns.Weights.CopyOrder()
+		table.insert(list, where == "top" and 1 or #list + 1, E("item", itemID))
+		ns.Weights.SetOrder(list)
+	end
+end
 
 local function Total()
 	local n = {}
@@ -617,7 +639,7 @@ do
 	if not last then
 		print("bags-open test skipped: nothing floats with these rules")
 	else
-	DisorderItemManagerDB.weights.items[last.itemID] = -2
+	ItemEntry(last.itemID, "top")
 	local start = Snapshot()
 	Run(true)
 	local plain = ns.Sort.lastMovesByKind.place or 0
@@ -631,7 +653,7 @@ do
 	-- differ by a move; Check above verifies both end states.
 	print(("bags-open test: placement moves uninterrupted %d, bags opened every other tick %d"):format(plain, interrupted))
 	assert(interrupted == plain, "opening the bags changed the number of placement moves")
-	DisorderItemManagerDB.weights.items[last.itemID] = nil
+	ItemEntry(last.itemID, nil)
 	Run(true)
 	end
 end
@@ -698,15 +720,23 @@ if arg[3] == "bench" then
 			if f then bags[f[1]][f[2]] = c end
 		end
 		SimEvent = "set swap" Record("set swap", Moves())
-		-- 3. Weight edit: nudge one subclass's weight, sort, put it back, sort.
+		-- 3. Ordering edit: move the entry deciding a random item one place up or down, sort, put it back, sort.
 		local any = RandomItemSlot()
-		if any then
-			local item = ns.Bags.ReadSlot(any[1], any[2])
-			local w = DisorderItemManagerDB.weights.subclasses
-			local old = w[item.subKey]
-			w[item.subKey] = ns.Weights.Resolve(item) + (math.random() < 0.5 and -3 or 3)
+		local item = any and ns.Bags.ReadSlot(any[1], any[2])
+		local levels, winner
+		if item then levels, winner = ns.Weights.Explain(item) end -- ("item and Explain()" keeps one value only)
+		if item and levels[winner].kind ~= "default" then
+			local copy, list, at = ns.Weights.CopyOrder(), ns.Weights.CopyOrder(), nil
+			for i, e in ipairs(list) do
+				for _, r in ipairs(e.rules or {}) do
+					if r.kind == levels[winner].kind and r.key == levels[winner].key then at = i end
+				end
+			end
+			local to = math.max(1, math.min(#list, at + (math.random() < 0.5 and -1 or 1)))
+			list[at], list[to] = list[to], list[at]
+			ns.Weights.SetOrder(list)
 			SimEvent = "weight edit" Record("weight edit", Moves())
-			w[item.subKey] = old
+			ns.Weights.SetOrder(copy)
 			SimEvent = "weight edit" Record("weight edit", Moves())
 		end
 		-- 4. Multi-loot: three items arrive at once (half match something here), then later three
@@ -749,15 +779,15 @@ for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do local t = ba
 if not lastFloater then
 	print("top/bottom scenario skipped: nothing floats with these rules")
 else
-DisorderItemManagerDB.weights.items[lastFloater.itemID] = -1
+ItemEntry(lastFloater.itemID, "top")
 print("to the top (" .. lastFloater.name .. "): " .. Run())
 Check(false)
 -- And back down again.
-DisorderItemManagerDB.weights.items[lastFloater.itemID] = 1000
+ItemEntry(lastFloater.itemID, "bottom")
 print("to the bottom: " .. Run())
 Check(false)
 -- Auto-sort path: streamed and quiet. Clearing the weight sends the bracers back down.
-DisorderItemManagerDB.weights.items[lastFloater.itemID] = nil
+ItemEntry(lastFloater.itemID, nil)
 DisorderItemManagerDB.streamBudgetMs = 1
 Run(true)
 Check(false)

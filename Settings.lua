@@ -58,13 +58,16 @@ end
 
 local CLICK_GUARD = 0.3 -- clicks right after a list redrew are ignored (rows may have moved)
 
+-- An item's name: the game's if it has loaded the item this session (kept for next time: Weights.RememberName),
+-- else the one kept from before, else "item 6218" while the game loads it.
 local function ItemLabel(itemID)
 	local name = C_Item.GetItemNameByID(itemID)
-	if not name then
-		C_Item.RequestLoadItemDataByID(itemID) -- GET_ITEM_INFO_RECEIVED refreshes the panel
-		name = "item " .. itemID
+	if name then
+		ns.Weights.RememberName(itemID, name)
+		return name
 	end
-	return name
+	C_Item.RequestLoadItemDataByID(itemID) -- GET_ITEM_INFO_RECEIVED refreshes the panel
+	return ns.Weights.ItemName(itemID) or ("item " .. itemID)
 end
 
 local function ClassLabel(classID)

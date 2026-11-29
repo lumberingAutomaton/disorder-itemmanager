@@ -1,7 +1,7 @@
--- Checks the ranking that Setup's "Your order" list and the Weights page's Empty Space buttons use
--- (Weights.RankingList / WriteRankingList / PinDefault / MoveEmptySpace / MoveRow / DefaultOrder): the Empty Space's
--- position is the layout, unset items stay attached to it, old packed saves convert without changing order,
--- ties stay tied, and items sort the way the list shows.
+-- Checks the Ordering list (Weights.RankingList / WriteRankingList / PinDefault / MoveEmptySpace / MoveRow /
+-- RemoveRule / AddRuleAbove / DefaultOrder): the Empty Space's position is the layout, unset items stay attached
+-- to it, an entry can hold two rules, and items sort the way the list shows (an item's place is its entry's
+-- position; entries before the Empty Space pack from the top).
 -- Run: lua dev/ranking_check.lua (from the addon folder).
 Enum = { ItemQuality = { Poor = 0 } }
 date = os.date
@@ -11,15 +11,15 @@ assert(loadfile("Rules.lua"))("Disorder_ItemManager", ns)
 local W = ns.Weights
 local HS = 6948
 
-local function Fresh(weights)
-	DisorderItemManagerDB = { weights = weights, weightsVersion = weights and 3 or nil }
+local function Fresh(order)
+	DisorderItemManagerDB = { order = order }
 	W.Init()
 end
 
--- The order as a string: rule ids per rung, "|" for the Empty Space.
+-- The order as a string: rule ids per entry, "|" for the Empty Space.
 local function Order()
 	local parts = {}
-	for _, e in ipairs(W.PinDefault(W.RankingList())) do
+	for _, e in ipairs(W.RankingList()) do
 		if e.divider then
 			parts[#parts + 1] = "|"
 		else
@@ -38,19 +38,20 @@ local function Expect(want, what)
 	assert(got == want, ("%s:\n  want %s\n  got  %s"):format(what, want, got))
 end
 
--- After a write: weights above the Empty Space are under 50, below it 50 or more, the line is 50.
-local function CheckSides()
-	local w = DisorderItemManagerDB.weights
-	assert(w.sinkLine == 50, "sink line isn't 50: " .. tostring(w.sinkLine))
-	local past = false
-	for _, e in ipairs(W.RankingList()) do
+-- The saved list: exactly one Empty Space, no unset items' entry, nothing but rules.
+local function CheckSaved()
+	local dividers = 0
+	for _, e in ipairs(DisorderItemManagerDB.order) do
 		if e.divider then
-			past = true
+			dividers = dividers + 1
 		else
-			assert(e.weight > 0 and e.weight < 100, "weight out of 0..100: " .. tostring(e.weight))
-			assert((e.weight >= 50) == past, "a rung on the wrong side of the Empty Space")
+			assert(e.rules and #e.rules > 0, "an empty entry was saved")
+			for _, r in ipairs(e.rules) do
+				assert(r.kind ~= "default", "the unset items' entry was saved")
+			end
 		end
 	end
+	assert(dividers == 1, dividers .. " Empty Spaces saved")
 end
 
 -- One row per class, the Empty Space at the bottom (a normal bag sort).
@@ -63,83 +64,62 @@ local function ClassRows(classIDs)
 	W.WriteRankingList(list)
 end
 Fresh(nil)
+Expect("| default", "a new install: just the Empty Space")
 ClassRows({ 0, 2, 4, 7 })
 Expect("class:0 class:2 class:4 class:7 default |", "fresh order")
-CheckSides()
+CheckSaved()
 
 -- Moving the Empty Space: one row at a time; unset items stay attached on the side with items.
 assert(W.MoveEmptySpace(-1))
 Expect("class:0 class:2 class:4 default | class:7", "Empty Space up one")
-CheckSides()
 while W.MoveEmptySpace(-1) do end
 Expect("| default class:0 class:2 class:4 class:7", "Empty Space at the top")
 assert(not W.CanMoveEmptySpace(-1) and W.CanMoveEmptySpace(1), "can-move at the top")
-CheckSides()
+CheckSaved()
 while W.MoveEmptySpace(1) do end
 Expect("class:0 class:2 class:4 class:7 default |", "Empty Space back at the bottom")
 assert(not W.CanMoveEmptySpace(1) and W.CanMoveEmptySpace(-1), "can-move at the bottom")
 
--- Old saves from the packed layouts (sink line 100 / 0) keep their order; the first write makes it 50.
-Fresh({ sinkLine = 100, default = 20, items = { [HS] = 10 }, flags = {}, subclasses = {}, classes = { [7] = 60 } })
-Expect("item:6948 class:7 default |", "old packed-from-top save (unset items shown by the Empty Space)")
-W.WriteRankingList(W.RankingList())
-Expect("item:6948 class:7 default |", "converted")
-CheckSides()
-Fresh({ sinkLine = 0, default = 20, items = { [HS] = 10 }, flags = {}, subclasses = {}, classes = { [7] = 60 } })
-Expect("| default item:6948 class:7", "old packed-from-bottom save")
-W.WriteRankingList(W.RankingList())
-Expect("| default item:6948 class:7", "converted")
-CheckSides()
+-- A saved list with no Empty Space, or two, is read with exactly one.
+Fresh({ { rules = { { kind = "class", key = 7 } } } })
+Expect("class:7 default |", "no Empty Space saved: one at the end")
+Fresh({ { divider = true }, { rules = { { kind = "class", key = 7 } } }, { divider = true } })
+Expect("| default class:7", "two Empty Spaces saved: the first kept")
+CheckSaved()
 
--- Hand-set rules with ties and an odd sink line: ties stay tied, the line becomes 50, the order holds.
-Fresh({ sinkLine = 40, default = 39, items = { [HS] = 0, [5] = 45 }, flags = { gray = 90 },
-	subclasses = { ["0:1"] = 30, ["0:5"] = 30 }, classes = { [7] = 80, [2] = 45 } })
-Expect("item:6948 subclass:0:1+subclass:0:5 default | item:5+class:2 class:7 flag:gray", "existing rules")
-W.WriteRankingList(W.RankingList())
-Expect("item:6948 subclass:0:1+subclass:0:5 default | item:5+class:2 class:7 flag:gray", "tidied")
-assert(DisorderItemManagerDB.weights.subclasses["0:1"] == DisorderItemManagerDB.weights.subclasses["0:5"], "a tie was broken")
-CheckSides()
-
--- Many rungs: weights stay distinct and inside their half.
-Fresh(nil)
-local many = {}
-for id = 1, 120 do
-	many[#many + 1] = { rules = { { kind = "item", key = id } } }
-	if id == 60 then many[#many + 1] = { divider = true } end
-end
-W.WriteRankingList(many)
-local seen = {}
-for _, e in ipairs(W.RankingList()) do
-	if e.rules then
-		assert(#e.rules == 1, "two rules fell onto one rung")
-		assert(not seen[e.weight], "duplicate weight " .. e.weight)
-		seen[e.weight] = true
-	end
-end
-CheckSides()
-
--- Items sort in the order the list shows.
+-- Items sort in the order the list shows: an item's place is its entry's position, the Empty Space's position
+-- is the split (before it: packed from the top).
 Fresh(nil)
 ClassRows({ 0, 7, 15 })
 assert(W.MoveEmptySpace(-1)) -- class 15 (Miscellaneous) below the Empty Space
-local function Item(itemID, classID)
-	return { itemID = itemID, classID = classID, subclassID = 0, subKey = classID .. ":0", quality = 1,
-		isBound = true, equipLoc = "" }
+local function Item(itemID, classID, subclassID)
+	subclassID = subclassID or 0
+	return { itemID = itemID, classID = classID, subclassID = subclassID, subKey = classID .. ":" .. subclassID,
+		quality = 1, isBound = true, equipLoc = "" }
 end
-local potion, cloth, misc = Item(1, 0), Item(2, 7), Item(3, 15)
+local potion, cloth, misc, other = Item(1, 0), Item(2, 7), Item(3, 15), Item(4, 9)
 local function Wt(item) return (W.Resolve(item)) end
-assert(Wt(potion) < Wt(cloth) and Wt(cloth) < 50 and Wt(misc) >= 50, "items don't follow the order")
-assert(W.HasOwnRule(potion) and not W.HasOwnRule(Item(4, 9)), "HasOwnRule wrong")
+local sink = W.SinkLine()
+assert(Wt(potion) < Wt(cloth) and Wt(cloth) < sink and Wt(misc) > sink, "items don't follow the order")
+assert(Wt(other) < sink and Wt(other) > Wt(cloth), "unset items aren't next to the Empty Space")
+assert(W.HasOwnRule(potion) and not W.HasOwnRule(other), "HasOwnRule wrong")
+-- The most specific entry decides: an item entry beats its group, wherever it sits.
+W.WriteRankingList({ { rules = { { kind = "class", key = 0 } } }, { divider = true },
+	{ rules = { { kind = "item", key = 1 } } } })
+assert(Wt(potion) > W.SinkLine() and Wt(Item(5, 0)) < W.SinkLine(), "the item entry didn't beat its group")
+local levels, winner = W.Explain(potion)
+assert(levels[winner].kind == "item" and levels[winner].weight == Wt(potion), "Explain disagrees with Resolve")
 
 -- Start Fresh's default order (2026-11-28): Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear,
 -- the Empty Space, Weapon, Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet and sits
 -- next to the Empty Space.
 Fresh(nil)
 W.DefaultOrder()
-Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear default | class:2 class:4 class:9 class:7 flag:gray", "default order")
-CheckSides()
+Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear default | class:2 class:4 "
+	.. "class:9 class:7 flag:gray", "default order")
+CheckSaved()
 
--- A longer order to move rows in (Start Fresh's old ten groups), with a row holding two rules (Quest Items).
+-- A longer order to move rows in, with a row holding two rules (Quest Items).
 local function Rung(...)
 	local rules = {}
 	for i = 1, select("#", ...), 2 do
@@ -152,8 +132,9 @@ W.WriteRankingList({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass",
 	{ divider = true }, Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
 Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear class:1 class:9 default | "
 	.. "class:2 class:4 class:7 class:15 flag:gray", "a longer order")
-CheckSides()
-assert(DisorderItemManagerDB.weights.flags.quest == DisorderItemManagerDB.weights.classes[12], "the quest rules aren't on one row")
+local quest = Item(10, 12)
+quest.isQuestItem = true
+assert(Wt(quest) == Wt(Item(11, 12)), "the quest rules aren't one entry")
 
 -- MoveRow (drag and drop): positions among the shown rows (unset items not counted); the Empty Space too.
 -- Shown rows now: 1 Hearthstone ... 8 class:9, 9 Empty Space, 10 Weapon ... 14 Gray.
@@ -164,14 +145,43 @@ assert(W.MoveRow(10, 1)) -- the Empty Space to the top
 Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear class:1 "
 	.. "class:9 class:2 class:4 class:7 class:15", "Empty Space dragged to the top")
 assert(not W.MoveRow(3, 3) and not W.MoveRow(0, 2) and not W.MoveRow(2, 99), "bad moves accepted")
-CheckSides()
+CheckSaved()
 
--- Copy and restore.
-local copy = W.CopyWeights()
-W.SetLevel("class", 99, 1)
-W.SetWeights(copy)
-assert(DisorderItemManagerDB.weights.classes[99] == nil, "restoring a copy didn't undo")
-DisorderItemManagerDB.weights.classes[3] = 1
-assert(copy.classes[3] == nil, "the copy shares tables with the live weights")
+-- RemoveRule (x): one rule out of a two-rule entry leaves the other; the last rule takes the entry with it.
+W.RemoveRule("class", 12)
+Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 "
+	.. "class:9 class:2 class:4 class:7 class:15", "one quest rule removed")
+W.RemoveRule("flag", "quest")
+Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 class:2 "
+	.. "class:4 class:7 class:15", "the entry went with its last rule")
+
+-- AddRuleAbove (a Select Mode pick, the popup's Add): right above the entry deciding the item now; an unset item
+-- goes next to the unset items; an item entry keeps the item's name.
+local rod = Item(2218, 7, 5)
+rod.name = "Runed Copper Rod"
+assert(W.AddRuleAbove("item", 2218, rod))
+Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 class:2 "
+	.. "class:4 item:2218 class:7 class:15", "a pick right above the entry that decided it")
+assert(W.ItemName(2218) == "Runed Copper Rod", "the pick didn't keep the item's name")
+assert(not W.AddRuleAbove("item", 2218, rod), "a second pick of the same item added another entry")
+assert(W.AddRuleAbove("item", 3, Item(3, 13)))
+Expect("| default item:3 flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 "
+	.. "class:2 class:4 item:2218 class:7 class:15", "an unset item's pick, after the unset items below the Empty Space")
+-- ReplaceRule ("Sort X as"): the wider rule takes the entry's place; if it already has one, the old rule just goes.
+W.ReplaceRule("item", 2218, "subclass", "7:5")
+Expect("| default item:3 flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 "
+	.. "class:2 class:4 subclass:7:5 class:7 class:15", "widened in place")
+W.ReplaceRule("subclass", "7:5", "class", 7)
+Expect("| default item:3 flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 "
+	.. "class:2 class:4 class:7 class:15", "widened onto an existing entry")
+
+-- Copy and restore; a copy shares nothing with the live list.
+local copy = W.CopyOrder()
+W.RemoveRule("class", 7)
+W.SetOrder(copy)
+Expect("| default item:3 flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 "
+	.. "class:2 class:4 class:7 class:15", "restoring a copy didn't undo")
+copy[2].rules[1].key = 999
+assert(Order():find("item:3 ", 1, true), "the copy shares tables with the live list")
 
 print("ranking OK")
