@@ -105,6 +105,9 @@ phase, so the final debug tools move once.
 
 ## Phase 4: the Ordering list becomes the data
 
+Done 2026-11-28, and the user's call: the list version is `main` ("let's commit to it", after trying it in game).
+The last weights version is tagged `disorder-weighted`.
+
 Two candidates (user, 2026-11-28): `main` keeps the weights (the working version); Phase 4 is built on a
 branch, `listed`, in a second worktree. If listed looks good it becomes `main`; if not, `main` stays weighted.
 - No backward compatibility (user, 2026-11-28): listed keeps its list in its own saved key and ignores the
@@ -117,25 +120,25 @@ branch, `listed`, in a second worktree. If listed looks good it becomes `main`; 
 - Looking good means: the equivalence check passes (the same rules give the same order), measurably less code,
   and it feels the same or better in game.
 
-- [ ] New saved format: the Ordering as an ordered list of entries, the Empty Space being one of them; an
+- [x] New saved format: the Ordering as an ordered list of entries, the Empty Space being one of them; an
       entry can hold more than one rule (Quest Items holds the quest flag and the Quest group). An item entry
       also keeps the item's name (and icon), updated whenever the game tells us the name. Keep out of special
       bags as today. History saves hold the same list, names included; History starts empty (old History saves
       are in the weights format: backed up, not converted).
-- [ ] An item's place = the position of the entry that decides it (most specific match: item, flag,
+- [x] An item's place = the position of the entry that decides it (most specific match: item, flag,
       group/part, group). Above the Empty Space packs from the top, below it from the bottom; items not
       ordered yet stay next to the Empty Space, as today. Inside an entry, the partial order as today (items keep
       their order, identical stacks together, groups rotated between the ends).
-- [ ] **Equivalence check before deleting anything:** a dev check that runs the old code (kept in dev/ only)
+- [x] **Equivalence check before deleting anything:** a dev check that runs the old code (kept in dev/ only)
       and the new code on thousands of random rule sets and real bag scans, and requires the same item
       order every time. (Behavior only; saved data isn't carried over.)
-- [ ] Move onto the list: Ordering (drag, x and Undo, Select Mode adds, "Sort X as"), Start Fresh's default
+- [x] Move onto the list: Ordering (drag, x and Undo, Select Mode adds, "Sort X as"), Start Fresh's default
       order, the popup (what decides, Add), History (save, Load, summary, tooltip).
-- [ ] Remove: weight numbers, `sinkLine`, renumbering after every move, the tie and Empty Space special
+- [x] Remove: weight numbers, `sinkLine`, renumbering after every move, the tie and Empty Space special
       cases that numbers needed, every migration and old-layout conversion, the clearing of retired
       settings.
-- [ ] The simulator and checks move to the new format (resolve, ranking, rules, the click-through test).
-- [ ] All checks pass; the user tries it in game; commit.
+- [x] The simulator and checks move to the new format (resolve, ranking, rules, the click-through test).
+- [x] All checks pass; the user tries it in game; commit.
 
 ## Phase 5: the converter: dropped
 
@@ -152,7 +155,7 @@ repo; the player rebuilds the order with Start Fresh.
 
 - [ ] Close the game; back up the WTF saves.
 - [ ] Remove the old `AddOns/SedimentSort` and `AddOns/SedimentSort_Debug` links.
-- [ ] Pick `main` or `listed` (Phase 4); the winner is `main`; remove the second worktree.
+- [x] Pick `main` or `listed` (Phase 4): listed won (2026-11-28) and is `main`; the second worktree is gone.
 - [x] Own repo and folder, AddOns links pointed at it (2026-11-28, instead of renaming the old ones).
 - [ ] Archive the SedimentSort repo on GitHub (read-only; the user's call).
 - [ ] Start the game and check everything once more.
