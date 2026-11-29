@@ -62,7 +62,7 @@ end
 -- says), keyed "zone:itemID". They stay where they are.
 Bags.refused = {}
 
--- Kept out of special bags ("Keep ... in my normal bags" in the weight popup). People think in categories
+-- Kept out of special bags ("Keep ... in my normal bags" in the popup). People think in categories
 -- ("my cloth"), so it works per subclass (all Cloth) as well as per item; either keeps an item out. Such
 -- items are never moved into a special bag, and ones already in one are moved back out.
 -- DisorderItemManagerDB.keepOut = { items = { [itemID] = true }, subclasses = { ["classID:subclassID"] = true } }

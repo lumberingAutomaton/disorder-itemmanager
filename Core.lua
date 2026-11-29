@@ -49,7 +49,7 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		DisorderItemManagerDB = DisorderItemManagerDB or {}
 		DisorderItemManagerDB.lastMove = nil -- left over from the 0.0.1 probe
-		ns.Weights.Init()
+		ns.Rules.Init()
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
 		-- A file new to the .toc may not load on a /reload (a full restart always works). Without it the rest
@@ -61,15 +61,15 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 			self:UnregisterAllEvents()
 			return
 		end
-		ns.Weights.SetCharacter(UnitName("player"))
-		ns.Weights.Snapshot() -- safety net; logout normally takes it (only if the rules aren't in History)
+		ns.Rules.SetCharacter(UnitName("player"))
+		ns.Rules.Snapshot() -- safety net; logout normally takes it (only if the rules aren't in History)
 		ns.SortButton.Setup()
 		ns.Popup.Hook()
 	elseif event == "PLAYER_LOGOUT" then
 		-- Logout, quit and /reload all fire this before WoW writes saved data: a Snapshot of the rules if
 		-- they've changed (user, 2026-11-25: logout rather than login; a crash skips it, but then the
 		-- session's changes aren't written either).
-		ns.Weights.Snapshot()
+		ns.Rules.Snapshot()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		ns.AutoSort.OnEnteringWorld()
 	elseif event == "GET_ITEM_INFO_RECEIVED" then

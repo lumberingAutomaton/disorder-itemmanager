@@ -1,5 +1,5 @@
--- Sort: the gravity sort. Light items (weight below the sink line) pack from the top, heavy items
--- pack from the bottom, free space stays in the middle.
+-- Sort: items whose entry is above the Empty Space pack from the top, items below it pack from the bottom,
+-- free space stays in the middle (Rules.lua: an item's place is its entry's position in the Ordering).
 --
 -- It works in rounds. Each round sends every move that can go out at once (no slot used twice) and
 -- waits for the game to confirm them. Phases: merge partial stacks, place items (always two rounds,
@@ -18,12 +18,12 @@ local CURSOR_TIMEOUT = 3  -- seconds to wait for the user to drop something from
 local MAX_MOVES = 1000
 local MAX_REPEATS = 3     -- same batch this many times in a row = stuck
 -- Swap lanes: how many of our swaps may wait for the game at once, per kind of sort (see SortKind). Players get
--- these; the debug addon can set others (Debug > Tools) to find what the game takes. All 1 since 2026-11-27: every
--- lockup had several swaps waiting at once; one went unanswered and every swap sent behind it was lost too, each
--- leaving its items locked until a client restart. Auto-sort, which never failed, in effect had one at a time.
--- To be picked per kind from testing (TODO.md, group 1; the user's first guess: 2 closed, 6 open, 4 edits).
-local LANES = { auto = 1, hurry = 1, edit = 1, button = 1 }
-local ONE_PER_FRAME = false -- at most one swap sent per frame, however many lanes; makes no difference at 1 lane
+-- these; the debug addon can set others (Debug > Tools) to find what the game takes. 6 lanes, one swap sent per
+-- frame, for every kind (user, 2026-11-28, after testing with Apply in: "6x1 seems solid"). Before that all 1
+-- (2026-11-27): every lockup had several swaps waiting at once, all in sorts started by Ordering edits, which Apply
+-- since replaced (NOTES.md, "Swap lanes testing").
+local LANES = { auto = 6, hurry = 6, edit = 6, button = 6 }
+local ONE_PER_FRAME = true -- at most one swap sent per frame, however many lanes
 local LAND_WAIT = 2       -- seconds to wait for our swaps to land before carrying on around whatever is still locked
 local LAND_CHECK = 0.05   -- seconds between looks at the bags while waiting for swaps to land
 local SETTLE = 0.5        -- seconds after the last edit before its sort starts, so a burst of edits makes one sort
@@ -33,6 +33,7 @@ local moves, rounds, startedAt, lastKey, repeats
 local waitingForUpdate, waitStarted, cursorSince
 local flying, lastLandCheck -- our swaps sent and not yet landed (see Fly)
 local skipTraced -- locked slots this sort has already noted in the trace
+local ignored -- slots of swaps the game ignored this sort: left where they are until the next sort (WaitingToLand)
 local sortWhy -- why this sort started ("edit", or nil), for its kind (SortKind)
 local lanesNoted, lanesPath -- the lanes last written to the trace, and every kind/lanes this sort ran with
 local held, unapplied = false, false -- Ordering holds edits until Apply; edits made since (see Sort.HoldEdits)
@@ -85,8 +86,8 @@ end
 -- Within a block: by where the item's group first appears (identical items stay together), then bigger stacks
 -- first, then where each stack is now.
 local function Compare(a, b)
-	if a.weight ~= b.weight then
-		return a.weight < b.weight
+	if a.place ~= b.place then
+		return a.place < b.place
 	end
 	if a.groupFirst ~= b.groupFirst then
 		return a.groupFirst < b.groupFirst
@@ -107,7 +108,7 @@ local function BestBands(list, start, slots)
 	local out, i = {}, 1
 	while i <= #list do
 		local j = i
-		while j + 1 <= #list and list[j + 1].weight == list[i].weight do
+		while j + 1 <= #list and list[j + 1].place == list[i].place do
 			j = j + 1
 		end
 		local groups, g = {}, nil
@@ -220,7 +221,7 @@ local function PlanTargets(slots)
 	for index, s in ipairs(slots) do
 		local item = s.item
 		if item then
-			item.weight = ns.Weights.Resolve(item)
+			item.place = ns.Rules.Resolve(item)
 			item.index = index
 			items[#items + 1] = item
 		end
@@ -236,10 +237,10 @@ local function PlanTargets(slots)
 	end
 	table.sort(items, Compare)
 
-	local sinkLine = ns.Weights.SinkLine()
+	local emptySpace = ns.Rules.EmptySpace()
 	local floaters, sinkers = {}, {}
 	for _, item in ipairs(items) do
-		if item.weight < sinkLine then
+		if item.place < emptySpace then
 			floaters[#floaters + 1] = item
 		else
 			sinkers[#sinkers + 1] = item
@@ -252,7 +253,7 @@ local function PlanTargets(slots)
 	for i, item in ipairs(floaters) do
 		targets[i] = item.sig
 	end
-	-- Sinkers fill the bottom, ending with the heaviest in the very last slot.
+	-- Sinkers fill the bottom, ending with the last entry's items in the very last slot.
 	local first = #slots - #sinkers
 	for i, item in ipairs(sinkers) do
 		targets[first + i] = item.sig
@@ -261,7 +262,7 @@ local function PlanTargets(slots)
 end
 
 -- Items kept out of special bags ("Keep in my normal bags") that are in one move to empty normal-bag
--- slots; placement then sorts them by weight. Plain moves into empty slots, one round. If the normal bags
+-- slots; placement then puts them in their place. Plain moves into empty slots, one round. If the normal bags
 -- are full, the rest stay where they are until there's room.
 local function EvictMoves(slots)
 	local empties, batch = {}, {}
@@ -285,7 +286,7 @@ end
 -- the reagent bag (as Blizzard's sort used to do), herbs into an herb bag, and so on. Slots are
 -- listed profession bags before the reagent bag, so an herb that's also a crafting reagent goes to
 -- the herb bag first. Plain moves into empty slots, so they all go out in one round. What doesn't
--- fit anywhere stays in the normal bags and sorts there by weight. Nothing leaves a special bag.
+-- fit anywhere stays in the normal bags and sorts there. Nothing leaves a special bag.
 local function TransferMoves(slots)
 	local batch, taken = {}, {}
 	local empties = {} -- zone -> list of empty slots, in zone order
@@ -606,7 +607,12 @@ local function Fly(move)
 	local src, dst = move.src, move.dst
 	local si, di = src.item, dst.item
 	local f = {}
-	local flight = { at = GetTime(), slots = f }
+	-- What the two slots held when it was sent, to tell a swap the game ignored (see WaitingToLand).
+	local before = {
+		[src.bag * 1000 + src.slot] = { sig = si.sig, count = si.count },
+		[dst.bag * 1000 + dst.slot] = { sig = di and di.sig or EMPTY, count = di and di.count or 0 },
+	}
+	local flight = { at = GetTime(), slots = f, before = before }
 	if move.kind == "merge" then
 		-- Part (or all) of the source stack onto the destination stack of the same item.
 		local left = si.count - move.amount
@@ -741,19 +747,33 @@ local function WaitingToLand(need)
 		end
 		if #gaveUp > 0 then
 			Trace("not landed after", LAND_WAIT, "s:", #gaveUp, "swaps; carrying on around them")
-			-- For each, whether its slots are still locked (stuck: the red that stays) or free but holding something
-			-- other than we expected (the swap went through; our expectation was off).
+			-- For each, whether its slots are still locked (stuck: the red that stays), free and holding what they
+			-- held before (ignored: the game never carried it out), or free but holding something else (unmatched:
+			-- the swap went through; our expectation was off).
 			for _, f in ipairs(gaveUp) do
-				local parts, stuck = {}, false
+				local parts, stuck, unchanged = {}, false, true
 				for key, e in pairs(f.slots) do
 					local bag, slot = math.floor(key / 1000), key % 1000
 					local item = ns.Bags.ReadSlot(bag, slot)
 					stuck = stuck or (item and item.isLocked) or false
+					local was = f.before[key]
+					if (item and item.sig or EMPTY) ~= was.sig or (item and item.count or 0) ~= was.count then
+						unchanged = false
+					end
 					parts[#parts + 1] = ("%d/%d %s, holds %s x%d, expected x%d%s"):format(bag, slot,
 						item and item.isLocked and "locked" or "free", item and (item.link or item.itemID) or "nothing",
 						item and item.count or 0, e.count, (item and item.sig or EMPTY) == e.sig and "" or " of another item")
 				end
-				Trace("gave up on swap:", stuck and "stuck" or "unmatched", table.concat(parts, "; "))
+				local verdict = stuck and "stuck" or (unchanged and "ignored" or "unmatched")
+				Trace("gave up on swap:", verdict, table.concat(parts, "; "))
+				-- Ignored (user, 2026-11-29; seen at the end of a battleground): sending it again would only be
+				-- ignored again, so its two slots are left where they are, without a word, until the next sort.
+				if verdict == "ignored" then
+					for key in pairs(f.slots) do
+						ignored[key] = true
+					end
+					Trace("leaving the ignored swap's slots for the next sort")
+				end
 			end
 		end
 		flying = #still > 0 and still or nil
@@ -854,6 +874,14 @@ function StepWork()
 		CombatStop()
 		return
 	end
+	-- An auto-sort running when a battleground ends: stop quietly; auto-sort finishes once you've left
+	-- (AutoSort.BattlegroundOver). Other sorts carry on; any swaps the game ignores are left for later.
+	if quiet and ns.AutoSort.BattlegroundOver() then
+		Trace("battleground over: auto-sort stops until you leave it")
+		Stop()
+		ns.AutoSort.Resume()
+		return
+	end
 
 	if waitingForUpdate then
 		if GetTime() - waitStarted < UPDATE_TIMEOUT then
@@ -882,12 +910,16 @@ function StepWork()
 	end
 	-- Locked slots, whatever the reason, are left out of this plan: their items stay where they are for now and
 	-- everything else sorts around them. No waiting and no message (user, 2026-11-27); once a slot unlocks it's
-	-- planned again. (Bag Master does the same.)
+	-- planned again. (Bag Master does the same.) The slots of a swap the game ignored are left out the same way,
+	-- for the rest of this sort.
 	local all, lockedList = ns.Bags.Read()
 	local slots = all
-	if lockedList then
+	if lockedList or next(ignored) then
 		local skip = {}
-		for _, s in ipairs(lockedList) do
+		for key in pairs(ignored) do
+			skip[key] = true
+		end
+		for _, s in ipairs(lockedList or {}) do
 			local key = s.bag * 1000 + s.slot
 			skip[key] = true
 			if not skipTraced[key] then
@@ -1102,7 +1134,7 @@ function Sort.Start(isQuiet, why)
 	Sort.lastFrames = 0
 	ns.Sound.MuteItemSounds()
 	moves, rounds, startedAt, lastKey, repeats = 0, 0, GetTime(), nil, 0
-	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced = false, nil, nil, false, nil, {}
+	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced, ignored = false, nil, nil, false, nil, {}, {}
 	sortWhy, lanesNoted, lanesPath = why, nil, {}
 	unapplied = false -- any sort sorts to the list as it stands
 	Trace("start", quiet and "auto" or why or "button", mode)

@@ -10,10 +10,10 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 	UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
-local Changed, WeightChanged, FormatWeight = UI.Changed, UI.WeightChanged, UI.FormatWeight
+local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
--- History: Created and Snapshot entries (Weights.lua), the pinned one first. Each row: Pin / Unpin on the left
+-- History: Created and Snapshot entries (Rules.lua), the pinned one first. Each row: Pin / Unpin on the left
 -- (far from x), Load and x on the right. x greys the row with Undo; the entry goes for good when the window
 -- closes. Hover a row for its rules.
 local historyRows = {}
@@ -26,7 +26,7 @@ local function VersionTooltip(entry)
 	for i, e in ipairs(entry.order or {}) do
 		list[i] = e
 	end
-	ns.Weights.PinDefault(list)
+	ns.Rules.PinDefault(list)
 	local lines = {}
 	for _, e in ipairs(list) do
 		if e.divider then
@@ -34,7 +34,7 @@ local function VersionTooltip(entry)
 		else
 			for _, r in ipairs(e.rules) do
 				lines[#lines + 1] = r.kind == "default" and "Not ordered yet" or r.kind == "item" and ItemLabel(r.key)
-					or r.kind == "flag" and ns.Weights.FlagLabel(r.key) or r.kind == "subclass" and SubclassLabel(r.key)
+					or r.kind == "flag" and ns.Rules.FlagLabel(r.key) or r.kind == "subclass" and SubclassLabel(r.key)
 					or ClassLabel(r.key)
 			end
 		end
@@ -50,7 +50,7 @@ local function VersionTooltip(entry)
 end
 
 local function HistoryChanged()
-	WeightChanged()
+	RulesChanged()
 	if Settings.RefreshSpecialList then
 		Settings.RefreshSpecialList() -- keep-out rules may have come back
 	end
@@ -64,7 +64,7 @@ local function LoadSave(entry)
 	if not entry or entry.deleted or GetTime() - historyRedrawn < CLICK_GUARD then
 		return
 	end
-	ns.Weights.LoadVersion(entry)
+	ns.Rules.LoadVersion(entry)
 	HistoryChanged()
 end
 
@@ -107,9 +107,9 @@ local function BuildHistoryPage(page)
 				return
 			end
 			if entry.pinned then
-				ns.Weights.Unpin(entry)
+				ns.Rules.Unpin(entry)
 			else
-				ns.Weights.Pin(entry) -- one pin: this replaces any other
+				ns.Rules.Pin(entry) -- one pin: this replaces any other
 			end
 			Settings.Refresh()
 		end)
@@ -127,7 +127,7 @@ local function BuildHistoryPage(page)
 		row.remove:SetPoint("RIGHT", -2, 0)
 		row.remove:SetScript("OnClick", function()
 			if row.entry and not row.entry.deleted then
-				ns.Weights.DeleteVersion(row.entry)
+				ns.Rules.DeleteVersion(row.entry)
 				Settings.Refresh()
 			end
 		end)
@@ -137,7 +137,7 @@ local function BuildHistoryPage(page)
 		row.undo:SetText(L("UndoButton"))
 		row.undo:SetScript("OnClick", function()
 			if row.entry and row.entry.deleted then
-				ns.Weights.UndeleteVersion(row.entry)
+				ns.Rules.UndeleteVersion(row.entry)
 				Settings.Refresh()
 			end
 		end)
@@ -155,7 +155,7 @@ local function BuildHistoryPage(page)
 				return
 			end
 			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-			GameTooltip_SetTitle(GameTooltip, ns.Weights.EntryTitle(self.entry))
+			GameTooltip_SetTitle(GameTooltip, ns.Rules.EntryTitle(self.entry))
 			if self.entry.pinned then
 				GameTooltip_AddNormalLine(GameTooltip, N("KeptSave") .. ": stays at the top and is never dropped. "
 					.. B("UnkeepSaveButton") .. " to let it go.")
@@ -176,15 +176,15 @@ local function BuildHistoryPage(page)
 
 	page.refreshers[#page.refreshers + 1] = function()
 		historyRedrawn = GetTime()
-		local h = ns.Weights.HistoryForDisplay()
-		local previous = ns.Weights.PreviousSave()
+		local h = ns.Rules.HistoryForDisplay()
+		local previous = ns.Rules.PreviousSave()
 		for i, entry in ipairs(h) do
 			local row = Row(i)
 			row.entry = entry
 			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", 0, -(i - 1) * (HISTORY_ROW + 3))
-			local current = ns.Weights.IsCurrent(entry)
-			local title = ns.Weights.EntryTitle(entry)
+			local current = ns.Rules.IsCurrent(entry)
+			local title = ns.Rules.EntryTitle(entry)
 			if entry.deleted then
 				row.title:SetText(title .. "  |cff888888(deleted)|r")
 				row.title:SetTextColor(0.5, 0.5, 0.5)
@@ -203,7 +203,7 @@ local function BuildHistoryPage(page)
 			elseif entry == previous then
 				tag = "|cff9ad1ff" .. L("SaveBefore") .. "|r  ·  "
 			end
-			row.info:SetText(tag .. ns.Weights.VersionSummary(entry)) -- the time is in the title
+			row.info:SetText(tag .. ns.Rules.VersionSummary(entry)) -- the time is in the title
 			row.pin:SetText(entry.pinned and L("UnkeepSaveButton") or L("KeepSaveButton"))
 			row.pin:SetEnabled(not entry.deleted)
 			row.pin:Show()
@@ -237,6 +237,6 @@ end
 Settings.AddPage("History", {
 	build = BuildHistoryPage,
 	onWindowHide = function()
-		ns.Weights.PurgeDeleted() -- saves marked with x go for good when the window closes
+		ns.Rules.PurgeDeleted() -- saves marked with x go for good when the window closes
 	end,
 })

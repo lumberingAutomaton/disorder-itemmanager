@@ -12,7 +12,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 	UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
-local Changed, WeightChanged, FormatWeight = UI.Changed, UI.WeightChanged, UI.FormatWeight
+local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
 -- A heading inside the section: Timing, Special bags.
@@ -36,7 +36,7 @@ end
 
 -- Special bags: which special bags you have, the fill switch, and every keep-out rule (Keep out of special
 -- bags: all Cloth, or one item) with x to remove it. Removing doesn't re-sort the list: the row greys out
--- with Undo, so nothing moves under the mouse. Rules are added from the weight popup.
+-- with Undo, so nothing moves under the mouse. Rules are added from the popup.
 local specialRows = {}
 
 local function BuildSpecialBags(page, place)

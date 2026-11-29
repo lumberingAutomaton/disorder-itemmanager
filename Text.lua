@@ -28,7 +28,7 @@ ns.TEXT = {
 	-- Buttons.
 	ClearAllButton = "Start Fresh",
 	OpenSettingsButton = "Settings",
-	AddLevelButton = "Add",        -- the weight popup: give this level a row in Order
+	AddLevelButton = "Add",        -- the popup: give this level a row in Order
 	SelectMode = "Select Mode",    -- Order: hover bag items to find their row, click to give them one ("Select Mode: On")
 	LoadSaveButton = "Load",
 	KeepSaveButton = "Pin",

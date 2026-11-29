@@ -17,7 +17,8 @@ This is the point of **Disorder**: your bags sort themselves.
   and only while they're closed, **Disorder** sorts them. It moves a few items per frame so the game stays
   smooth. If you open your bags while it's running, it finishes at full speed right away.
 - **It waits** while you're in combat (a sort that's running stops at once and finishes afterwards), while
-  an item is on your cursor, and while a vendor, bank, mail, trade, auction or guild bank window is open.
+  an item is on your cursor, while a vendor, bank, mail, trade, auction or guild bank window is open, and at
+  the end of a battleground until you leave it (the game doesn't let items move there).
 - **The sort button** in the bag sorts right now, at full speed. **Disorder** takes it over from the built-in
   sort. Clicking it again during a sort cancels that sort.
 - **Your Ordering decides what comes before what; items under the same entry stay as they are.** Every
@@ -159,7 +160,7 @@ settings show a Debug group; players without it never see any of it:
   search box shows what the last sort cost (hover for details), and the section lists recent sorts.
 - **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10, for each kind of sort:
   auto-sort with the bags closed, auto-sort when the bags open mid-sort, Ordering edits, and the sort button.
-  Players get 1. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
+  Players get 6, with one swap sent per frame. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
   swaps' work, while the lanes still let several wait. For finding what the game takes; read the results with
   `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager.lua> [sorts]`: every sort in order, then a
   summary per setting (swaps per second, the game's answer time, the most sent in one frame, frame cost, drops).
@@ -187,8 +188,6 @@ keys named for their role. Change a word there and nowhere else.
   plans with the proven minimum swaps (`dev/min_swaps.lua`).
 - `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
   orders.
-- `dev/equivalence_check.lua`: the list version against the weights version it replaced (`dev/old_rules.lua`,
-  dev only): thousands of random orders must put every item in the same order.
 - `dev/rules_check.lua`: new installs start empty, a save in the old weights format is ignored and left alone,
   and **History** (saving, no duplicates, loading, the 20-entry limit) behaves.
 - `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,

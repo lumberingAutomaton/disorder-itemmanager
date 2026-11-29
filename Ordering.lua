@@ -6,7 +6,7 @@
 -- rather than WoW's drag start, which was hard to trigger (user, 2026-11-25; a grip at each row's left went
 -- too, unneeded once this worked). Clicking a row outlines its items in the bags (gold) and lists ways to widen it in the right
 -- column ("all Armor/Cloth", "all Armor", "all BoE Gear"; hovering a choice outlines what it would cover).
--- Items with nothing set are outlined orange and stay attached to the Empty Space (Weights.PinDefault);
+-- Items with nothing set are outlined orange and stay attached to the Empty Space (Rules.PinDefault);
 -- selecting the Empty Space outlines them. While the section shows, edits only change the list: nothing in the bags
 -- moves until Apply (user, 2026-11-28; Sort.HoldEdits). x removes a row: it stays greyed in
 -- place with Undo until the list next changes or the section closes.
@@ -15,7 +15,7 @@
 -- item lights up the row that sorts it; clicking one adds a row for it right above that row, selected.
 --
 -- Start Fresh (the bottom button; it asks first): save the rules to History, lay out the default order
--- (Weights.DefaultOrder), add a Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon
+-- (Rules.DefaultOrder), add a Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon
 -- sorts in its order). The first time the section opens with nothing ordered, it does that by itself (user,
 -- 2026-11-27: no welcome screen). The numbers behind the rows are still stored; the page never shows them.
 
@@ -70,7 +70,7 @@ end
 local function UnsetCount()
 	local n = 0
 	for _, s in ipairs(ns.Bags.Read()) do
-		if s.item and not ns.Weights.HasOwnRule(s.item) then
+		if s.item and not ns.Rules.HasOwnRule(s.item) then
 			n = n + 1
 		end
 	end
@@ -82,7 +82,7 @@ end
 local function RungLabel(e)
 	for _, r in ipairs(e.rules) do
 		if r.kind == "flag" and r.key == "quest" then
-			return ns.Weights.FlagLabel("quest") -- the Quest Items row holds the quest flag and the Quest category
+			return ns.Rules.FlagLabel("quest") -- the Quest Items row holds the quest flag and the Quest category
 		end
 	end
 	local names, icon = {}, nil
@@ -119,7 +119,7 @@ local function RowIdOfRule(kind, key)
 	if kind == "default" then
 		return GAP_ID
 	end
-	for _, e in ipairs(orderList or ns.Weights.PinDefault(ns.Weights.RankingList())) do
+	for _, e in ipairs(orderList or ns.Rules.PinDefault(ns.Rules.RankingList())) do
 		if e.rules and not IsUnsetRung(e) then
 			for _, r in ipairs(e.rules) do
 				if r.kind == kind and r.key == key then
@@ -143,12 +143,12 @@ end
 -- widen choice replaces).
 local function WouldCover(rule, item)
 	local sel = SelectedRule()
-	for _, level in ipairs(ns.Weights.Explain(item)) do
+	for _, level in ipairs(ns.Rules.Explain(item)) do
 		if level.kind == rule.kind and level.key == rule.key then
 			return level.applies
 		end
 		local replaced = sel and level.kind == sel.kind and level.key == sel.key
-		if level.applies and level.weight ~= nil and not replaced then
+		if level.applies and level.place ~= nil and not replaced then
 			return false
 		end
 	end
@@ -162,14 +162,14 @@ local function Focus(item)
 		return WouldCover(hoverRule, item)
 	end
 	if selected == GAP_ID then
-		return not ns.Weights.HasOwnRule(item)
+		return not ns.Rules.HasOwnRule(item)
 	end
 	local i = selected and IndexOf(selected)
 	local rung = i and orderList[i]
 	if not rung or not rung.rules then
 		return false
 	end
-	local levels, winner = ns.Weights.Explain(item)
+	local levels, winner = ns.Rules.Explain(item)
 	local won = RuleId(levels[winner].kind, levels[winner].key)
 	for _, r in ipairs(rung.rules) do
 		if RuleId(r.kind, r.key) == won then
@@ -246,7 +246,7 @@ local function DragStop()
 		slot = RealSlot(slot)
 		-- A slot just above or just below the row itself leaves it where it is.
 		local to = slot < from - 1 and slot + 1 or slot > from and slot or nil
-		if to and ns.Weights.MoveRow(from, to) then
+		if to and ns.Rules.MoveRow(from, to) then
 			scrollToSelected = true
 			AfterChange()
 		end
@@ -306,7 +306,7 @@ local function Remove(row)
 	ghost.label, ghost.icon = RungLabel(e)
 	for _, r in ipairs(e.rules) do
 		ghost.rules[#ghost.rules + 1] = { kind = r.kind, key = r.key }
-		ns.Weights.RemoveRule(r.kind, r.key)
+		ns.Rules.RemoveRule(r.kind, r.key)
 	end
 	for _, g in ipairs(ghosts) do
 		if g.anchor == row.id then
@@ -339,7 +339,7 @@ local function AnchorRow(ghost)
 end
 
 local function Undo(ghost)
-	local list = ns.Weights.RankingList()
+	local list = ns.Rules.RankingList()
 	-- Rules already back in the list (re-added since) aren't added twice.
 	local present = {}
 	for _, e in ipairs(list) do
@@ -378,7 +378,7 @@ local function Undo(ghost)
 			end
 		end
 		table.insert(clean, at, { rules = rules })
-		ns.Weights.WriteRankingList(clean)
+		ns.Rules.WriteRankingList(clean)
 	end
 	-- Removed rows that sat under this ghost now sit under the row it became (or where it sat, if nothing came
 	-- back).
@@ -405,7 +405,7 @@ local function OnPick(bag, slot)
 	if not item then
 		return
 	end
-	if ns.Weights.AddRuleAbove("item", item.itemID, item) then
+	if ns.Rules.AddRuleAbove("item", item.itemID, item) then
 		AfterChange()
 	end
 	-- (If it already had a row, that row is just selected.)
@@ -444,7 +444,7 @@ local function OnHover(bag, slot)
 	local item = bag and ns.Bags.ReadSlot(bag, slot)
 	bagHover = nil
 	if item then
-		local levels, winner = ns.Weights.Explain(item)
+		local levels, winner = ns.Rules.Explain(item)
 		bagHover = RowIdOfRule(levels[winner].kind, levels[winner].key)
 	end
 	ShowBagHover()
@@ -512,8 +512,8 @@ local function WidenChoices(rule)
 			Add("class", classID)
 		end
 		if item then
-			local flags = ns.Weights.ItemFlags(item)
-			for _, f in ipairs(ns.Weights.FLAG_ORDER) do
+			local flags = ns.Rules.ItemFlags(item)
+			for _, f in ipairs(ns.Rules.FLAG_ORDER) do
 				if flags[f] then
 					Add("flag", f)
 				end
@@ -533,9 +533,9 @@ local function Widen(choice)
 	if not rule or not choice then
 		return
 	end
-	ns.Weights.ReplaceRule(rule.kind, rule.key, choice.kind, choice.key)
+	ns.Rules.ReplaceRule(rule.kind, rule.key, choice.kind, choice.key)
 	hoverRule, notice = nil, nil
-	orderList = ns.Weights.PinDefault(ns.Weights.RankingList())
+	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
 	selected, scrollToSelected = RowIdOfRule(choice.kind, choice.key), true
 	AfterChange()
 	Order.Refresh()
@@ -553,15 +553,15 @@ local function EnsureCombinedBackpack()
 	return false
 end
 
--- Save the rules to History (if not saved), clear them (Weights and keep-out rules), lay out the default order
+-- Save the rules to History (if not saved), clear them (the order and keep-out rules), lay out the default order
 -- (Hearthstone, the Empty Space, Gray Quality), and add a Created entry to History.
 function Order.StartFresh()
 	if InCombatLockdown() then
 		return
 	end
-	ns.Weights.ClearAll()
-	ns.Weights.DefaultOrder()
-	ns.Weights.Created()
+	ns.Rules.ClearAll()
+	ns.Rules.DefaultOrder()
+	ns.Rules.Created()
 	selected, ghosts = nil, {}
 	if EnsureCombinedBackpack() then
 		notice = N("AddonName") .. " turned on Blizzard's Combined Backpack: it sorts in that window's order."
@@ -738,7 +738,7 @@ function Order.Refresh()
 	pane.unset:SetText(n > 0 and ("%d item%s in your bags %s ordered yet."):format(n, n == 1 and "" or "s",
 		n == 1 and "isn't" or "aren't") or "")
 
-	orderList = ns.Weights.PinDefault(ns.Weights.RankingList())
+	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
 	if selected and not IndexOf(selected) then
 		selected = nil
 	end
@@ -878,7 +878,7 @@ function Order.OnShow()
 		OpenAllBags()
 		-- The first open with nothing ordered lays out the default order: nothing to lose yet. Only once, so a
 		-- list emptied on purpose stays empty.
-		if not ns.Weights.HasEntries() and not DisorderItemManagerDB.laidOut then
+		if not ns.Rules.HasEntries() and not DisorderItemManagerDB.laidOut then
 			Order.StartFresh()
 		end
 	end
@@ -898,17 +898,17 @@ function Order.OnHide()
 	ns.Overlays.SetHighlight(false)
 end
 
--- Select a rule's row and bring it into view (the weight popup's Settings button: the row deciding that item).
+-- Select a rule's row and bring it into view (the popup's Settings button: the row deciding that item).
 function Order.Select(kind, key)
-	orderList = ns.Weights.PinDefault(ns.Weights.RankingList())
+	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
 	selected = RowIdOfRule(kind, key)
 	scrollToSelected, hoverRule = true, nil
 	Order.Refresh()
 end
 
--- The name of the row holding a rule, as the list shows it (the weight popup: "Sorted as Quest Items").
+-- The name of the row holding a rule, as the list shows it (the popup: "Sorted as Quest Items").
 function Order.RowLabel(kind, key)
-	for _, e in ipairs(ns.Weights.RankingList()) do
+	for _, e in ipairs(ns.Rules.RankingList()) do
 		for _, r in ipairs(e.rules or {}) do
 			if r.kind == kind and r.key == key then
 				return (RungLabel(e))

@@ -16,8 +16,14 @@ because several swaps can go out in one frame. Small, and fresh: finish it befor
 - **Lanes per behavior,** debug settings: auto-sort with the bags closed, auto-sort finishing when the bags
   open, Ordering edits, the sort button. The user's starting guess: 2, 6, 4.
 - Both built 2026-11-28 (Debug > Tools; dev/trace_report.lua reads the results).
+- **Picked 2026-11-28: 6 lanes, one per frame, for every kind** (user: "6x1 seems solid so far"). Done below
+  unless the stress test turns something up.
 - **Test and pick the defaults** from the traces (dev/trace_report.lua): lanes per behavior, and whether one
   send per frame is needed. Players then get those numbers; the debug settings stay for later testing.
+- **Stress test before more than 1 lane ships** (review, 2026-11-28): every lockup had several swaps waiting at
+  once. Apply removed the edit sorts they all came from, and one send per frame spreads the load, but test the
+  case that broke: fast changes while a sort runs, with the bags open and with the sort button. Then look in the
+  trace for "gave up on swap: stuck". A sort nobody watches (auto-sort, bags closed) can stay at 1 lane.
 
 ## 2. The data change (PLAN.md, Phase 4)
 
@@ -27,10 +33,18 @@ because several swaps can go out in one frame. Small, and fresh: finish it befor
 
 ## 3. Finish the restructure (PLAN.md)
 
-- **Phase 3, the debug code into the debug addon.** After group 1, so the final debug tools move once.
+- **Phase 4 leftovers** (review, 2026-11-28; before Phase 3): rename `ns.Weights` and the weights and sink line
+  wording to match the list; delete `dev/old_rules.lua` and `dev/equivalence_check.lua`. Done 2026-11-28 (PLAN.md), waiting for the
+  in-game try.
+- **Phase 3, the debug code into the debug addon.** After group 1, so the final debug tools move once. Then check
+  that without the debug addon, the frame-time tracker doesn't run and no recent sorts are saved.
+- **Phase 3b, simplify** (user, 2026-11-28): after Phase 3, before Phase 6. At least 15% fewer code lines in the
+  main addon (comments and blank lines not counted), nothing players use removed. See PLAN.md.
 - **Phase 5, the converter** from the old Sediment save (a dev script).
-- **Phase 6, comments and docs.**
+- **Phase 6, comments and docs.** Plus the review's leftovers: this list's Phase 5 entry, Sediment in
+  `Text.lua`'s header, `/sed scan` in `dev/sim.lua`, `Rules.lua`'s fallback for a missing `Text.lua`.
 - **Phase 7, switch over:** merge to main, rename the folder and the GitHub repo.
+- **Packaging** before sharing: a player's download without `dev/` and the notes.
 
 ## 4. Player-facing polish (small, no new features)
 

@@ -11,7 +11,7 @@ dofile(svPath)
 -- Scans saved before the rename (0.20 and earlier) are under the old variable name.
 DisorderItemManagerDB = DisorderItemManagerDB or SedimentDB
 local scan = DisorderItemManagerDB.lastScan.rows
-local savedOrder, savedWeights = DisorderItemManagerDB.order, DisorderItemManagerDB.weights -- for SIM_KEEP_RULES
+local savedOrder = DisorderItemManagerDB.order -- for SIM_KEEP_RULES
 DisorderItemManagerDB = {}
 math.randomseed(seed)
 
@@ -96,6 +96,7 @@ local LAND_DELAY = 0.1 -- seconds from a move to the game's answer
 MostLocked = 0 -- the most slots of ours waiting for the game at once (two per swap)
 SentThisFrame, MostPerFrame = 0, 0 -- swaps sent in the frame being drawn, and the most in any one frame
 local stuckLocked = {} -- slots the game never unlocks (a dropped move): only a client restart frees them
+local ignoring = {} -- slots whose swaps the game ignores: nothing moves, nothing locks, no answer (a battleground's end)
 local function Key(b, s) return b * 100 + s end
 local tickFn
 Enum = { BagIndex = { Backpack = 0, Bag_4 = 4, ReagentBag = 5 }, BagSlotFlags = { DisableAutoSort = 1 }, ItemQuality = { Poor = 0 } }
@@ -137,6 +138,7 @@ C_Container = {
 		end
 		local src = bags[cursor.b][cursor.s]
 		if cursor.b == b and cursor.s == s then cursor = nil return end
+		if ignoring[Key(b, s)] or ignoring[Key(cursor.b, cursor.s)] then cursor = nil return end
 		-- A special bag refuses anything that doesn't fit; the item stays on the cursor.
 		if not Fits(b, src) then return end
 		if t and not Fits(cursor.b, t) then return end
@@ -214,14 +216,18 @@ simBagsOpen = false
 local ns = { Print = function(m) messages[#messages + 1] = m end, OnSortStateChanged = function() end,
 	OnSortFinished = function() end, OnSortProgress = function() end,
 	OnBenchRun = function() end,
-	AutoSort = { BagsOpen = function() return simBagsOpen end, Resume = function() end } }
+	AutoSort = { BagsOpen = function() return simBagsOpen end, Resume = function() end,
+		BattlegroundOver = function() return simBattlegroundOver end } }
+simBattlegroundOver = false
 
 MuteSoundFile, UnmuteSoundFile = function() end, function() end
 -- The sort trace: every move must land as Sort.lua predicted (ExpectMove). A wrong prediction would make real
 -- sorts stall CONFIRM_TIMEOUT seconds a round, so count any "not landed" and fail on it at the end.
 NotLanded = 0
-ns.SortTrace = function(what)
+Ignored = 0 -- swaps the trace called ignored (the game never carried them out)
+ns.SortTrace = function(what, verdict)
 	if what == "not landed after" then NotLanded = NotLanded + 1 end
+	if what == "gave up on swap:" and verdict == "ignored" then Ignored = Ignored + 1 end
 end
 C_Timer.After = function(_, fn) fn() end
 -- SEDIMENT_MEASURE=1: after every placement plan, compare Sediment's swap count with the proven
@@ -277,7 +283,7 @@ if MEASURE then
 		if not SimEvent then return end
 		-- Band regions in the chosen layout: runs of equal weight; empties are the gap.
 		local weightOf = {}
-		for _, sl in ipairs(slots) do if sl.item then weightOf[sl.item.sig] = sl.item.weight end end
+		for _, sl in ipairs(slots) do if sl.item then weightOf[sl.item.sig] = sl.item.place end end
 		local function Region(sig) return sig == "" and "gap" or weightOf[sig] end
 		local n = #want
 		local bands, p = {}, 1
@@ -289,7 +295,7 @@ if MEASURE then
 			p = q + 1
 		end
 		local regionAt = {}
-		for _, b in ipairs(bands) do for k = b.from, b.to do regionAt[k] = b.weight end end
+		for _, b in ipairs(bands) do for k = b.from, b.to do regionAt[k] = b.place end end
 		local mustMove = 0
 		for k = 1, n do if regionAt[k] ~= Region(cur[k]) then mustMove = mustMove + 1 end end
 		local floor = math.ceil(mustMove / 2)
@@ -299,7 +305,7 @@ if MEASURE then
 		while improved and passes < 20 do
 			improved, passes = false, passes + 1
 			for _, b in ipairs(bands) do
-				if b.weight ~= "gap" then
+				if b.place ~= "gap" then
 					local groups = GroupsOf(cand, b.from, b.to)
 					for i = 1, #groups do
 						for j = 1, #groups do
@@ -326,37 +332,30 @@ if MEASURE then
 		Bracket[SimEvent] = e
 	end
 end
-ns.Weights.Init()
+ns.Rules.Init()
 -- Test fixture: the old starter rules as an order (the addon now starts with none), so the sorts have real rules.
--- SIM_KEEP_RULES=1 keeps the save's own rules instead (to reproduce what a player sees); a save from before the
--- list version has only weights, read as a list by the old code kept in dev/ (the addon itself never reads them).
+-- SIM_KEEP_RULES=1 keeps the save's own rules instead (to reproduce what a player sees). A save from before the list
+-- version has no order and gets the fixture.
 local function E(...)
 	local rules = {}
 	for i = 1, select("#", ...), 2 do rules[#rules + 1] = { kind = select(i, ...), key = select(i + 1, ...) } end
 	return { rules = rules }
 end
 if os.getenv("SIM_KEEP_RULES") == "1" and savedOrder then
-	ns.Weights.SetOrder(savedOrder)
-elseif os.getenv("SIM_KEEP_RULES") == "1" and savedWeights then
-	local old, db = {}, DisorderItemManagerDB
-	DisorderItemManagerDB = { weights = savedWeights }
-	assert(loadfile("dev/old_rules.lua"))("Disorder_ItemManager", old)
-	local list = old.Weights.RankingList()
-	DisorderItemManagerDB = db
-	ns.Weights.SetOrder(list)
+	ns.Rules.SetOrder(savedOrder)
 else
-	ns.Weights.SetOrder({ E("item", 6948), E("item", 2901, "item", 6206, "item", 5956), E("item", 6256), E("item", 4471),
+	ns.Rules.SetOrder({ E("item", 6948), E("item", 2901, "item", 6206, "item", 5956), E("item", 6256), E("item", 4471),
 		E("subclass", "0:1"), E("subclass", "0:5"), E("class", 0), E("class", 15), E("class", 7),
 		E("flag", "equipmentSet"), E("class", 2, "class", 4), E("flag", "unboundGear"), { divider = true },
 		E("flag", "quest", "class", 12), E("flag", "gray") })
 end
 -- An item's own entry at the very top or bottom of the order, or none.
 local function ItemEntry(itemID, where)
-	ns.Weights.RemoveRule("item", itemID)
+	ns.Rules.RemoveRule("item", itemID)
 	if where then
-		local list = ns.Weights.CopyOrder()
+		local list = ns.Rules.CopyOrder()
 		table.insert(list, where == "top" and 1 or #list + 1, E("item", itemID))
-		ns.Weights.SetOrder(list)
+		ns.Rules.SetOrder(list)
 	end
 end
 
@@ -404,7 +403,7 @@ end
 local function Check(show)
 
 -- Print the layout and check it.
-local sink = ns.Weights.SinkLine()
+local sink = ns.Rules.EmptySpace()
 local seenGapOrSinker, seenSinker, last = false, false, -math.huge
 local lastFloat = -math.huge
 for b = 0, 4 do
@@ -412,7 +411,7 @@ for b = 0, 4 do
 		local t = bags[b][s]
 		if t then
 			local item = ns.Bags.ReadSlot(b, s)
-			local w = ns.Weights.Resolve(item)
+			local w = ns.Rules.Resolve(item)
 			if show then print(("%d/%-2d w%-5s %-30s x%d"):format(b, s, tostring(w), t.name, t.count)) end
 			if w < sink then
 				assert(not seenGapOrSinker, "floater after a gap or sinker at " .. b .. "/" .. s)
@@ -446,7 +445,7 @@ for sb = 0, 5 do if IsSpecial(sb) then
 					if not bags[b][s2] then mainEmpty = true end end end end
 				assert(not (keptOut and mainEmpty), ("%s kept out but still in special bag %d"):format(t.name, sb))
 			end
-			local w = ns.Weights.Resolve(ns.Bags.ReadSlot(sb, s))
+			local w = ns.Rules.Resolve(ns.Bags.ReadSlot(sb, s))
 			if show then print(("S%d/%-2d w%-5s %-30s x%d"):format(sb, s, tostring(w), t.name, t.count)) end
 			if w < sink then
 				assert(not rSeenGap and w >= rFloat, "special bag floaters out of order at " .. sb .. "/" .. s)
@@ -634,7 +633,7 @@ do
 	for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do local t = bags[b][s]
 		if t then
 			local it = ns.Bags.ReadSlot(b, s)
-			if ns.Weights.Resolve(it) < ns.Weights.SinkLine() then last = it end
+			if ns.Rules.Resolve(it) < ns.Rules.EmptySpace() then last = it end
 		end end end end
 	if not last then
 		print("bags-open test skipped: nothing floats with these rules")
@@ -724,9 +723,9 @@ if arg[3] == "bench" then
 		local any = RandomItemSlot()
 		local item = any and ns.Bags.ReadSlot(any[1], any[2])
 		local levels, winner
-		if item then levels, winner = ns.Weights.Explain(item) end -- ("item and Explain()" keeps one value only)
+		if item then levels, winner = ns.Rules.Explain(item) end -- ("item and Explain()" keeps one value only)
 		if item and levels[winner].kind ~= "default" then
-			local copy, list, at = ns.Weights.CopyOrder(), ns.Weights.CopyOrder(), nil
+			local copy, list, at = ns.Rules.CopyOrder(), ns.Rules.CopyOrder(), nil
 			for i, e in ipairs(list) do
 				for _, r in ipairs(e.rules or {}) do
 					if r.kind == levels[winner].kind and r.key == levels[winner].key then at = i end
@@ -734,9 +733,9 @@ if arg[3] == "bench" then
 			end
 			local to = math.max(1, math.min(#list, at + (math.random() < 0.5 and -1 or 1)))
 			list[at], list[to] = list[to], list[at]
-			ns.Weights.SetOrder(list)
+			ns.Rules.SetOrder(list)
 			SimEvent = "weight edit" Record("weight edit", Moves())
-			ns.Weights.SetOrder(copy)
+			ns.Rules.SetOrder(copy)
 			SimEvent = "weight edit" Record("weight edit", Moves())
 		end
 		-- 4. Multi-loot: three items arrive at once (half match something here), then later three
@@ -774,7 +773,7 @@ local lastFloater
 for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do local t = bags[b][s]
 	if t then
 		local item = ns.Bags.ReadSlot(b, s)
-		if ns.Weights.Resolve(item) < ns.Weights.SinkLine() then lastFloater = item end
+		if ns.Rules.Resolve(item) < ns.Rules.EmptySpace() then lastFloater = item end
 	end end end end
 if not lastFloater then
 	print("top/bottom scenario skipped: nothing floats with these rules")
@@ -807,12 +806,13 @@ local function ShuffleMain(skip)
 end
 local function EditSort() ns.Sort.Start(false, "edit") end
 
--- An edit's sort after a big reshuffle (like clearing most of the Ordering): never more than one swap waiting for
--- the game at once (2 slots), same result as always.
+-- An edit's sort after a big reshuffle (like clearing most of the Ordering): never more swaps waiting for the game
+-- at once than the players' lanes, same result as always.
 ShuffleMain()
 MostLocked = 0
 print("edit sort after a big reshuffle: " .. Run(false, false, EditSort))
-assert(MostLocked <= 2, "more than one swap waited for the game at once (" .. MostLocked .. " slots)")
+assert(MostLocked <= 2 * ns.Sort.Lanes("edit"), ("more than %d swaps waited for the game at once (%d slots)"):format(
+	ns.Sort.Lanes("edit"), MostLocked))
 Check(false)
 print(("edit sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
 
@@ -840,7 +840,8 @@ assert(MostLocked > 2, "one per frame kept the lanes from filling")
 Check(false)
 print(("4 swap lanes, one per frame: %s (at most %d waiting at once)"):format(onePer, MostLocked // 2))
 DisorderItemManagerDB.onePerFrame = nil
--- Each kind keeps its own lanes: the sort button still has 1 while edits have 4.
+-- Each kind keeps its own lanes: the sort button set to 1 while edits have 4.
+DisorderItemManagerDB.swapLanes.button = 1
 ShuffleMain()
 MostLocked = 0
 Run(false, false)
@@ -860,7 +861,7 @@ ns.Sort.SetTestLanes("edit", 5)
 assert(ns.Sort.Lanes("edit") == 5 and ns.Sort.Lanes("hurry") == 3, "setting one kind's lanes lost the others")
 -- Without the debug addon, every kind gets the players' lanes.
 ns.Settings = nil
-assert(ns.Sort.Lanes("edit") == 1 and not ns.Sort.OnePerFrame(), "test lanes applied without the debug addon")
+assert(ns.Sort.Lanes("edit") == 6 and ns.Sort.OnePerFrame(), "test lanes applied without the debug addon")
 DisorderItemManagerDB.swapLanes = nil
 print("lanes per kind of sort OK")
 
@@ -885,6 +886,43 @@ stuckLocked = {}
 Run(true)
 Check(false)
 print("stuck slot: sorted around it without a word, and sorted normally once it unlocked")
+
+-- A swap the game ignores (user, 2026-11-29: at the end of a battleground): the sort leaves those two slots where
+-- they are, finishes everything else without a word (before, it repeated the swap and stopped with "stuck
+-- repeating"), and the next sort, once the game takes moves again, sorts them too.
+ShuffleMain()
+local ignB, ignS
+for s = 1, BAG_SIZES[0] do if bags[0][s] and not ignB then ignB, ignS = 0, s end end
+local ignItem = bags[ignB][ignS]
+ignoring[Key(ignB, ignS)] = true
+local landedBefore = NotLanded
+before = #messages
+result = Run(false, false, EditSort)
+print("with a swap the game ignores: " .. result .. (" (%d ignored)"):format(Ignored))
+assert(result:find("^sorted") or result:find("^already sorted"), "the sort didn't finish around an ignored swap: " .. result)
+assert(bags[ignB][ignS] == ignItem, "the ignored slot's item moved")
+assert(Ignored > 0, "no swap was ignored: the test slot never needed to move")
+for i = before + 1, #messages do
+	assert(not messages[i]:find("stuck"), "a message about the ignored swap: " .. messages[i])
+end
+NotLanded = landedBefore -- the ignored swaps' "not landed" lines were expected
+ignoring = {}
+Run(true)
+Check(false)
+print("ignored swap: sorted around it without a word, and sorted normally once the game took moves again")
+
+-- An auto-sort when a battleground has ended: it stops at once, moves nothing and says nothing (auto-sort tries
+-- again once you've left); the sort button still runs.
+ShuffleMain()
+simBattlegroundOver = true
+before = #messages
+Run(true)
+assert(ns.Sort.lastMoves == 0, "an auto-sort moved things after a battleground ended")
+assert(#messages == before, "an auto-sort stopped by a battleground's end said something: " .. tostring(messages[#messages]))
+simBattlegroundOver = false
+Run(true)
+Check(false)
+print("battleground over: auto-sort waited, then sorted")
 
 -- The sort button after auto-sort (user, 2026-11-28: "clicking the sort button should do nothing now"): every sort
 -- uses the same order, so once auto-sort has sorted, the button finds nothing to do, also after loot and use.

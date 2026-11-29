@@ -1,6 +1,6 @@
 -- Clicks through the settings against mocked frames (no game needed): the Order section (the first layout,
 -- Start Fresh, rows, outlines, moving rows and the Empty Space, unset items, x with Undo, Select Mode and widen,
--- drag and drop), History, Special bags, Debug > Files and the weight popup.
+-- drag and drop), History, Special bags, Debug > Files and the popup.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
 
@@ -200,8 +200,8 @@ for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Overlays.lua",
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
 DisorderItemManagerDB = {}
-ns.Weights.Init()
-local W, S = ns.Weights, ns.Settings
+ns.Rules.Init()
+local W, S = ns.Rules, ns.Settings
 -- Is this rule in the saved order? And a quick edit: a new entry at the top (the rules then differ from any save).
 local function HasRule(kind, key)
 	for _, e in ipairs(DisorderItemManagerDB.order) do
@@ -338,11 +338,11 @@ assert(RowById("class:7").selected.shown, "the click ending a drag selected anot
 
 -- The Empty Space drags like any row: below Weapon, weapons float; to the top, everything sinks.
 Drag("gap", 9)
-assert(Weight(contents[16]) < W.SinkLine() and Weight(contents[2]) >= W.SinkLine(), "weapons should float, trade goods sink")
+assert(Weight(contents[16]) < W.EmptySpace() and Weight(contents[2]) >= W.EmptySpace(), "weapons should float, trade goods sink")
 Drag("gap", 0)
 assert(RowIds():match("^gap "), "Empty Space didn't reach the top: " .. RowIds())
 for _, it in ipairs(contents) do
-	if it then assert(Weight(it) >= W.SinkLine(), "item " .. it.itemID .. " floats with the Empty Space at the top") end
+	if it then assert(Weight(it) >= W.EmptySpace(), "item " .. it.itemID .. " floats with the Empty Space at the top") end
 end
 local before = RowIds()
 Drag("gap", 1) -- just below itself: no move
@@ -359,7 +359,7 @@ assert(Plain(P.unset.text) == "1 item in your bags isn't ordered yet.", "top lin
 Wait(1)
 Click(RowById("gap"))
 assert(Gold(#contents), "selecting the Empty Space doesn't outline the unset item")
-assert(Weight(contents[#contents]) >= W.SinkLine() and Weight(contents[#contents]) < Weight(contents[2]),
+assert(Weight(contents[#contents]) >= W.EmptySpace() and Weight(contents[#contents]) < Weight(contents[2]),
 	"with the Empty Space at the top, unset items should sit just below it")
 
 -- x removes a row: it stays greyed in place with Undo, even when the list changes, until the section closes; the
@@ -412,7 +412,7 @@ assert(RowById("gap").locked, "hovering an unset item didn't light up the Empty 
 SlotLeave(#contents)
 sortsBefore = sorts
 SlotClick(2)
-assert(not ns.popupOpened, "a pick opened the weight popup")
+assert(not ns.popupOpened, "a pick opened the popup")
 assert(RowIds():find("item:2589 class:7", 1, true), "the pick isn't right above Trade Goods: " .. RowIds())
 assert(RowById("item:2589").selected.shown and sorts == sortsBefore and P.apply.enabled,
 	"the new row isn't selected, or it sorted without Apply")
@@ -437,7 +437,7 @@ assert(Choices():find("BoE Gear", 1, true), "flag choice missing: " .. Choices()
 Wait(1)
 Click(RowById("item:6948"))
 assert(Choices() == "Miscellaneous/sub15:0|Miscellaneous", "Hearthstone row choices: " .. Choices())
--- Alt+right-click still opens the weight popup.
+-- Alt+right-click still opens the popup.
 IsAltKeyDown = function() return true end
 before = RowIds()
 SlotClick(3, "RightButton")
@@ -650,7 +650,7 @@ assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderIte
 DisorderItemManagerCopy:Hide()
 print("copy box OK")
 
--- The weight popup: the levels that apply, most specific first; the winner marked; Add only above it.
+-- The popup: the levels that apply, most specific first; the winner marked; Add only above it.
 ns.Bags.SpecialBagItem = function() return false end
 ns.Bags.KeepOutRule = function() return false end
 C_Container = { GetContainerItemInfo = function(_, slot) return contents[slot] and { itemID = contents[slot].itemID } end }
@@ -720,4 +720,4 @@ assert(got == "item5001 [Add] | Quest <wins", "okra rows: " .. got)
 Click(DisorderItemManagerPopup.settingsButton)
 assert(RowById("flag:quest").selected.shown, "Settings didn't select the Quest Items row for the Quest group")
 contents[#contents] = false
-print("weight popup OK")
+print("popup OK")

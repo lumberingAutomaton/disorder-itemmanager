@@ -5,7 +5,7 @@
 -- - Bags open: a pending sort waits for them to close. (A sort already running when they open finishes at
 --   full speed: Sort.lua.)
 -- - Also waits out: combat, an item on the cursor, vendor/bank/mail/trade/auction/guild bank
---   windows, a sort already running, and bag changes in the last few seconds (the Timing section's wait;
+--   windows, a battleground that has ended, a sort already running, and bag changes in the last few seconds (the Timing section's wait;
 --   so a burst of looting gives one sort, and new quest items are known as quest items by then).
 -- - A quest log change also makes a sort pending: the quest flag on an item can show up later
 --   than the item itself.
@@ -47,6 +47,21 @@ local function BagsOpen()
 end
 AutoSort.BagsOpen = BagsOpen
 
+-- A battleground that has ended, until you leave it: the game ignores item moves on the scoreboard (user,
+-- 2026-11-29: the Marks of Honor handed out at the end of a match wouldn't move, nor anything swapped with them).
+local function BattlegroundOver()
+	return GetBattlefieldWinner ~= nil and GetBattlefieldWinner() ~= nil
+end
+AutoSort.BattlegroundOver = BattlegroundOver
+
+-- The debug addon's sort trace (Debug.lua, ns.SortTrace). Nothing without it.
+local function Trace(...)
+	if ns.SortTrace then
+		ns.SortTrace(...)
+	end
+end
+local bgTraced = false -- the wait for the end of a battleground is in the trace once per wait
+
 -- IsVisible, not IsShown: IsShown only checks the frame's own flag, so a tab inside a closed window
 -- (SendMailFrame inside MailFrame) can count as shown while nothing is on screen.
 local function BusyWindowOpen()
@@ -76,6 +91,14 @@ local function Check()
 		or ns.Sort.EditsHeld() then
 		return
 	end
+	if BattlegroundOver() then
+		if not bgTraced then
+			bgTraced = true
+			Trace("auto-sort waiting: the battleground is over, until you leave it")
+		end
+		return
+	end
+	bgTraced = false
 	if GetTime() - lastBagUpdate < AutoSort.Delay() then
 		return
 	end
@@ -125,6 +148,7 @@ function AutoSort.Status()
 	if ns.Sort.IsRunning() then reasons[#reasons + 1] = "a sort is running" end
 	if ns.Sort.EditsHeld() then reasons[#reasons + 1] = "Ordering is open: waiting for Apply" end
 	if InCombatLockdown() then reasons[#reasons + 1] = "in combat" end
+	if BattlegroundOver() then reasons[#reasons + 1] = "the battleground is over" end
 	if GetCursorInfo() then reasons[#reasons + 1] = "cursor is holding something" end
 	if BagsOpen() then reasons[#reasons + 1] = "bags are open" end
 	local busy = BusyWindowOpen()

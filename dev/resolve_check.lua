@@ -1,10 +1,10 @@
--- Check that Weights.Resolve (fast) always agrees with Weights.Explain (full) on random items, over random
+-- Check that Rules.Resolve (fast) always agrees with Rules.Explain (full) on random items, over random
 -- orders: random entries (some with two rules), in random order, the Empty Space anywhere.
 Enum = { ItemQuality = { Poor = 0 } }
 DisorderItemManagerDB = {}
 local ns = {}
 assert(loadfile("Rules.lua"))("Disorder_ItemManager", ns)
-local W = ns.Weights
+local W = ns.Rules
 W.Init()
 math.randomseed(7)
 local POOL = {
@@ -47,7 +47,7 @@ for i = 1, 20000 do
 	item.subKey = item.classID .. ":" .. item.subclassID
 	local levels, winner = W.Explain(item)
 	local fast = W.Resolve(item)
-	assert(fast == levels[winner].weight, ("mismatch on case %d"):format(i))
-	assert(fast ~= W.SinkLine(), "an item placed on the Empty Space itself")
+	assert(fast == levels[winner].place, ("mismatch on case %d"):format(i))
+	assert(fast ~= W.EmptySpace(), "an item placed on the Empty Space itself")
 end
 print("Resolve matches Explain on 20000 random items")

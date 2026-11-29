@@ -1,4 +1,4 @@
--- Checks the Ordering list (Weights.RankingList / WriteRankingList / PinDefault / MoveEmptySpace / MoveRow /
+-- Checks the Ordering list (Rules.RankingList / WriteRankingList / PinDefault / MoveEmptySpace / MoveRow /
 -- RemoveRule / AddRuleAbove / DefaultOrder): the Empty Space's position is the layout, unset items stay attached
 -- to it, an entry can hold two rules, and items sort the way the list shows (an item's place is its entry's
 -- position; entries before the Empty Space pack from the top).
@@ -8,7 +8,7 @@ date = os.date
 local ns = {}
 assert(loadfile("Text.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Rules.lua"))("Disorder_ItemManager", ns)
-local W = ns.Weights
+local W = ns.Rules
 local HS = 6948
 
 local function Fresh(order)
@@ -99,16 +99,16 @@ local function Item(itemID, classID, subclassID)
 end
 local potion, cloth, misc, other = Item(1, 0), Item(2, 7), Item(3, 15), Item(4, 9)
 local function Wt(item) return (W.Resolve(item)) end
-local sink = W.SinkLine()
+local sink = W.EmptySpace()
 assert(Wt(potion) < Wt(cloth) and Wt(cloth) < sink and Wt(misc) > sink, "items don't follow the order")
 assert(Wt(other) < sink and Wt(other) > Wt(cloth), "unset items aren't next to the Empty Space")
 assert(W.HasOwnRule(potion) and not W.HasOwnRule(other), "HasOwnRule wrong")
 -- The most specific entry decides: an item entry beats its group, wherever it sits.
 W.WriteRankingList({ { rules = { { kind = "class", key = 0 } } }, { divider = true },
 	{ rules = { { kind = "item", key = 1 } } } })
-assert(Wt(potion) > W.SinkLine() and Wt(Item(5, 0)) < W.SinkLine(), "the item entry didn't beat its group")
+assert(Wt(potion) > W.EmptySpace() and Wt(Item(5, 0)) < W.EmptySpace(), "the item entry didn't beat its group")
 local levels, winner = W.Explain(potion)
-assert(levels[winner].kind == "item" and levels[winner].weight == Wt(potion), "Explain disagrees with Resolve")
+assert(levels[winner].kind == "item" and levels[winner].place == Wt(potion), "Explain disagrees with Resolve")
 
 -- Start Fresh's default order (2026-11-28): Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear,
 -- the Empty Space, Weapon, Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet and sits

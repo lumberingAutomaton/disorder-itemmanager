@@ -19,7 +19,7 @@ local Print = function(msg) ns.Print(msg) end
 -- underneath.
 
 local selecting = false
-local selectHandler, selectHover = nil, nil -- set by Order; no handler = open the weight popup
+local selectHandler, selectHover = nil, nil -- set by Order; no handler = open the popup
 local highlighting, highlightFocus = false, nil
 local hookedFrames = {}
 
@@ -60,7 +60,7 @@ local function Catcher(button)
 	c.glow:SetColorTexture(0.3, 0.7, 1, 0.16)
 	c:SetScript("OnClick", function(self, button)
 		local b = self:GetParent()
-		-- Alt+right-click still opens the weight popup, as it does outside Select Mode.
+		-- Alt+right-click still opens the popup, as it does outside Select Mode.
 		if selectHandler and not (button == "RightButton" and IsAltKeyDown()) then
 			selectHandler(b:GetBagID(), b:GetID())
 		else
@@ -147,7 +147,7 @@ function Overlays.Refresh()
 					c:Hide()
 				end
 				local focus = item and highlighting and highlightFocus and highlightFocus(item)
-				local unruled = item and highlighting and not ns.Weights.HasOwnRule(item)
+				local unruled = item and highlighting and not ns.Rules.HasOwnRule(item)
 				if focus or unruled then
 					m = Marker(b)
 					if focus then

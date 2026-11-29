@@ -36,7 +36,7 @@ end
 local ROW_HEIGHT = 22
 local frame, tabs, pages = nil, {}, {}
 
-local function FormatWeight(w)
+local function FormatNumber(w)
 	if w == nil then
 		return ""
 	end
@@ -51,23 +51,23 @@ local function Changed()
 end
 
 -- A Weight changed: also sort now, so the player sees the outcome (Sort.StartSoon).
-local function WeightChanged()
+local function RulesChanged()
 	Changed()
 	ns.Sort.StartSoon()
 end
 
 local CLICK_GUARD = 0.3 -- clicks right after a list redrew are ignored (rows may have moved)
 
--- An item's name: the game's if it has loaded the item this session (kept for next time: Weights.RememberName),
+-- An item's name: the game's if it has loaded the item this session (kept for next time: Rules.RememberName),
 -- else the one kept from before, else "item 6218" while the game loads it.
 local function ItemLabel(itemID)
 	local name = C_Item.GetItemNameByID(itemID)
 	if name then
-		ns.Weights.RememberName(itemID, name)
+		ns.Rules.RememberName(itemID, name)
 		return name
 	end
 	C_Item.RequestLoadItemDataByID(itemID) -- GET_ITEM_INFO_RECEIVED refreshes the panel
-	return ns.Weights.ItemName(itemID) or ("item " .. itemID)
+	return ns.Rules.ItemName(itemID) or ("item " .. itemID)
 end
 
 local function ClassLabel(classID)
@@ -97,7 +97,7 @@ function Settings.RuleLabel(kind, key)
 	if kind == "item" then
 		return ItemLabel(key), C_Item.GetItemIconByID(key)
 	elseif kind == "flag" then
-		return ns.Weights.FlagLabel(key)
+		return ns.Rules.FlagLabel(key)
 	elseif kind == "subclass" then
 		return SubclassLabel(key)
 	elseif kind == "class" then
@@ -188,7 +188,7 @@ local function LabeledBox(page, place, gap, label, help, get, set)
 			set(n)
 			Changed()
 		end
-		self:SetText(FormatWeight(get()))
+		self:SetText(FormatNumber(get()))
 	end
 	box:SetScript("OnEnterPressed", function(self)
 		self:ClearFocus()
@@ -196,7 +196,7 @@ local function LabeledBox(page, place, gap, label, help, get, set)
 	box:SetScript("OnEditFocusLost", Commit)
 	page.refreshers[#page.refreshers + 1] = function()
 		if not box:HasFocus() then
-			box:SetText(FormatWeight(get()))
+			box:SetText(FormatNumber(get()))
 		end
 	end
 end
@@ -238,7 +238,7 @@ Settings.UI = {
 	CONTENT_W = CONTENT_W, GAP_HELP = GAP_HELP, GAP_GROUP = GAP_GROUP, CONTROL_X = CONTROL_X,
 	ROW_HEIGHT = ROW_HEIGHT, CLICK_GUARD = CLICK_GUARD,
 	Flow = Flow, Text = Text, HelpText = HelpText, NewBox = NewBox, LabeledBox = LabeledBox, CheckRow = CheckRow,
-	Changed = Changed, WeightChanged = WeightChanged, FormatWeight = FormatWeight,
+	Changed = Changed, RulesChanged = RulesChanged, FormatNumber = FormatNumber,
 	ItemLabel = ItemLabel, ClassLabel = ClassLabel, SubclassLabel = SubclassLabel, KeepOutLabel = KeepOutLabel,
 }
 
@@ -330,7 +330,7 @@ local function Build()
 	frame = CreateFrame("Frame", "DisorderItemManagerSettings", UIParent, "BackdropTemplate")
 	frame:SetSize(WIDTH, HEIGHT)
 	frame:SetPoint("CENTER")
-	-- HIGH, one layer under the weight popup (DIALOG): with both on DIALOG their parts interleaved, the
+	-- HIGH, one layer under the popup (DIALOG): with both on DIALOG their parts interleaved, the
 	-- window's buttons drawing through the popup's text (user, 2026-11-25). Start Fresh's confirmation is
 	-- DIALOG too, so it stays above.
 	frame:SetFrameStrata("HIGH")
@@ -485,7 +485,7 @@ end
 
 -- Where the window goes: where it was dragged (DisorderItemManagerDB.settingsPos), else on the Order section beside the
 -- bags (the outlines in them are the point), else the middle of the screen.
--- The bag window: the Combined Backpack, else the leftmost open bag window (the weight popup sits above it).
+-- The bag window: the Combined Backpack, else the leftmost open bag window (the popup sits above it).
 local function BagWindow()
 	local bag = ContainerFrameCombinedBags
 	if bag and bag:IsShown() then

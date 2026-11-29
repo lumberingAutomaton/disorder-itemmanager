@@ -128,6 +128,22 @@ User-facing overview: README.md. This section is the developer's view; history i
   dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
   (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
 
+## Swaps ignored at the end of a battleground (2026-11-29)
+
+- **Seen:** "stopped: stuck repeating place" twice, both times a swap with a Darkspear Islands Mark of Honor that
+  had just landed in an empty slot (user: the end of a battleground). The trace: one swap waiting (so not the
+  lanes), no bag update, both slots free and still holding what they held: the game never carried it out. The
+  same swap went through five minutes later. Sent again three times, it was refused three times, and the repeat
+  check stopped the sort.
+- **Built:** auto-sort waits while a battleground has ended (GetBattlefieldWinner gives the winner), and an
+  auto-sort running when it ends stops quietly and finishes after you leave. Any swap the game ignores (both slots
+  free and unchanged after LAND_WAIT) leaves its two slots where they are for the rest of that sort, without a
+  word; the next sort tries them again. The trace says "gave up on swap: ignored" and "auto-sort waiting: the
+  battleground is over". dev/sim.lua tests both (the old code fails its ignored-swap test with "stuck repeating").
+- **Verified in game (2026-11-29):** GetBattlefieldWinner exists in Forever and gives the winner on the
+  scoreboard: the trace showed the wait at a battleground's end, auto-sort ran normally about 23 s later after
+  leaving, and no swap was ignored (the safety net wasn't needed).
+
 ## Swap lanes testing (2026-11-28)
 
 Debug > Tools' swap lanes (how many of our swaps wait for the game at once, per kind of sort) and the trace

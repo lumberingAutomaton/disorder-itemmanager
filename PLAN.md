@@ -92,7 +92,9 @@ folder would hand the game a half-built addon. A second checkout of the same rep
 ## Phase 3: debug code into the debug addon
 
 Order of work (triage with the user, 2026-11-28; TODO.md): the swap lanes work first, then Phase 4, then this
-phase, so the final debug tools move once.
+phase, so the final debug tools move once. Review, 2026-11-28: the lane defaults first, then Phase 4's leftovers
+(below Phase 4), then this phase, so the code that moves already has its final names. Then Phase 3b (simplify),
+then Phase 6.
 
 - [ ] The settings window lets another addon add a group of sections.
 - [ ] The sort engine gets small hooks (a sort started, a sort finished, a frame's timing), so the frame-time
@@ -101,6 +103,28 @@ phase, so the final debug tools move once.
       search box), frame-time tracking, the Testing, Tools and Files sections, Scan bags, Mute test, Auto-sort
       status.
 - [ ] The main addon keeps only what players use. `dev/files_check.lua` covers both `.toc` files.
+- [ ] Check afterwards that, without the debug addon, nothing of it runs or saves: the frame-time tracker
+      (`Sort.perf`, today an OnUpdate on every frame all session, sorting or not) and the recent sorts
+      (`DisorderItemManagerDB.benchHistory`, today written after every sort for every player).
+- [ ] All checks pass; the user tries it in game; commit.
+
+### Phase 3b: simplify (user, 2026-11-28; after Phase 3, before Phase 6)
+
+The restructure so far moved and renamed more than it removed: the main addon grew from 5,268 lines
+(Sediment 0.20.0) to 5,845 (2026-11-28). This pass is for smaller, tighter code, with nothing players use removed
+and no change in behaviour.
+- [ ] Measure: code lines in the main addon, comments and blank lines left out (comments are Phase 6's job), so
+      the number shows the code itself: `cat *.lua | grep -vE '^\s*(--|$)' | wc -l` from the addon folder.
+      4,782 on 2026-11-28; take the baseline again once Phase 3 has moved the debug code out.
+- [ ] Target: at least 15% fewer code lines than that baseline.
+- [ ] Look first at: the Ordering section (`Ordering.lua`, the largest file after `Sort.lua`), `Settings.lua`
+      and its shared UI helpers, History (`History.lua` and History's half of `Rules.lua`), and what's left of
+      the code written for the weights or for problems that are gone (the per-file load marks and the login
+      check for missing files, and anything only the old data or old settings needed).
+- [ ] What to look for: duplicated code, code kept for features or settings that were removed, special cases a
+      simpler shape would make unnecessary, and helpers used once.
+- [ ] Each cut goes past the user first when it changes anything a player sees or a check covers; checks are
+      only changed to follow code that moved, never to make a cut pass.
 - [ ] All checks pass; the user tries it in game; commit.
 
 ## Phase 4: the Ordering list becomes the data
@@ -140,6 +164,18 @@ branch, `listed`, in a second worktree. If listed looks good it becomes `main`; 
 - [x] The simulator and checks move to the new format (resolve, ranking, rules, the click-through test).
 - [x] All checks pass; the user tries it in game; commit.
 
+### Phase 4 leftovers (review, 2026-11-28; before Phase 3)
+
+- [x] Rename the rules module: `ns.Weights` was to be renamed with the data change (Phase 1 note) and wasn't.
+      Also `Weights.SinkLine()`, `item.weight`, and the weights and sink line wording in `Sort.lua`'s header and
+      comments. Names follow the list: positions and the Empty Space. Done 2026-11-28: `ns.Rules`,
+      `Rules.EmptySpace()`, `item.place` (and the popup levels' `place`); `Settings.UI`'s `WeightChanged` and
+      `FormatWeight` became `RulesChanged` and `FormatNumber`; "weight popup" is "popup" in comments and checks.
+- [x] Delete `dev/old_rules.lua` and `dev/equivalence_check.lua`: they were for the switch (equivalence passed,
+      3000 random orders) and the list version is settled. The weights version stays in history
+      (tag `disorder-weighted`). `dev/sim.lua`'s SIM_KEEP_RULES no longer reads weights-format saves either.
+- [ ] All checks pass; the user tries it in game; commit.
+
 ## Phase 5: the converter: dropped
 
 No backward compatibility (user, 2026-11-28): no converter. The old rules are backed up in the SedimentSort
@@ -149,6 +185,9 @@ repo; the player rebuilds the order with Start Fresh.
 
 - [ ] Comments say what the code does and why; the dated conversation notes move into NOTES.md.
 - [ ] README (name, install, the debug addon), NOTES.md (How it works, version log), TODO.md (done items out).
+- [ ] Leftovers from the review (2026-11-28): TODO.md still lists Phase 5, the converter (dropped); `Text.lua`'s
+      header still says Sediment; `dev/sim.lua`'s usage still says `/sed scan`; `Rules.lua`'s fallback for a
+      missing `Text.lua` (from 0.17.1) can go.
 - [ ] All checks pass; commit.
 
 ## Phase 7: switch over
@@ -159,10 +198,14 @@ repo; the player rebuilds the order with Start Fresh.
 - [x] Own repo and folder, AddOns links pointed at it (2026-11-28, instead of renaming the old ones).
 - [ ] Archive the SedimentSort repo on GitHub (read-only; the user's call).
 - [ ] Start the game and check everything once more.
+- [ ] Packaging, before sharing: what a player's download holds. Today a zip of the repo brings `dev/` and the
+      notes along (harmless, the game loads only what the `.toc` lists, but not for players).
 
 ## Risks
 
 - Both addons enabled at once: they fight over the bags. Only one at a time.
+- Lane defaults above 1: every lockup had several swaps waiting for the game at once, and one at a time was the
+  fix. Test the stress case before shipping more (see TODO.md, group 1).
 - The new data placing an item differently from the old: caught by the equivalence check in Phase 4.
 - Things only the game shows (frames, events, timing): the user tries it in game after every phase.
 - Converting a save while the game runs: the game overwrites it on exit. The converter checks for that.

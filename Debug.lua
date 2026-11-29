@@ -14,7 +14,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 	UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
-local Changed, WeightChanged, FormatWeight = UI.Changed, UI.WeightChanged, UI.FormatWeight
+local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
 local Print = function(msg) ns.Print(msg) end
@@ -347,7 +347,7 @@ Debug.ScrambleTargets = ScrambleTargets
 Debug.BenchRunText = BenchRunText
 
 
-local function FormatWeight(w)
+local function FormatNumber(w)
 	return w == nil and "—" or tostring(w)
 end
 
@@ -359,13 +359,13 @@ function ns.Scan()
 	for _, s in ipairs(slots) do
 		local item = s.item
 		if item then
-			item.weight, item.weightFrom = ns.Weights.Resolve(item)
+			item.place, item.placeFrom = ns.Rules.Resolve(item)
 			rows[#rows + 1] = item
 			print(("  %d/%d %s x%d | %s(%d) > %s(%d) | q%s%s%s | w%s from %s"):format(
 				item.bag, item.slot, item.link, item.count,
 				item.className or "?", item.classID, item.subclassName or "?", item.subclassID,
 				tostring(item.quality), item.isQuestItem and " QUEST" or "", item.isBound and " bound" or "",
-				FormatWeight(item.weight), item.weightFrom))
+				FormatNumber(item.place), item.placeFrom))
 		end
 	end
 	DisorderItemManagerDB.lastScan = { time = date("%Y-%m-%d %H:%M:%S"), rows = rows }

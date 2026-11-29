@@ -137,7 +137,7 @@ local function GetRow(i)
 	row.add:SetText(L("AddLevelButton"))
 	row.add:SetScript("OnClick", function()
 		local level, item = row.level, row.item
-		if level and item and ns.Weights.AddRuleAbove(level.kind, level.key, item) then
+		if level and item and ns.Rules.AddRuleAbove(level.kind, level.key, item) then
 			ns.Settings.Refresh() -- the Order list, if open, and the outlines
 			ns.Sort.StartSoon() -- show the outcome now, bags open or not
 		end
@@ -182,7 +182,7 @@ function Popup.Refresh()
 	frame.icon:SetTexture(icon)
 	frame.title:SetText(item.link)
 
-	local levels, winner = ns.Weights.Explain(item)
+	local levels, winner = ns.Rules.Explain(item)
 	local win = levels[winner]
 	frame.winner = win
 	if win.kind == "default" then
@@ -196,7 +196,7 @@ function Popup.Refresh()
 	-- like its group ("Quest/Quest") only if it has a rule (else it's the group line again).
 	local shown = {}
 	for i, level in ipairs(levels) do
-		local echo = level.kind == "subclass" and level.weight == nil and ns.Settings.PartSameAsGroup(level.key)
+		local echo = level.kind == "subclass" and level.place == nil and ns.Settings.PartSameAsGroup(level.key)
 		if level.applies and (level.kind ~= "default" or i == winner) and not echo then
 			shown[#shown + 1] = { level = level, wins = i == winner, above = i < winner }
 		end

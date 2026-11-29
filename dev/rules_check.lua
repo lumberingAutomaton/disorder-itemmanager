@@ -8,7 +8,7 @@ local function Load()
 	local ns = {}
 	assert(loadfile("Text.lua"))("Disorder_ItemManager", ns)
 	assert(loadfile("Rules.lua"))("Disorder_ItemManager", ns)
-	return ns.Weights
+	return ns.Rules
 end
 
 -- An order with one entry per class given, top to bottom, the Empty Space after the first `above` of them.
