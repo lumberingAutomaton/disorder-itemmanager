@@ -16,7 +16,8 @@ This is the point of **Disorder**: your bags sort themselves.
 - **Auto-sort is always on.** About a second after your bags change (loot, crafting, using something up),
   and only while they're closed, **Disorder** sorts them. It moves a few items per frame so the game stays
   smooth. If you open your bags while it's running, it finishes at full speed right away.
-- **It waits** while you're in combat (a sort that's running stops at once and finishes afterwards), while
+- **It waits** while you're in combat (a sort that's running stops at once, without a word, and finishes
+  afterwards), while
   an item is on your cursor, while a vendor, bank, mail, trade, auction or guild bank window is open, and at
   the end of a battleground until you leave it (the game doesn't let items move there).
 - **The sort button** in the bag sorts right now, at full speed. **Disorder** takes it over from the built-in
@@ -104,8 +105,10 @@ with the deciding entry selected.
 - **Smoothness:** how much time per frame, on average, sorting may spend moving items while your bags are
   closed (default 0.3 ms). Lower is smoother but slower. The sort button always goes full speed.
 
-**Special bags.** A reagent bag holds crafting reagents, and a profession bag (herb, mining, soul, ...) holds what it accepts,
-wherever it sits. Items that belong there are moved in, and each special bag is sorted on its own.
+**Special bags.** A reagent bag holds crafting reagents, and a profession bag (herb, enchanting, mining, ...) holds
+what it accepts, wherever it sits. Items that belong there are moved in, and each special bag is sorted on its own.
+Class bags (quiver, ammo pouch, soul bag) get new ammo and shards moved in, but what's inside is left as it is,
+since it's used up as you shoot or cast.
 
 To keep something out, Alt+right-click it and, under Keep out of special bags, tick its group/part (every
 cloth) or just that item (e.g. Silk Cloth); ones already in a special bag move back out. Options lists the special

@@ -21,7 +21,8 @@ local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubcla
 
 -- What kind of bag is in this bag slot. Returns nil for an empty slot, else a description:
 -- { zone = "main" } for a general bag, { zone, kind = "reagent" } for a reagent bag, or
--- { zone, kind = "family", family } for a profession bag. Blizzard's per-bag "Ignore cleanup"
+-- { zone, kind = "family", family } for a profession or class bag, with classBag = true for a class bag (left alone
+-- inside: see Sort.lua). Blizzard's per-bag "Ignore cleanup"
 -- setting is deliberately ignored: a bag that opts out works against the whole addon (the user's call).
 function Bags.Describe(bag)
 	if C_Container.GetContainerNumSlots(bag) == 0 then
@@ -43,7 +44,10 @@ function Bags.Describe(bag)
 	end
 	local _, family = C_Container.GetContainerNumFreeSlots(bag)
 	if family and family ~= 0 then
-		return { zone = "bag" .. bag, kind = "family", family = family, priority = 1 }
+		-- Class bags, family bits 1, 2 and 4: a quiver (arrows), an ammo pouch (bullets), a soul bag (soul shards).
+		-- Every other family is a profession bag (herb, enchanting, mining, ...).
+		local classBag = bit.band(family, 7) ~= 0
+		return { zone = "bag" .. bag, kind = "family", family = family, priority = 1, classBag = classBag }
 	end
 	return { zone = "main" }
 end
@@ -184,6 +188,11 @@ local function Static(itemID)
 		local itemName, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isCraftingReagent = C_Item.GetItemInfo(itemID)
 		st.isCraftingReagent = isCraftingReagent or false
 		st.family = C_Item.GetItemFamily(itemID) or 0
+		-- A bag or quiver gets the family of what it holds (a quiver: arrows), but never goes in a special bag
+		-- itself (user, 2026-11-29: a spare quiver sent to the equipped one, "only arrows").
+		if equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER" then
+			st.family = 0
+		end
 		-- Only keep it once the game actually knew the item; otherwise look again next time.
 		if st.maxStack and itemName then
 			static[itemID] = st

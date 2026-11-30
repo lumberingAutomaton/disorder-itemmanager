@@ -175,11 +175,18 @@ end
 
 -- All stack merges for this round. For each item with two or more partial stacks, pair them up
 -- from both ends (first <- last, second <- second-to-last, ...), so no slot is used twice.
+-- Class bags (quiver, ammo pouch, soul bag) are left alone inside (user, 2026-11-29): no merges, restacks or
+-- placement there; profession bags are sorted. What's in them is used up as you shoot or cast, which changes the bags
+-- after every pull, and the game ignored moves of ammo being shot. New ammo and shards still go in (TransferMoves).
+local function ClassBag(s)
+	return s.info and s.info.classBag or false
+end
+
 local function MergeMoves(slots)
 	local partials, order = {}, {}
 	for _, s in ipairs(slots) do
 		local item = s.item
-		if item and item.maxStack > 1 and item.count < item.maxStack then
+		if item and not ClassBag(s) and item.maxStack > 1 and item.count < item.maxStack then
 			local list = partials[item.sig]
 			if not list then
 				list = {}
@@ -446,7 +453,7 @@ local function PlanZones(slots)
 	local combined = {}
 	for _, name in ipairs(order) do
 		local z = zones[name]
-		local rounds = PlanPlacement(z.slots, PlanTargets(z.slots))
+		local rounds = ClassBag(z.slots[1]) and {} or PlanPlacement(z.slots, PlanTargets(z.slots))
 		for r, round in ipairs(rounds) do
 			combined[r] = combined[r] or {}
 			for _, swap in ipairs(round) do
@@ -466,7 +473,7 @@ local function RestackMoves(slots)
 	local batch, used = {}, {}
 	for p, s in ipairs(slots) do
 		local item = s.item
-		if not used[p] and item and item.maxStack > 1 and item.count < item.maxStack then
+		if not used[p] and item and not ClassBag(s) and item.maxStack > 1 and item.count < item.maxStack then
 			-- Use the last bigger stack in the group, so the partial jumps straight to the end.
 			local best
 			local q = p + 1
@@ -559,7 +566,9 @@ end
 -- sort asks the user to press again.
 local function CombatStop()
 	if quiet then
-		Stop("auto-sort paused for combat; it finishes afterwards.")
+		-- Without a word (user, 2026-11-29): auto-sort finishes by itself after combat.
+		Trace("combat: auto-sort stops until combat is over")
+		Stop()
 		ns.AutoSort.Resume()
 	else
 		Stop("stopped: entered combat. Press sort again afterwards.")
@@ -612,7 +621,7 @@ local function Fly(move)
 		[src.bag * 1000 + src.slot] = { sig = si.sig, count = si.count },
 		[dst.bag * 1000 + dst.slot] = { sig = di and di.sig or EMPTY, count = di and di.count or 0 },
 	}
-	local flight = { at = GetTime(), slots = f, before = before }
+	local flight = { at = GetTime(), slots = f, before = before, move = move }
 	if move.kind == "merge" then
 		-- Part (or all) of the source stack onto the destination stack of the same item.
 		local left = si.count - move.amount
@@ -773,6 +782,13 @@ local function WaitingToLand(need)
 						ignored[key] = true
 					end
 					Trace("leaving the ignored swap's slots for the next sort")
+					-- An ignored move into a special bag: that bag doesn't take that item after all, as when the game
+					-- leaves it on the cursor (HandleFailedMove), so it isn't sent there again this session.
+					local move = f.move
+					if move.kind == "transfer" then
+						ns.Bags.refused[move.dst.zone .. ":" .. move.src.item.itemID] = true
+						Trace("refused for the session:", move.src.item.link or move.src.item.itemID, "in", move.dst.zone)
+					end
 				end
 			end
 		end

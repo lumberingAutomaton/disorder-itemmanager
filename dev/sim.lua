@@ -96,6 +96,7 @@ local LAND_DELAY = 0.1 -- seconds from a move to the game's answer
 MostLocked = 0 -- the most slots of ours waiting for the game at once (two per swap)
 SentThisFrame, MostPerFrame = 0, 0 -- swaps sent in the frame being drawn, and the most in any one frame
 local stuckLocked = {} -- slots the game never unlocks (a dropped move): only a client restart frees them
+simFamily3 = nil -- bag 3, when it's a mining bag, says it's this family instead (1 a quiver, 4 a soul bag)
 local ignoring = {} -- slots whose swaps the game ignores: nothing moves, nothing locks, no answer (a battleground's end)
 local function Key(b, s) return b * 100 + s end
 local tickFn
@@ -108,7 +109,7 @@ C_Container = {
 	GetContainerNumFreeSlots = function(b)
 		local family = 0
 		if b == 5 and bag5 == "herb" then family = HERB end
-		if b == 3 and bag3Mining then family = MINING end
+		if b == 3 and bag3Mining then family = simFamily3 or MINING end
 		return 0, family
 	end,
 	ContainerIDToInventoryID = function(b) return 100 + b end,
@@ -225,9 +226,11 @@ MuteSoundFile, UnmuteSoundFile = function() end, function() end
 -- sorts stall CONFIRM_TIMEOUT seconds a round, so count any "not landed" and fail on it at the end.
 NotLanded = 0
 Ignored = 0 -- swaps the trace called ignored (the game never carried them out)
+Transfers = 0 -- moves into a special bag of items not already stacked there
 ns.SortTrace = function(what, verdict)
 	if what == "not landed after" then NotLanded = NotLanded + 1 end
 	if what == "gave up on swap:" and verdict == "ignored" then Ignored = Ignored + 1 end
+	if what == "move" and verdict == "transfer" then Transfers = Transfers + 1 end
 end
 C_Timer.After = function(_, fn) fn() end
 -- SEDIMENT_MEASURE=1: after every placement plan, compare Sediment's swap count with the proven
@@ -923,6 +926,92 @@ simBattlegroundOver = false
 Run(true)
 Check(false)
 print("battleground over: auto-sort waited, then sorted")
+
+-- A class bag (quiver, soul bag) is left alone inside (user, 2026-11-29): its stacks aren't merged, restacked or
+-- rearranged, however mixed up. Bag 3 plays it, so only on seeds where it's a special bag; its "arrows" are mining
+-- items (what the simulated bag takes), two partial stacks of one with another between them, which a normal sort would
+-- merge and group.
+for _, family in ipairs(bag3Mining and { 1, 4 } or {}) do
+	local function Arrow(id, name, count)
+		byID[id] = byID[id] or { itemID = id, name = name, link = "item:" .. id, count = count, maxStack = 200, quality = 1,
+			isBound = false, classID = 6, subclassID = 2, equipLoc = "INVTYPE_AMMO", family = MINING }
+		local t = Copy(byID[id]); t.count = count
+		return t
+	end
+	local keep = {}
+	for s = 1, BAG_SIZES[3] do keep[s] = bags[3][s]; bags[3][s] = nil end
+	bags[3][1], bags[3][2], bags[3][3] = Arrow(9201, "Razor Arrow", 120), Arrow(9202, "Rough Arrow", 200),
+		Arrow(9201, "Razor Arrow", 50)
+	local function Snapshot()
+		local out = {}
+		for s = 1, BAG_SIZES[3] do local t = bags[3][s]; out[s] = t and (t.itemID .. "x" .. t.count) or "-" end
+		return table.concat(out, " ")
+	end
+	local snapshot = Snapshot()
+	simFamily3 = family
+	Run(true)
+	Run(false, false)
+	assert(Snapshot() == snapshot, ("a sort changed class bag %d: %s -> %s"):format(family, snapshot, Snapshot()))
+	simFamily3 = nil
+	for s = 1, BAG_SIZES[3] do bags[3][s] = keep[s] end
+	Run(true)
+	Check(false)
+	print(("class bag (family %d): left alone inside, auto-sort and the sort button"):format(family))
+end
+if not bag3Mining then
+	print("class bags: skipped (no special bag 3 on this seed)")
+end
+-- A profession bag is still sorted inside: the same mix in bag 3 as a mining bag gets merged.
+if bag3Mining then
+	local keep = {}
+	for s = 1, BAG_SIZES[3] do keep[s] = bags[3][s]; bags[3][s] = nil end
+	local a, b, c = Copy(byID[9201]), Copy(byID[9202]), Copy(byID[9201])
+	a.count, b.count, c.count = 120, 200, 50
+	bags[3][1], bags[3][2], bags[3][3] = a, b, c
+	Run(true)
+	assert(bags[3][3] == nil or bags[3][1].count ~= 120, "a profession bag wasn't sorted inside")
+	for s = 1, BAG_SIZES[3] do bags[3][s] = keep[s] end
+	Run(true)
+	print("profession bag: still sorted inside")
+end
+
+-- A spare bag or quiver (user, 2026-11-29): the game gives it the family of what it holds, but it goes in no
+-- special bag itself.
+byID[9100] = { itemID = 9100, name = "Spare Quiver", link = "item:9100", count = 1, maxStack = 1, quality = 1,
+	isBound = false, classID = 11, subclassID = 2, equipLoc = "INVTYPE_QUIVER", family = MINING }
+local keepSlot = bags[0][1]
+bags[0][1] = byID[9100]
+local quiver = ns.Bags.ReadSlot(0, 1)
+assert(quiver.family == 0 and not ns.Bags.Fits(quiver, { kind = "family", family = MINING }),
+	"a spare quiver counts as something its own kind of bag takes")
+bags[0][1] = keepSlot
+print("spare bag or quiver: never sent into a special bag")
+
+-- A move into a special bag that the game ignores: refused for the session, not sent again every sort. (Top-ups of
+-- a stack already in that bag, ignored too here, are tried again: an item stacked there clearly fits.)
+local specialB, specialItem, specialS
+for s = 1, BAG_SIZES[5] or 0 do if bags[5][s] and not specialItem then specialB, specialS, specialItem = 5, s, bags[5][s] end end
+local freeB, freeS
+for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do
+	if not bags[b][s] and not freeB then freeB, freeS = b, s end
+end end end
+if specialItem and freeB then
+	bags[freeB][freeS], bags[specialB][specialS] = specialItem, nil
+	for s = 1, BAG_SIZES[5] do ignoring[Key(5, s)] = true end
+	ns.Bags.refused = {}
+	landedBefore, Ignored = NotLanded, 0
+	Run(true)
+	assert(Ignored > 0 and next(ns.Bags.refused), "an ignored move into a special bag wasn't refused for the session")
+	Transfers = 0
+	Run(true)
+	assert(Transfers == 0, "a refused item was sent into the special bag again")
+	NotLanded = landedBefore
+	ignoring, ns.Bags.refused = {}, {}
+	Run(true)
+	print("ignored move into a special bag: refused for the session, not sent again")
+else
+	print("ignored move into a special bag: skipped (nothing in the special bag, or no room in the normal bags)")
+end
 
 -- The sort button after auto-sort (user, 2026-11-28: "clicking the sort button should do nothing now"): every sort
 -- uses the same order, so once auto-sort has sorted, the button finds nothing to do, also after loot and use.

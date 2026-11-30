@@ -128,6 +128,31 @@ User-facing overview: README.md. This section is the developer's view; history i
   dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
   (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
 
+## Arrows in the quiver, and the combat message (2026-11-29)
+
+- **Seen** (an evening of play, Stockade included): about half of all moves were arrow top-ups inside the quiver
+  (170 of 350). Every shot changes the bags, so auto-sort woke after each pull to merge or restack arrows. Three of
+  those merges were ignored by the game while the arrows were being shot, and once a stack stayed locked for a
+  moment. The worst frames (58-66 ms) came from loot sorts of 10-17 moves, not from the arrows.
+- **Built** (user, 2026-11-29: "we shouldn't sort class bags, but can sort profession bags"): class bags (quiver,
+  ammo pouch, soul bag) are left alone inside (no merges, restacks or placement; new ammo and shards still move in).
+  Bags.Describe marks them (classBag: family bits 1, 2 and 4), Sort.lua skips them; profession bags are sorted as
+  before. dev/sim.lua tests a quiver and a soul bag left alone (the old code merges the quiver's Razor Arrows) and a
+  profession bag still sorted.
+- **Combat:** an auto-sort stopped by combat no longer prints "auto-sort paused for combat"; it finishes by itself
+  afterwards. The trace still says so. The sort button's combat message stays (the player has to press again).
+
+## A spare quiver sent to the equipped one (2026-11-29)
+
+- **Seen:** the game's "only arrows" error, over and over. The trace: auto-sort tried to move a spare Quiver of the
+  Night Watch from the backpack into the equipped quiver (bag 4); the game refused, the swap came back ignored, and
+  every later sort tried again.
+- **Why:** GetItemFamily gives a bag or quiver the family of what it holds, so a spare quiver looked like arrows.
+- **Fixed:** an item whose equip slot is INVTYPE_BAG or INVTYPE_QUIVER has no family (Bags.lua), so it never goes in
+  a special bag. And any move into a special bag the game ignores is refused for the session (Bags.refused), as a
+  refusal that leaves the item on the cursor already was. Top-ups of a stack already in that bag aren't refused.
+  dev/sim.lua tests both.
+
 ## Swaps ignored at the end of a battleground (2026-11-29)
 
 - **Seen:** "stopped: stuck repeating place" twice, both times a swap with a Darkspear Islands Mark of Honor that
