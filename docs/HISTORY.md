@@ -1,9 +1,514 @@
-# Sediment working notes
+# Disorder: history
 
-Findings, design records, research and test results. The parking lot (what to build next, ideas waiting
-for a decision) is TODO.md. Neither file is part of the addon.
+For lookup only. What was built, tried, decided or dropped, and why, from the first Sediment probe (2026-11-20) to
+the doc split (2026-12-01). Not a guide to the code as it is: that's NOTES.md; what's next is TODO.md. Search it for
+a name or a date rather than reading it through; most of it describes code that no longer exists (weights, the
+sink line, Setup, the welcome, /sed commands, the debug code inside the main addon).
 
-## How it works now (0.20.0)
+Kept verbatim from the files they came from, newest material first. Section names in parentheses say where each part
+lived before the split.
+
+## Disorder log (2026-11-27 to 12-01)
+
+What each step did; the commits have the details. Sediment's log, up to 0.20.0, is further down (Version log).
+- 2026-11-27 `65d3973`, `df0184f`, `af311e5`: the plan; renamed to Disorder - Item Manager and split into one file
+  per feature; Options replaces Timing and Special bags, no welcome screen, one swap waiting for the game at a
+  time (the lockup fix), the red overlay on locked items.
+- 2026-11-28 `b240e77` to `a1180b8`: swap lanes and the trace report for testing; the partial order back for every
+  sort; Apply in Ordering (nothing moves while Ordering is open).
+- 2026-11-28 `a8c4429` to `d635e55`: its own repo; no backward compatibility; Phase 4, the Ordering list as the
+  saved data (weights gone; the last weights version is tagged `disorder-weighted`).
+- 2026-11-29 `cccec4f`: players get 6 lanes, one swap per frame; `ns.Weights` became `ns.Rules`; auto-sort waits
+  out the end of a battleground; a swap the game ignores is left for the next sort.
+- 2026-11-29 `2037a6c`: class bags left alone inside; spare bags never sent into special bags; the combat stop is
+  silent.
+- 2026-11-30 `3477138`: Phase 3, the debug addon out of the main addon and into its own repo,
+  disorder-itemmanager-debug (`ef82d18`), with its own save.
+- 2026-12-01: the docs split into NOTES.md (now), TODO.md (next) and HISTORY.md (this file); PLAN.md retired;
+  CLAUDE.md added.
+
+## The restructure: Sediment into Disorder (PLAN.md, 2026-11-27 to 30)
+
+Done except Phase 3b, 6 and the SedimentSort archive, which moved to TODO.md.
+
+Agreed with the user 2026-11-27. For players: a new name, one section fewer, no welcome screen. For the code:
+smaller and clearer, and the saved data matches what the UI shows. Every phase ends with all checks passing,
+then a stop for the user to try it in game; commits only when the user says so.
+
+### Decisions
+
+- [x] Name: **Disorder - Item Manager**. "Disorder" is the brand, "Item Manager" the product; the user's other
+      addons may join the brand later (see "The Disorder family" below). In the game it's just "Disorder"
+      where space is short (chat prefix, window title).
+- [x] Folder `Disorder_ItemManager`, saved settings `DisorderItemManagerDB`, debug addon
+      `Disorder_ItemManager_Debug` (user's OK, 2026-11-27).
+- [x] Command: `/dim` (the initials; user, 2026-11-27). `/disorder` stays free for the family (a shared
+      window one day); the pattern would give `/dqt`, `/dvf`, `/dpm` to the others.
+- [x] Store the **Ordering** as a list instead of weight numbers.
+- [x] Item entries keep their item's name in the saved data, so they never show as "item 6218" when the
+      game hasn't loaded that item this session (seen in History's hover list, 2026-11-27).
+- [x] Sections: **Ordering**, **Options** (Timing on top, then Special bags: the bags you have, the fill
+      switch, the kept-out list), **History**.
+- [x] No welcome screen. The first time Ordering opens with nothing in it, it lays out the default order by
+      itself (what Start Fresh does now, without asking: there's nothing to lose yet), including turning on
+      the Combined Backpack. The ? button goes with it. `Start Fresh` stays at the bottom of Ordering.
+- [x] Rename at the same time as the file split.
+- [x] Old saves: the main addon never reads them. No backward compatibility at all (user, 2026-11-28): the
+      list version neither reads nor converts the weights, and there's no converter; the player rebuilds the
+      order (Start Fresh). The rules in the weights format, from Disorder's and Sediment's saves, are backed up
+      in the SedimentSort repo (`backups/2026-11-28`, 7e3914b).
+- [x] Work on a feature branch, `disorder`, checked out in its own folder (see Phase 0).
+- [x] Its own repo (user, 2026-11-28), instead of renaming SedimentSort: Disorder is a new product (name,
+      folder, saved settings, command), and Sediment stays frozen. See Phase 0.
+
+### Phase 0: working setup
+
+The game loads the addon straight from the repo folder (the AddOns symlink), so switching branches in that
+folder would hand the game a half-built addon. A second checkout of the same repo keeps the old one playable.
+
+- [x] Create the branch `disorder` and check it out in a second folder, `~/Source/Disorder-wip` (a git
+      worktree: same repo, same history, its own folder).
+- [x] After Phase 1 creates its `.toc`: link the new addon folder and its debug addon into AddOns.
+- [ ] The rule while both exist: enable only one of Sediment and Disorder in the AddOns list. Two sorters at
+      once would fight over the bags.
+- [x] Own repo (2026-11-28): github.com/lumberingAutomaton/disorder-itemmanager, checked out in
+      `~/Source/disorder-itemmanager`, with the whole history (Sediment's commits included: NOTES.md refers to
+      them). `main` there is the `disorder` branch as it was (a1180b8). The AddOns links `Disorder_ItemManager`
+      and `Disorder_ItemManager_Debug` point at it. Sediment's last release is tagged `sediment-0.20.0`
+      (695fdb3) in the SedimentSort repo.
+
+### Phase 1: rename and split (no change in behaviour)
+
+- [x] New `.toc` (title "Disorder - Item Manager", version 0.21.0, saved settings `DisorderItemManagerDB`),
+      `/dim`, window and frame names, the debug addon (`Disorder_ItemManager_Debug`), the addon's name in
+      Text.lua.
+- [x] One file per feature (load order): `Text.lua`, `Rules.lua` (from Weights.lua), `Bags.lua`, `Sound.lua`,
+      `Sort.lua`, `AutoSort.lua`, `Settings.lua` (only the window: frame, section list, placement, closing in
+      combat, shared helpers in `Settings.UI`), `Overlays.lua` (Select Mode and the outlines, from
+      Settings.lua), `Popup.lua` (the popup only), `Ordering.lua` (from Order.lua), `Options.lua` (Timing and
+      Special bags, still two sections until Phase 2), `History.lua` (the section), `Debug.lua`,
+      `SortButton.lua` (the sort button, the gear, the sweep), `Core.lua` (start-up, events, /dim).
+- [x] Each section registers itself with the window (`Settings.AddPage`: build, onShow, onHide,
+      onWindowHide, refresh), so the window knows nothing about what's in them.
+- Differences from the plan, all to keep this phase mechanical:
+  - [x] `Debug.lua` is new: the Debug group's sections, the test bench and the bag scan, gathered from
+        Settings.lua, Popup.lua and Sediment.lua. It moves into the debug addon in Phase 3.
+  - [x] History's saves stay in `Rules.lua` for now; they move to `History.lua` with the data change
+        (Phase 4), which rewrites them anyway.
+  - [x] The rules module keeps its code name `ns.Weights` until Phase 4 renames it with the data change.
+- [x] Tests and dev scripts follow the new file and frame names; nothing else in them changed. All checks
+      and the simulator pass.
+- [x] The user tries it in game ("basically an in place copy and code split"); commit. The Sediment AddOns
+      links were removed at the user's request; the game loads only Disorder now.
+
+### Phase 2: the player-facing changes
+
+- [x] One **Options** section: Timing (wait after changes, smoothness) on top, then Special bags. The section
+      list is Ordering, Options, History (and the Debug group with the debug addon).
+- [x] No welcome screen and no ? button: the first open with nothing ordered lays out the default order (what
+      Start Fresh does, without asking), once per install (`DisorderItemManagerDB.laidOut`), so a list
+      emptied on purpose stays empty. The welcome's Close word went from Text.lua.
+- [x] README (Getting started, Options), help text and the click-through test follow (the test now also
+      checks that an emptied list stays empty, and stops visiting the long-gone "Sorting" section).
+- [x] All checks and the simulator pass.
+- [x] Also, from the user's in-game review: Start Fresh (and the first open) lays out only Hearthstone, the Empty
+      Space and Gray Quality; a removed row's Undo stays until Ordering closes, under the row that was above it.
+- [x] Bug found while testing (it predates the refactor: Sediment 0.19 did the same; see NOTES.md, "Moving an
+      item again mid-flight"): fast edits made the game drop moves and leave items locked until a client
+      restart, and the sort then waited for ever. Fixed: one swap waiting for the game at a time, for every sort
+      (auto-sort already worked that way); locked slots are sorted around quietly; edits settle 0.5 s before
+      sorting. Debug addon: a sort trace, and a red overlay on any locked item.
+- [x] The user tried it in game ("so far, so good"); commit.
+
+### Phase 3: debug code into the debug addon
+
+Order of work (triage with the user, 2026-11-28; TODO.md): the swap lanes work first, then Phase 4, then this
+phase, so the final debug tools move once. Review, 2026-11-28: the lane defaults first, then Phase 4's leftovers
+(below Phase 4), then this phase, so the code that moves already has its final names. Then Phase 3b (simplify),
+then Phase 6.
+
+Built 2026-11-29:
+- [x] The settings window lets another addon add a group of sections (`Settings.AddGroup`, before or after the
+      window is built); the built-in Debug group and `Settings.DebugOn` are gone.
+- [x] The sort engine gets small hooks: `Sort.Watch(fn)`, called at a sort's start and finish (with what it did).
+      Frame timing needs no hook: the debug addon times frames itself and asks `Sort.IsRunning()`. The test lanes
+      are two fields the debug addon sets (`Sort.testLanes`, `Sort.testOnePerFrame`), nil for players.
+- [x] Moved into the debug addon (`Debug.lua`, `Bench.lua`): the test bench (scrambles, recent sorts, the status
+      line under the bag's search box), frame-time tracking, the Testing, Tools and Files sections, Scan bags,
+      Mute test, Auto-sort status (on `AutoSort.Blockers()`, which auto-sort's own check now uses too), the sort
+      trace, the red overlay on locked items. Kept in the engine: `Sort.Scramble`, the sort toward a given layout
+      (it's woven into the sort loop).
+- [x] The debug addon has its own save (`DisorderItemManagerDebugDB`); its first load moves the debug data out of
+      the Item Manager's save. It reaches the Item Manager through one global, `DisorderItemManager`.
+- [x] Its own repo (user, 2026-11-29: testers will clone or pull, and a clone mustn't carry the debugger; no
+      build step): `~/Source/disorder-itemmanager-debug`, the addon's files at its root, with `dev/trace_report.lua`.
+      The AddOns link `Disorder_ItemManager_Debug` points at it. The Item Manager's checks cover it when it's
+      checked out beside this repo (or `DISORDER_DEBUG`), and skip it otherwise. GitHub repo: the user's call.
+- [x] The main addon keeps only what players use (`Debug.lua` is gone from it). `dev/files_check.lua` covers both
+      `.toc` files; `dev/check_globals.sh` and `dev/text_check.lua` cover the debug addon too.
+- [x] Checked: without the debug addon, nothing of it runs or saves. The only OnUpdate handlers left in the main
+      addon run while they're needed (the sweep, the sender, a drag); dev/sim.lua, which runs without the debug
+      addon, asserts that no debug data reaches the player's save.
+- [ ] All checks pass; the user tries it in game; commit.
+
+#### Phase 3b: simplify (user, 2026-11-28; after Phase 3, before Phase 6)
+
+The restructure so far moved and renamed more than it removed: the main addon grew from 5,268 lines
+(Sediment 0.20.0) to 5,845 (2026-11-28). This pass is for smaller, tighter code, with nothing players use removed
+and no change in behaviour.
+- [ ] Measure: code lines in the main addon, comments and blank lines left out (comments are Phase 6's job), so
+      the number shows the code itself: `cat *.lua | grep -vE '^\s*(--|$)' | wc -l` from the addon folder.
+      4,782 on 2026-11-28; **4,256 after Phase 3** (2026-11-29): the baseline.
+- [ ] Target: at least 15% fewer code lines than that baseline: 3,617 or fewer.
+- [ ] Look first at: the Ordering section (`Ordering.lua`, the largest file after `Sort.lua`), `Settings.lua`
+      and its shared UI helpers, History (`History.lua` and History's half of `Rules.lua`), and what's left of
+      the code written for the weights or for problems that are gone (the per-file load marks and the login
+      check for missing files, and anything only the old data or old settings needed).
+- [ ] What to look for: duplicated code, code kept for features or settings that were removed, special cases a
+      simpler shape would make unnecessary, and helpers used once.
+- [ ] Each cut goes past the user first when it changes anything a player sees or a check covers; checks are
+      only changed to follow code that moved, never to make a cut pass.
+- [ ] All checks pass; the user tries it in game; commit.
+
+### Phase 4: the Ordering list becomes the data
+
+Done 2026-11-28, and the user's call: the list version is `main` ("let's commit to it", after trying it in game).
+The last weights version is tagged `disorder-weighted`.
+
+Two candidates (user, 2026-11-28): `main` keeps the weights (the working version); Phase 4 is built on a
+branch, `listed`, in a second worktree. If listed looks good it becomes `main`; if not, `main` stays weighted.
+- No backward compatibility (user, 2026-11-28): listed keeps its list in its own saved key and ignores the
+  weights entirely (it doesn't read, convert or clear them), so they stay in the save untouched and switching
+  back to `main` happens to keep working. Back up the WTF file before switching anyway.
+- Shared work (lane defaults, fixes, Phase 3) goes on `main` and is merged into `listed`, never the other way,
+  so the comparison stays fair.
+- Switch in game by pointing the AddOns links at the other checkout (/reload if both have the same files,
+  otherwise restart).
+- Looking good means: the equivalence check passes (the same rules give the same order), measurably less code,
+  and it feels the same or better in game.
+
+- [x] New saved format: the Ordering as an ordered list of entries, the Empty Space being one of them; an
+      entry can hold more than one rule (Quest Items holds the quest flag and the Quest group). An item entry
+      also keeps the item's name (and icon), updated whenever the game tells us the name. Keep out of special
+      bags as today. History saves hold the same list, names included; History starts empty (old History saves
+      are in the weights format: backed up, not converted).
+- [x] An item's place = the position of the entry that decides it (most specific match: item, flag,
+      group/part, group). Above the Empty Space packs from the top, below it from the bottom; items not
+      ordered yet stay next to the Empty Space, as today. Inside an entry, the partial order as today (items keep
+      their order, identical stacks together, groups rotated between the ends).
+- [x] **Equivalence check before deleting anything:** a dev check that runs the old code (kept in dev/ only)
+      and the new code on thousands of random rule sets and real bag scans, and requires the same item
+      order every time. (Behavior only; saved data isn't carried over.)
+- [x] Move onto the list: Ordering (drag, x and Undo, Select Mode adds, "Sort X as"), Start Fresh's default
+      order, the popup (what decides, Add), History (save, Load, summary, tooltip).
+- [x] Remove: weight numbers, `sinkLine`, renumbering after every move, the tie and Empty Space special
+      cases that numbers needed, every migration and old-layout conversion, the clearing of retired
+      settings.
+- [x] The simulator and checks move to the new format (resolve, ranking, rules, the click-through test).
+- [x] All checks pass; the user tries it in game; commit.
+
+#### Phase 4 leftovers (review, 2026-11-28; before Phase 3)
+
+- [x] Rename the rules module: `ns.Weights` was to be renamed with the data change (Phase 1 note) and wasn't.
+      Also `Weights.SinkLine()`, `item.weight`, and the weights and sink line wording in `Sort.lua`'s header and
+      comments. Names follow the list: positions and the Empty Space. Done 2026-11-28: `ns.Rules`,
+      `Rules.EmptySpace()`, `item.place` (and the popup levels' `place`); `Settings.UI`'s `WeightChanged` and
+      `FormatWeight` became `RulesChanged` and `FormatNumber`; "weight popup" is "popup" in comments and checks.
+- [x] Delete `dev/old_rules.lua` and `dev/equivalence_check.lua`: they were for the switch (equivalence passed,
+      3000 random orders) and the list version is settled. The weights version stays in history
+      (tag `disorder-weighted`). `dev/sim.lua`'s SIM_KEEP_RULES no longer reads weights-format saves either.
+- [ ] All checks pass; the user tries it in game; commit.
+
+### Phase 5: the converter: dropped
+
+No backward compatibility (user, 2026-11-28): no converter. The old rules are backed up in the SedimentSort
+repo; the player rebuilds the order with Start Fresh.
+
+### Phase 6: comments and docs
+
+- [ ] Comments say what the code does and why; the dated conversation notes move into NOTES.md.
+- [ ] README (name, install, the debug addon), NOTES.md (How it works, version log), TODO.md (done items out).
+- [ ] Leftovers from the review (2026-11-28): TODO.md still lists Phase 5, the converter (dropped); `Text.lua`'s
+      header still says Sediment; `dev/sim.lua`'s usage still says `/sed scan`; `Rules.lua`'s fallback for a
+      missing `Text.lua` (from 0.17.1) can go.
+- [ ] All checks pass; commit.
+
+### Phase 7: switch over
+
+- [ ] Close the game; back up the WTF saves.
+- [ ] Remove the old `AddOns/SedimentSort` and `AddOns/SedimentSort_Debug` links.
+- [x] Pick `main` or `listed` (Phase 4): listed won (2026-11-28) and is `main`; the second worktree is gone.
+- [x] Own repo and folder, AddOns links pointed at it (2026-11-28, instead of renaming the old ones).
+- [ ] Archive the SedimentSort repo on GitHub (read-only; the user's call).
+- [ ] Start the game and check everything once more.
+- [ ] Packaging, before sharing: what a player's download holds. Today a zip of the repo brings `dev/` and the
+      notes along (harmless, the game loads only what the `.toc` lists, but not for players).
+
+### Risks
+
+- Both addons enabled at once: they fight over the bags. Only one at a time.
+- Lane defaults above 1: every lockup had several swaps waiting for the game at once, and one at a time was the
+  fix. Test the stress case before shipping more (see TODO.md, group 1).
+- The new data placing an item differently from the old: caught by the equivalence check in Phase 4.
+- Things only the game shows (frames, events, timing): the user tries it in game after every phase.
+- Converting a save while the game runs: the game overwrites it on exit. The converter checks for that.
+
+### The Disorder family (idea, not part of this plan)
+
+The user's other addons could share the brand: Disorder - Item Manager (this one), Disorder - Quest Tracker
+(Marquee), Disorder - Vendor Filter, Disorder - Pet Manager (CheapFeed, Name Hider). Each stays its own addon
+(folder, saved settings, repo). Later, possibly: a shared look (the words and colour conventions in Text.lua),
+and one Disorder settings window where each installed addon adds its own group of sections (the same
+mechanism Phase 3 builds for the debug addon).
+
+## The to-do list as it stood at the split (TODO.md, 2026-12-01)
+
+What's still open moved to the new TODO.md; this is the record of the triage and the done items.
+
+The parking lot: what's agreed to build, and ideas waiting for a decision. Findings, research, test results
+and dropped ideas live in NOTES.md; the restructure's phases live in PLAN.md.
+
+Triaged with the user 2026-11-28: work through the groups in this order.
+
+### 1. Stability: swap lanes (next)
+
+Sorts are stable with one swap waiting for the game at a time, but slow (about 4.5 swaps a second). Swap lanes
+(Debug > Tools, 2026-11-27) let more wait at once; four lanes pulled the frame rate down in a crowded city,
+because several swaps can go out in one frame. Small, and fresh: finish it before the data change.
+- **One send per frame,** a debug setting next to the lanes: up to N swaps waiting for the game, but each
+  sent in its own frame, so no single frame carries several swaps' work. Not serializing: a lane frees up as
+  soon as its own swap is answered, and the next swap goes out on the next frame.
+- **Lanes per behavior,** debug settings: auto-sort with the bags closed, auto-sort finishing when the bags
+  open, Ordering edits, the sort button. The user's starting guess: 2, 6, 4.
+- Both built 2026-11-28 (Debug > Tools; dev/trace_report.lua reads the results).
+- **Picked 2026-11-28: 6 lanes, one per frame, for every kind** (user: "6x1 seems solid so far"). Done below
+  unless the stress test turns something up.
+- **Test and pick the defaults** from the traces (dev/trace_report.lua): lanes per behavior, and whether one
+  send per frame is needed. Players then get those numbers; the debug settings stay for later testing.
+- **Stress test before more than 1 lane ships** (review, 2026-11-28): every lockup had several swaps waiting at
+  once. Apply removed the edit sorts they all came from, and one send per frame spreads the load, but test the
+  case that broke: fast changes while a sort runs, with the bags open and with the sort button. Then look in the
+  trace for "gave up on swap: stuck". A sort nobody watches (auto-sort, bags closed) can stay at 1 lane.
+
+### 2. The data change (PLAN.md, Phase 4)
+
+- **The Ordering stored as a list** instead of weight numbers, item names kept in the save, History saved as
+  lists. The biggest simplification, and several features below (export/import, name rules, flags, the
+  category browser, presets) would otherwise be built on the numbers and then rebuilt. Done before Phase 3.
+
+### 3. Finish the restructure (PLAN.md)
+
+- **Phase 4 leftovers** (review, 2026-11-28; before Phase 3): rename `ns.Weights` and the weights and sink line
+  wording to match the list; delete `dev/old_rules.lua` and `dev/equivalence_check.lua`. Done 2026-11-28 (PLAN.md), waiting for the
+  in-game try.
+- **Phase 3, the debug code into the debug addon.** After group 1, so the final debug tools move once. Then check
+  that without the debug addon, the frame-time tracker doesn't run and no recent sorts are saved. Built 2026-11-29 (PLAN.md), waiting for the
+  in-game try.
+- **Phase 3b, simplify** (user, 2026-11-28): after Phase 3, before Phase 6. At least 15% fewer code lines in the
+  main addon (comments and blank lines not counted), nothing players use removed. See PLAN.md.
+- **Phase 5, the converter** from the old Sediment save (a dev script).
+- **Phase 6, comments and docs.** Plus the review's leftovers: this list's Phase 5 entry, Sediment in
+  `Text.lua`'s header, `/sed scan` in `dev/sim.lua`, `Rules.lua`'s fallback for a missing `Text.lua`.
+- **Phase 7, switch over:** merge to main, rename the folder and the GitHub repo.
+- **Packaging** before sharing: a player's download without `dev/` and the notes.
+
+### 4. Player-facing polish (small, no new features)
+
+- **Keep out names.** The popup's Keep out of special bags checkbox says "all Other" for Consumable/Other, a
+  part without its group (seen on Waylaid Crate: Earthly Expert Herbs, 2026-11-26), and the Special bags
+  section's kept-out list shows the same "all Cloth" style. Name them like the rows: "Consumable/Other", no
+  "all".
+- **No "row" in player-facing text** (user, 2026-11-26: "users won't know what a row is"). The popup's hint
+  "Add gives it a row; arrange rows in Order." is unwieldy; "row" is also in the Order help paragraph and
+  the welcome text. The README says "entry" instead (0.20) until the game's word is decided. "Add to Order"
+  as the button was considered and set aside (wider popup).
+- **Leftover UI parentheticals** (the user's rule: none without asking). Needs discussion, one by one
+  (rechecked 2026-11-26 after 0.20 removed the commands list, /sed why and the Sorting choices):
+  - Special bags: "(removed)" after a removed keep-out rule; "none right now (reagent bags and profession
+    bags like herb or mining bags)".
+  - Timing: "Wait after changes (seconds)", "Smoothness (ms per frame)".
+  - History: "(deleted)" after a save marked with x.
+  - Ordering popup, Keep out tooltips: "(when there's room)", "(every stack of it)".
+  - The login warning about a missing file: "(a /reload isn't enough for new files)".
+  - Debug only: Testing's "Status text in the bag (last sort's cost)"; Files' "(the version in the .toc)",
+    "missing (restart the game)"; the status line's tooltip, "Worst second: -26% (80 fps, normally 107)",
+    "Worst frame: 44ms (normally 9ms)".
+- **Readable help.** The Order help paragraph is small (GameFontHighlightSmall) and dense; nobody reads it.
+  Quick win: a normal-size font. Full answer: a guided tour of callouts, one thing at a time (parked
+  2026-11-26; the discussion, suggested steps and open decisions are in NOTES.md, "Idea details: Guided tour").
+  User, 2026-11-28: Apply took away Ordering's live, interactive feel (the bags no longer move as you edit), so a
+  tutorial is needed at some point.
+- **Options > AddOns entry.** Disorder isn't in Blizzard's AddOns settings list, where players look first. An
+  entry there that opens the settings window.
+
+### 5. Features (each its own discussion)
+
+- **Building an order without chasing items:** built 2026-11-28 as Apply (while Ordering is open, nothing moves
+  until Apply; every stuck swap had come from sorts started by Ordering edits). Not built: sorting when Ordering
+  closes (closing keeps the changes; the next sort uses them).
+- **Category browser** (a dictionary of types to pull into the order; user, 2026-11-27). Add entries for kinds of
+  items you don't carry yet, from a list of every group, group/part and flag, without needing the items in the
+  bags; today Ordering only knows what's in the bags or already has an entry. Also the nicer way to build an
+  order from scratch (nothing moves). Liked, but a lot of work; much easier after the data change (Ordering
+  stored as a list: the browser is a second list next to it).
+- **Buff food and Drink flags, and name patterns.** Buff food from the tooltip's "well fed", Drink from the
+  use spell (details in NOTES.md, "Idea details: Buff food and Drink flags"). Also, user 2026-11-26: rules
+  matched by name, e.g. name contains "Waylaid" for the Waylaid Crates the game files under
+  Consumable/Other. Open: how a pattern rule is made and named in Order, and where it sits in the cascade
+  (with the flags?).
+- **Rules export / import.** Copy the rules (weights, flags, keep-out, Empty Space) as a text string to share
+  or back up; paste one to load it. Open: replace or merge on import; rules only, or the Sorting options too.
+  An import would save to History first, like Load.
+- **Presets for lazy folk.** A few selectable layouts, e.g. "Junk on top", "Junk on bottom", "Junk in the
+  middle". (Replaces the old Reverse layout idea, which isn't needed.)
+- **Per-character History.** Instead of profiles (several named setups to switch between): a per-character
+  History, or just a per-character pinned entry.
+- **Orange outlines any time.** The not-set outlines outside Order too (today only while Order shows), as a
+  switch. Settings.SetHighlight already does the drawing.
+
+### Housekeeping
+
+- Untested in game: Start Fresh turning on the Combined Backpack when it's off (the CVar call Blizzard's bag
+  menu makes).
+
+## Moving an item again mid-flight (2026-11-27) (NOTES.md)
+- Seen in game (user, Disorder phase 2): after Start Fresh, removing most rows quickly made a big reshuffle;
+  the sort hung ("Sorting... click to cancel", 40 moves in 10 rounds over 163 s, never finished), the game
+  said "internal bag error", and 8 backpack items (slots 10-19) stayed locked through /reload until a full
+  client restart. Our sort then waited for ever: it never plans while any slot is locked, with no time limit.
+- The user's diagnosis, which the code supports: we moved an item (or into a slot) again before its previous
+  move had landed. After a round, the sort waited for the game's "bags changed" signal (or 2 s) and relied on
+  the game's locked flags to show what was still in flight; the signal can come when only part of a round
+  has landed, and if an in-flight item isn't flagged locked at that moment, the next round plans from a
+  half-finished picture.
+- Then (same day): the A/B test showed Sediment 0.19 locks up the same way when rows are cleared quickly, so
+  the cause predates the refactor: edit-triggered sorts sent whole rounds in one frame, edit after edit, and the
+  game dropped a move now and then (the trace showed no double move: the last failure was one ordinary swap in a
+  9-swap burst, 0.9 s after a 19-swap sort). Auto-sort, which streams its moves, never failed (user). Bag Master
+  (Ironhide; studied 2026-11-27) steps 4 moves every 0.1 s and plans around locked slots.
+- The fix, after a first version that misfired (it called a slot "stuck" after 2 s and wrote to chat for each
+  one, and an earlier 5 s limit stopped auto-sorts outright; user: "you think that's the solution? to spam the chat
+  window"): Bag Master's approach, for every sort including auto-sort, since auto-sort got caught too.
+  (1) Locked slots, whatever the reason, are left out of each plan: no waiting, no timer, no message; they're
+  planned again once they unlock. (2) At most MAX_IN_FLIGHT (4) of our swaps wait for the game at once; the sender
+  waits for them to land (both slots hold what they should and are unlocked) up to LAND_WAIT (2 s), then carries
+  on around whatever is still locked. (3) A slot that got locked after planning drops the rest of the round and it
+  is planned again. (4) Sort.StartSoon waits SETTLE (0.5 s) after the last edit. Every round goes through the
+  streaming sender; auto-sort keeps its smoothness pacing on top. Cost: sorts wait for the game's answers, so a
+  48-move sort takes ~2 s in the simulator instead of 0.2 s.
+  dev/sim.lua now unlocks each moved slot 0.1 s after the move (like the server) instead of at the end of a round,
+  checks that no more than 4 swaps (8 slots) ever wait for the game at once, and that a never-unlocking slot is
+  sorted around without any chat message.
+- Earlier fixes, kept in spirit: (1) in flight (now Sort.lua Fly / Land): every move sent records what its two slots should
+  hold; nothing new is planned until all of them do (3 s, then re-read and re-plan if nothing is locked);
+  dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
+  (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
+
+## The name: Disorder - Item Manager (2026-11-26 to 27) (NOTES.md)
+
+Decided 2026-11-27: "Disorder - Item Manager", folder Disorder_ItemManager, saved settings
+DisorderItemManagerDB, /dim; "Disorder" as a brand the user's other addons may share (PLAN.md). "Sediment"
+came from the float/sink model, which the UI no longer shows. The search before it:
+- LootLadder is taken: an active CurseForge addon (gear comparison from raider.io data, Oct 2026) using
+  /ladder, and an old SourceForge raid loot-distribution project; "loot ladder" also names that kind of
+  raid loot system. "LootLadder - Bag Manager" would still need its own folder name (WoW identifies addons
+  by folder; two with one folder can't both be installed), its own saved settings and slash command.
+- BagLadder: rejected by the user (reads as "bladder").
+- Searched 2026-11-26 (web search, not CurseForge's own search): Packing Order (Claude's pick; rejected by
+  the user: "sounds like I'm going to send mail"; "order" in a name reads as shipping or crafting orders;
+  Pecking Order, also Claude's, is out for the same reason). Standing
+  Order: nothing found, but retail crafting/work orders give "order" a WoW meaning. Rank & File: nothing
+  found, but "rank" means guild/PvP ranks in addon names (e.g. Rank Command, a Forever PvP tracker).
+  Quartermaster: taken twice ("Quartermaster", "The Quartermaster"). Settris (user's idea, "item setting
+  tetris"): no addon, but a released 2023 block-placement puzzle game of that name (Zoo Corporation;
+  Steam, consoles, Android); "inventory tetris" means fitting shapes into a grid, which WoW bags don't
+  have, and "set" reads as equipment sets in WoW. Disorder (user's idea): nothing found; memorable and
+  names the problem it fixes, but says the opposite of what it does at a glance, and the everyday
+  meaning is medical; a subtitle ("Disorder - Bag Sorter") would fix the first. Unsearched: Top Shelf,
+  Rungs, Loot Rungs.
+- With a ladder name, the words could follow: Order becomes Ladder, "Add to Ladder" in the popup (no
+  "row" for players to learn; the user dislikes "row" in player-facing text).
+
+## Verified in game (NOTES.md)
+Settings rework, select mode incl. the reagent bag, windows closing in combat (2026-11-24;
+the combat close had been cut short by the same select-mode error); editing safety (2026-11-24); gliding sweep and combat mid-sort (2026-11-24); dropped the identical-copy-in-a-set test (the
+set flag is read per slot from the game and is part of an item's identity, so it can't land on the wrong copy); herb bag character (2026-11-24); quest items with a 1.1s delay, now the default (was 2s;
+checks run every 0.25s, so 1.1 waits 1.1-1.35s); Alt+right-click on bank items; Task Manager off (no change); partial stacks last; GCD sweep (first version); bags-open pause;
+pause keeps the plan (cloak); reagent bag (silk); test bench; partial order (ring case); settings window.
+
+2026-11-25 / 26 (0.18-0.19, user's screenshots and reports): the Order section and its list; dragging rows by
+pressing anywhere (user: "the new drag and drop code is really good"); the weight popup's "Sorted as" with
+Add only above the winner (Okra and Dusty Letter screenshots); the popup above the bag window, solid, over the
+settings window (Waylaid Crate screenshot). Not seen in game yet: the Select Mode: On / Off button; Start
+Fresh turning on the Combined Backpack when it's off.
+
+## Decided, built or dropped (moved out of the to-do list, 2026-11-26) (NOTES.md)
+The parking lot is TODO.md now; these are the records that were in it.
+
+Built or decided:
+- Setup redesign: BUILT in 0.18.0 (2026-11-25) as described below, except the last point:
+  - Setup becomes just "Your order": the kinds of items in your bags in plain by-type order (no opinions),
+    plus the Empty Space row; Move Up / Move Down; click a row to outline its items; the bag sorts on each
+    move. The per-category questions (layout, hearthstone, neighbours, gray, trade goods, specials,
+    generated classes) go; single items are placed afterwards with Select Mode.
+  - The Empty Space row is movable, and its position is the layout: at the top = everything packs toward
+    the bottom; at the bottom = packed from the top; in between = float above / sink below. No layout
+    question, no float/sink or higher/lower wording. Underneath, one layout: the stored number stays 50 and
+    the divider's position does the rest (the 0 / 100 packed values go away).
+  - Unset items stay attached to the Empty Space (user: agreed), on the side that has items: just below it
+    when it's at the very top, just above it otherwise. Not a movable row (a movable "Everything else" was
+    tried and rejected the day before); add a movable "Not set" row only if someone asks.
+  - NOT the user's request (Claude suggested it and recorded it here as agreed by mistake): Empty Space
+    Move Up / Move Down buttons on the Weights page. Built, then removed the same day: the user didn't ask
+    for them, and the Empty Space already moves there by its number.
+  - Root cause noted by the user: the tester mostly wanted simple, and the old rules weren't consistent
+    (the hammer and pick had Weights, the skinning knife didn't). Idea then: a "Profession tools" flag from
+    a fixed item-ID list, since WoW files tools under unrelated categories (dropped 2026-11-26, below).
+- Setup review (user, 2026-11-25): clicking a row outlines its items in the bag gold (items whose winning
+  rule is in that row). The Empty Space row is just "Empty Space" (a parenthetical was removed; the user's
+  rule: no parentheticals in UI text without asking). Then open, from the same feedback, all overtaken by Order
+  in 0.19 (the remaining parentheticals are listed in TODO.md): "Higher up / Lower down"
+  says nothing about "than what" in the packed layouts (options: name the bag edges, use the Empty Space as
+  the reference, or skip float/sink there and order in the review); "Quest" (item class) and "Quest item"
+  (the game's flag) look like duplicates (proposed: one question and row). Other UI parentheticals
+  ("Not set (default)", "(question 4 of 9)", "(the version in the .toc)", "missing (restart the game)",
+  "(removed)", "(deleted)") left for now, pending the user.
+- History simplified (user, 2026-11-25), replacing everything below about names, Save Rules and several pins:
+  two kinds of entry, Created (made at Setup's Done; since 0.19 by Start Fresh; always new) and Snapshot (logout via PLAYER_LOGOUT, before Load
+  and Start Fresh, and a login safety net; only if no entry holds the rules in use); titles "<character> —
+  <kind> — Nov 25, 10:32" (EntryTitle), the date no longer in the summary line; one pin (pinning moves it);
+  newest 20 unpinned kept. Removed: Save Rules and the name box, names, the Pin dialog. Upgrade keeps the
+  most recently pinned entry; older entries show their name or reason in place of the character.
+- History, 2026-11-25 (user): Load has no "are you sure?" (it's safe; Load clicks are ignored for 0.3s after
+  the list redraws, so a double-click can't load the save it just made). No save is made when any save
+  already holds the rules in use (was: only the newest). Active / Previous are tracked by save id
+  (SedimentDB.activeSaveId / previousSaveId, NoteActive): Previous = the save Active before the current one,
+  or the last Active one while edited rules match no save.
+- History preview: dropped (user, 2026-11-25): Load already saves the rules first, so it's a safe way to
+  try a save; History marks the save to roll back to as Previous instead.
+- Weight versions: built as History (0.17.0). Ranking instead of numbers: built as the Order list (0.18-0.19).
+- Highlight items with nothing set: built as Order's orange outlines (only while Order shows); a switch for
+  any time is in TODO.md, Later.
+
+Dropped (user, 2026-11-26, from the review of the parked list):
+- Profession tools flag (a fixed item-ID list for tools WoW files under unrelated categories): a hand-kept
+  list is too painful to maintain.
+- Reverse layout (flip so light items pack from the bottom): not needed; moving the Empty Space covers it.
+  Presets are in TODO.md instead.
+- Profiles (named setups to switch between; came out of a History design with named mains and snapshot
+  lineage that grew too complicated for a bag sort): if anything, a per-character History (TODO.md, Later).
+  Per-account vs per-character settings goes with it.
+- History order held while on the page: a rare case, and Load ignores clicks right after a redraw.
+- A movable "Not set" row; category row breaks; a neutral-buoyancy layer.
+- Sorting performance: a never-worse partial order, the improved target-choice planner (~10% fewer swaps),
+  exact matching (2.3%), splitting pick-up/put-down across frames: none of it noticeable. An exact
+  99th-percentile frame time in the bench: the worst frame already bounds it.
+- Overtaken by Order: the Setup question fixes (the "skinning knife" case), "Higher up / Lower down"
+  wording, the Quest vs Quest Item duplicate, the unset-items options (Projectile vs Arrow), the sort demo on
+  the welcome (Start Fresh plus History's Previous does it), dragging items onto the ladder (Select Mode
+  clicks do it).
+
+## How it worked at Sediment 0.20.0 (NOTES.md)
 User-facing overview: README.md. This section is the developer's view; history is in the version log below.
 
 - **Weights** (Weights.lua): most specific rule with a weight wins: item > flags (Equipment set > Quest > Gray >
@@ -77,7 +582,7 @@ User-facing overview: README.md. This section is the developer's view; history i
   draggable.
 - **Words** (Text.lua): see Writing style below.
 
-## Writing style (user, 2026-11-25)
+## Writing style as first written (NOTES.md, 2026-11-25; the current rules are in NOTES.md)
 - Every word for one of Sediment's own things, and every button label, lives in Text.lua (ns.TEXT), under
   keys named for a role, never the word (SaveInUse = "Active", ClearAllButton = "Start Fresh"): a word change
   is one edit in that one file, and keys are never renamed with it (user, 2026-11-25, after a rename touched
@@ -95,325 +600,7 @@ User-facing overview: README.md. This section is the developer's view; history i
   plain phrase, lowercase in sentences. No "kind" / "category": the game's own names, a part with its
   group ("Trade Goods/Cloth"), "Silk Cloth". No "row" in player-facing text (open; see TODO.md). "Empty Space", not "gap" or "sink line". Not reformatted: these notes' history sections.
 
-## Moving an item again mid-flight (2026-11-27)
-- Seen in game (user, Disorder phase 2): after Start Fresh, removing most rows quickly made a big reshuffle;
-  the sort hung ("Sorting... click to cancel", 40 moves in 10 rounds over 163 s, never finished), the game
-  said "internal bag error", and 8 backpack items (slots 10-19) stayed locked through /reload until a full
-  client restart. Our sort then waited for ever: it never plans while any slot is locked, with no time limit.
-- The user's diagnosis, which the code supports: we moved an item (or into a slot) again before its previous
-  move had landed. After a round, the sort waited for the game's "bags changed" signal (or 2 s) and relied on
-  the game's locked flags to show what was still in flight; the signal can come when only part of a round
-  has landed, and if an in-flight item isn't flagged locked at that moment, the next round plans from a
-  half-finished picture.
-- Then (same day): the A/B test showed Sediment 0.19 locks up the same way when rows are cleared quickly, so
-  the cause predates the refactor: edit-triggered sorts sent whole rounds in one frame, edit after edit, and the
-  game dropped a move now and then (the trace showed no double move: the last failure was one ordinary swap in a
-  9-swap burst, 0.9 s after a 19-swap sort). Auto-sort, which streams its moves, never failed (user). Bag Master
-  (Ironhide; studied 2026-11-27) steps 4 moves every 0.1 s and plans around locked slots.
-- The fix, after a first version that misfired (it called a slot "stuck" after 2 s and wrote to chat for each
-  one, and an earlier 5 s limit stopped auto-sorts outright; user: "you think that's the solution? to spam the chat
-  window"): Bag Master's approach, for every sort including auto-sort, since auto-sort got caught too.
-  (1) Locked slots, whatever the reason, are left out of each plan: no waiting, no timer, no message; they're
-  planned again once they unlock. (2) At most MAX_IN_FLIGHT (4) of our swaps wait for the game at once; the sender
-  waits for them to land (both slots hold what they should and are unlocked) up to LAND_WAIT (2 s), then carries
-  on around whatever is still locked. (3) A slot that got locked after planning drops the rest of the round and it
-  is planned again. (4) Sort.StartSoon waits SETTLE (0.5 s) after the last edit. Every round goes through the
-  streaming sender; auto-sort keeps its smoothness pacing on top. Cost: sorts wait for the game's answers, so a
-  48-move sort takes ~2 s in the simulator instead of 0.2 s.
-  dev/sim.lua now unlocks each moved slot 0.1 s after the move (like the server) instead of at the end of a round,
-  checks that no more than 4 swaps (8 slots) ever wait for the game at once, and that a never-unlocking slot is
-  sorted around without any chat message.
-- Earlier fixes, kept in spirit: (1) in flight (now Sort.lua Fly / Land): every move sent records what its two slots should
-  hold; nothing new is planned until all of them do (3 s, then re-read and re-plan if nothing is locked);
-  dev/sim.lua fails if any move doesn't land as predicted (0 misses over five seeds and the user's rules).
-  (2) The sort trace (debug addon): every step in DisorderItemManagerDB.sortTrace.
-
-## Arrows in the quiver, and the combat message (2026-11-29)
-
-- **Seen** (an evening of play, Stockade included): about half of all moves were arrow top-ups inside the quiver
-  (170 of 350). Every shot changes the bags, so auto-sort woke after each pull to merge or restack arrows. Three of
-  those merges were ignored by the game while the arrows were being shot, and once a stack stayed locked for a
-  moment. The worst frames (58-66 ms) came from loot sorts of 10-17 moves, not from the arrows.
-- **Built** (user, 2026-11-29: "we shouldn't sort class bags, but can sort profession bags"): class bags (quiver,
-  ammo pouch, soul bag) are left alone inside (no merges, restacks or placement; new ammo and shards still move in).
-  Bags.Describe marks them (classBag: family bits 1, 2 and 4), Sort.lua skips them; profession bags are sorted as
-  before. dev/sim.lua tests a quiver and a soul bag left alone (the old code merges the quiver's Razor Arrows) and a
-  profession bag still sorted.
-- **Combat:** an auto-sort stopped by combat no longer prints "auto-sort paused for combat"; it finishes by itself
-  afterwards. The trace still says so. The sort button's combat message stays (the player has to press again).
-
-## A spare quiver sent to the equipped one (2026-11-29)
-
-- **Seen:** the game's "only arrows" error, over and over. The trace: auto-sort tried to move a spare Quiver of the
-  Night Watch from the backpack into the equipped quiver (bag 4); the game refused, the swap came back ignored, and
-  every later sort tried again.
-- **Why:** GetItemFamily gives a bag or quiver the family of what it holds, so a spare quiver looked like arrows.
-- **Fixed:** an item whose equip slot is INVTYPE_BAG or INVTYPE_QUIVER has no family (Bags.lua), so it never goes in
-  a special bag. And any move into a special bag the game ignores is refused for the session (Bags.refused), as a
-  refusal that leaves the item on the cursor already was. Top-ups of a stack already in that bag aren't refused.
-  dev/sim.lua tests both.
-
-## Swaps ignored at the end of a battleground (2026-11-29)
-
-- **Seen:** "stopped: stuck repeating place" twice, both times a swap with a Darkspear Islands Mark of Honor that
-  had just landed in an empty slot (user: the end of a battleground). The trace: one swap waiting (so not the
-  lanes), no bag update, both slots free and still holding what they held: the game never carried it out. The
-  same swap went through five minutes later. Sent again three times, it was refused three times, and the repeat
-  check stopped the sort.
-- **Built:** auto-sort waits while a battleground has ended (GetBattlefieldWinner gives the winner), and an
-  auto-sort running when it ends stops quietly and finishes after you leave. Any swap the game ignores (both slots
-  free and unchanged after LAND_WAIT) leaves its two slots where they are for the rest of that sort, without a
-  word; the next sort tries them again. The trace says "gave up on swap: ignored" and "auto-sort waiting: the
-  battleground is over". dev/sim.lua tests both (the old code fails its ignored-swap test with "stuck repeating").
-- **Verified in game (2026-11-29):** GetBattlefieldWinner exists in Forever and gives the winner on the
-  scoreboard: the trace showed the wait at a battleground's end, auto-sort ran normally about 23 s later after
-  leaving, and no swap was ignored (the safety net wasn't needed).
-
-## Swap lanes testing (2026-11-28)
-
-Debug > Tools' swap lanes (how many of our swaps wait for the game at once, per kind of sort) and the trace
-report (dev/trace_report.lua), testing how far past one swap at a time the game goes.
-- **A stuck item clears by switching characters.** Logging out and back in on the same character doesn't free
-  it, nor does /reload; switching to another character and back does, as does restarting the game (user).
-- **A stuck swap is one the game never carried out.** The trace's new give-up line (in game 2026-11-28, 4 lanes,
-  an Ordering edit): both slots still held their original items, both locked, and no answer came.
-- **The stuck ones went out in bunches.** At 4 lanes (edit sorts, no one per frame), round 4 sent 4 swaps in one
-  frame; the 1st and 2nd landed, the 3rd and 4th stuck. At 6 lanes, one stuck swap was the 4th of 4 sent in one
-  frame, the other was sent alone right after a bunch landed. Earlier rounds of 4 in one frame often all landed.
-- **So far:** 1 lane, about 370 swaps, nothing stuck. 4 lanes: auto-sorts (paced by Smoothness), about 1,100
-  swaps, nothing stuck (6 give-ups, all slots free afterwards); edits, 2 stuck in the first long session. 6
-  lanes: about 280 swaps, 2 stuck.
-- **Frame cost of bunches:** 6 swaps sent in one frame made 95 ms frames (normally 7 ms) and a 50-59% frame rate
-  drop in the worst second; 4 in one frame, 75-113 ms frames.
-- **One per frame didn't stop it.** 6 lanes, one per frame: 6 swaps went out within 80 ms, the first 2 landed,
-  then the game answered nothing for 1.8 s and 6 swaps stuck at once (12 slots); after the give-up the next swap
-  landed in 216 ms, and one more stuck in the next round (14 slots in all). The lanes cap what waits at once, not
-  what can stick over a whole sort: a given-up swap frees its lane.
-- **No throttle fits the trace** (user's idea: N swaps per X ms, per second, per 10 s, per minute). Checked
-  against 2,095 swaps, 10 stuck: landed swaps often had more sent before them than stuck ones in every window
-  (0.25 s to 2 min); no token bucket (2-120 swaps, refill 0.5-30/s) separates them (the best catching half the
-  stuck ones also calls 64 landed swaps lost). Caveats: the trace sees only our swaps (looting, using items or
-  other addons might count too), and 10 stuck swaps from 4 incidents is a small sample. What fits best: several
-  of our swaps waiting at once (never at 1 lane, never in Smoothness-paced auto-sorts), and luck.
-- **Every stuck swap so far came from an Ordering edit sort** (user, 2026-11-28: "this just doesn't happen on auto
-  or button push"). Auto-sorts: about 1,100 swaps at 4 lanes, none stuck; button sorts: about 130 at 4-6 lanes,
-  some faster than any edit sort (24 swaps a second), none stuck. Next: Apply, so nothing moves while Ordering is
-  being edited (TODO.md).
-
-## Partial order back, for every sort (2026-11-28)
-
-The user's call: 0.20 picked the exact order for every sort, for simplicity; the partial order (auto-sort's in
-0.9-0.19) is now the order for every sort instead, still with no setting. Why: moves aren't free (stuck swaps
-came from sorts making many moves at once), and the exact order's cost showed in game: crafting bandages, one
-new bandage stack and one used-up cloth stack cost 17 moves in 5 rounds and 5 seconds, every item between each
-change and the Empty Space sliding over one slot. dev/sim.lua bench on the user's bags, moves per event, exact vs
-partial: loot + use 9.6 vs 3.05, set swap 9.1 vs 1.5, loot 3 19.7 vs 5.7, use 3 20.2 vs 8.3. The cost: items
-under one entry no longer have a fixed spot (an item gets one by having its own entry), and items not ordered
-yet keep their order instead of sorting by type, so Start Fresh now lays out the basic groups (Hearthstone,
-Potions, Bandages, Consumable, Quest Items, BoE Gear; the Empty Space; Weapon, Armor, Recipe, Trade Goods, Gray
-Quality). Discussed and not built: keeping items not ordered yet grouped by type. The sort button after an
-auto-sort has nothing to do (same order; dev/sim.lua checks it after 30 loot-and-use events).
-
-## The name: Disorder - Item Manager (2026-11-26 to 27)
-
-Decided 2026-11-27: "Disorder - Item Manager", folder Disorder_ItemManager, saved settings
-DisorderItemManagerDB, /dim; "Disorder" as a brand the user's other addons may share (PLAN.md). "Sediment"
-came from the float/sink model, which the UI no longer shows. The search before it:
-- LootLadder is taken: an active CurseForge addon (gear comparison from raider.io data, Oct 2026) using
-  /ladder, and an old SourceForge raid loot-distribution project; "loot ladder" also names that kind of
-  raid loot system. "LootLadder - Bag Manager" would still need its own folder name (WoW identifies addons
-  by folder; two with one folder can't both be installed), its own saved settings and slash command.
-- BagLadder: rejected by the user (reads as "bladder").
-- Searched 2026-11-26 (web search, not CurseForge's own search): Packing Order (Claude's pick; rejected by
-  the user: "sounds like I'm going to send mail"; "order" in a name reads as shipping or crafting orders;
-  Pecking Order, also Claude's, is out for the same reason). Standing
-  Order: nothing found, but retail crafting/work orders give "order" a WoW meaning. Rank & File: nothing
-  found, but "rank" means guild/PvP ranks in addon names (e.g. Rank Command, a Forever PvP tracker).
-  Quartermaster: taken twice ("Quartermaster", "The Quartermaster"). Settris (user's idea, "item setting
-  tetris"): no addon, but a released 2023 block-placement puzzle game of that name (Zoo Corporation;
-  Steam, consoles, Android); "inventory tetris" means fitting shapes into a grid, which WoW bags don't
-  have, and "set" reads as equipment sets in WoW. Disorder (user's idea): nothing found; memorable and
-  names the problem it fixes, but says the opposite of what it does at a glance, and the everyday
-  meaning is medical; a subtitle ("Disorder - Bag Sorter") would fix the first. Unsearched: Top Shelf,
-  Rungs, Loot Rungs.
-- With a ladder name, the words could follow: Order becomes Ladder, "Add to Ladder" in the popup (no
-  "row" for players to learn; the user dislikes "row" in player-facing text).
-
-## Verified in game
-Settings rework, select mode incl. the reagent bag, windows closing in combat (2026-11-24;
-the combat close had been cut short by the same select-mode error); editing safety (2026-11-24); gliding sweep and combat mid-sort (2026-11-24); dropped the identical-copy-in-a-set test (the
-set flag is read per slot from the game and is part of an item's identity, so it can't land on the wrong copy); herb bag character (2026-11-24); quest items with a 1.1s delay, now the default (was 2s;
-checks run every 0.25s, so 1.1 waits 1.1-1.35s); Alt+right-click on bank items; Task Manager off (no change); partial stacks last; GCD sweep (first version); bags-open pause;
-pause keeps the plan (cloak); reagent bag (silk); test bench; partial order (ring case); settings window.
-
-2026-11-25 / 26 (0.18-0.19, user's screenshots and reports): the Order section and its list; dragging rows by
-pressing anywhere (user: "the new drag and drop code is really good"); the weight popup's "Sorted as" with
-Add only above the winner (Okra and Dusty Letter screenshots); the popup above the bag window, solid, over the
-settings window (Waylaid Crate screenshot). Not seen in game yet: the Select Mode: On / Off button; Start
-Fresh turning on the Combined Backpack when it's off.
-
-## Decided, built or dropped (moved out of the to-do list, 2026-11-26)
-The parking lot is TODO.md now; these are the records that were in it.
-
-Built or decided:
-- Setup redesign: BUILT in 0.18.0 (2026-11-25) as described below, except the last point:
-  - Setup becomes just "Your order": the kinds of items in your bags in plain by-type order (no opinions),
-    plus the Empty Space row; Move Up / Move Down; click a row to outline its items; the bag sorts on each
-    move. The per-category questions (layout, hearthstone, neighbours, gray, trade goods, specials,
-    generated classes) go; single items are placed afterwards with Select Mode.
-  - The Empty Space row is movable, and its position is the layout: at the top = everything packs toward
-    the bottom; at the bottom = packed from the top; in between = float above / sink below. No layout
-    question, no float/sink or higher/lower wording. Underneath, one layout: the stored number stays 50 and
-    the divider's position does the rest (the 0 / 100 packed values go away).
-  - Unset items stay attached to the Empty Space (user: agreed), on the side that has items: just below it
-    when it's at the very top, just above it otherwise. Not a movable row (a movable "Everything else" was
-    tried and rejected the day before); add a movable "Not set" row only if someone asks.
-  - NOT the user's request (Claude suggested it and recorded it here as agreed by mistake): Empty Space
-    Move Up / Move Down buttons on the Weights page. Built, then removed the same day: the user didn't ask
-    for them, and the Empty Space already moves there by its number.
-  - Root cause noted by the user: the tester mostly wanted simple, and the old rules weren't consistent
-    (the hammer and pick had Weights, the skinning knife didn't). Idea then: a "Profession tools" flag from
-    a fixed item-ID list, since WoW files tools under unrelated categories (dropped 2026-11-26, below).
-- Setup review (user, 2026-11-25): clicking a row outlines its items in the bag gold (items whose winning
-  rule is in that row). The Empty Space row is just "Empty Space" (a parenthetical was removed; the user's
-  rule: no parentheticals in UI text without asking). Then open, from the same feedback, all overtaken by Order
-  in 0.19 (the remaining parentheticals are listed in TODO.md): "Higher up / Lower down"
-  says nothing about "than what" in the packed layouts (options: name the bag edges, use the Empty Space as
-  the reference, or skip float/sink there and order in the review); "Quest" (item class) and "Quest item"
-  (the game's flag) look like duplicates (proposed: one question and row). Other UI parentheticals
-  ("Not set (default)", "(question 4 of 9)", "(the version in the .toc)", "missing (restart the game)",
-  "(removed)", "(deleted)") left for now, pending the user.
-- History simplified (user, 2026-11-25), replacing everything below about names, Save Rules and several pins:
-  two kinds of entry, Created (made at Setup's Done; since 0.19 by Start Fresh; always new) and Snapshot (logout via PLAYER_LOGOUT, before Load
-  and Start Fresh, and a login safety net; only if no entry holds the rules in use); titles "<character> —
-  <kind> — Nov 25, 10:32" (EntryTitle), the date no longer in the summary line; one pin (pinning moves it);
-  newest 20 unpinned kept. Removed: Save Rules and the name box, names, the Pin dialog. Upgrade keeps the
-  most recently pinned entry; older entries show their name or reason in place of the character.
-- History, 2026-11-25 (user): Load has no "are you sure?" (it's safe; Load clicks are ignored for 0.3s after
-  the list redraws, so a double-click can't load the save it just made). No save is made when any save
-  already holds the rules in use (was: only the newest). Active / Previous are tracked by save id
-  (SedimentDB.activeSaveId / previousSaveId, NoteActive): Previous = the save Active before the current one,
-  or the last Active one while edited rules match no save.
-- History preview: dropped (user, 2026-11-25): Load already saves the rules first, so it's a safe way to
-  try a save; History marks the save to roll back to as Previous instead.
-- Weight versions: built as History (0.17.0). Ranking instead of numbers: built as the Order list (0.18-0.19).
-- Highlight items with nothing set: built as Order's orange outlines (only while Order shows); a switch for
-  any time is in TODO.md, Later.
-
-Dropped (user, 2026-11-26, from the review of the parked list):
-- Profession tools flag (a fixed item-ID list for tools WoW files under unrelated categories): a hand-kept
-  list is too painful to maintain.
-- Reverse layout (flip so light items pack from the bottom): not needed; moving the Empty Space covers it.
-  Presets are in TODO.md instead.
-- Profiles (named setups to switch between; came out of a History design with named mains and snapshot
-  lineage that grew too complicated for a bag sort): if anything, a per-character History (TODO.md, Later).
-  Per-account vs per-character settings goes with it.
-- History order held while on the page: a rare case, and Load ignores clicks right after a redraw.
-- A movable "Not set" row; category row breaks; a neutral-buoyancy layer.
-- Sorting performance: a never-worse partial order, the improved target-choice planner (~10% fewer swaps),
-  exact matching (2.3%), splitting pick-up/put-down across frames: none of it noticeable. An exact
-  99th-percentile frame time in the bench: the worst frame already bounds it.
-- Overtaken by Order: the Setup question fixes (the "skinning knife" case), "Higher up / Lower down"
-  wording, the Quest vs Quest Item duplicate, the unset-items options (Projectile vs Arrow), the sort demo on
-  the welcome (Start Fresh plus History's Previous does it), dragging items onto the ladder (Select Mode
-  clicks do it).
-
-## Idea details: Guided tour (parked 2026-11-26; see TODO.md, Readable help)
-The Order help paragraph is small and dense, and nobody reads it. Idea (user): a short "wizard-like" tour of
-callouts pointing at one thing at a time, each with an Okay button. Discussed 2026-11-25:
-- Forever has Blizzard's HelpTip (Blizzard_SharedXML/HelpTip.lua: arrow callout, Okay / Next / Got It
-  buttons, acknowledge callbacks), but it shows nothing when the player has turned tutorials off (CVar
-  hideHelptips). Claude's lean: our own small callout styled like it, which always shows and is testable.
-- Suggested steps (at most 5-6): the bag's gear ("Set up how your bags sort"; advances on the click), Start
-  Fresh on the welcome (advances on the click), the Empty Space row (rows above pack at the top; new loot
-  lands there), the first row below it (sinks to the bottom), any row (drag to reorder; bags re-sort as
-  you go), the Select Mode button (hover to find a row, click to add one).
-- A step that asks for a click advances on that click; only explanation steps get Okay. Point at rows and
-  buttons, not bag slots (Start Fresh sorts the bags just as the tour starts). An x on every callout ends
-  the tour; ? replays it. It doesn't auto-start for players who already have rules.
-- The paragraph then shrinks to one line in a normal-size font, or goes. (The bigger font alone is a quick
-  win either way.) Cost: each step is tied to a button or row, so UI changes need the tour updated.
-- Undecided: own callout or HelpTip; advance on the action or Okay on every step; start at the bag's gear
-  the first time the bags open or only once settings open; keep the welcome in front (tour after Start
-  Fresh) or let the tour replace it.
-
-## Onboarding questionnaire and empty starter rules (designed 2026-11-24, built 0.16.0-0.17.0; replaced by Order in 0.19)
-Why: first real user feedback (2026-11-24): onboarding was hard (didn't use "Set weights", didn't realize OK did
-anything), the default weights were bad (they carried the developer's opinions, e.g. hearthstone on top, and a
-weight for a Blacksmith Hammer the user didn't have), and they wanted to keep items out of the reagent bag.
-
-Decisions (user, 2026-11-24):
-- **Start with no rules.** Tied items fall back to the full order (class > subclass > item), so with no rules
-  Sediment behaves like an ordinary by-type bag sort; weights add preferences on top. The starter set (and
-  "Reset to starter weights") becomes empty; existing users' saved weights are untouched.
-- **New installs default auto-sort to the Full order.** With no rules everything ties, and Partial keeps tied
-  items where they are, so a new user's bag would never get organized. Partial stays as the option for people
-  with weights.
-- **A questionnaire instead of a wall of text**, with Back on every step and Skip on every question.
-
-The questionnaire:
-1. Layout first: "Where do you want your empty space?" Middle (Sediment's float/sink split; sink line 50),
-   bottom (everything packed from the top, like a normal sort; sink line >= 100) or top (everything packed
-   from the bottom; sink line <= 0). This is the "sink line at 0 or 100" case, in plain words. Later
-   questions say "float/sink" in the middle layout and "near the start/end" in the packed ones.
-2. Fixed questions, each sorting live (button speed; the bags are open):
-   - Hearthstone: first or last?
-   - Anything you want next to your hearthstone? Select mode opens; click items; OK sorts.
-   - Gray junk: float or sink?
-   - Trade goods: float or sink?
-3. Special cases, only if the player has such items: Equipment set items (keep together, near the top?),
-   BoE gear (float or sink?), spare bags/containers (float or sink?), Quest items.
-4. N more questions generated from the item classes actually in the bags, ordered by how many items each
-   covers (so the first answers sort most of the bag). "Split this up" on big classes asks per subclass
-   (e.g. Consumables -> Potions / Food & Drink / Bandages). The remaining questions are the "Not set" list.
-5. Review: the resulting stack top to bottom, with up/down arrows to reorder and the sink line between the
-   halves. This is where "ranking instead of numbers" lands: answers assign rungs, the review orders them,
-   numbers stay hidden.
-- Progress ("4 of 9"), Skip, Back (undoes that step's rules and re-sorts), "Finish later" (remembers the
-  step). Re-runnable from the ? / welcome later; answers only overwrite the rules they're about.
-- Pitch (draft): "Your bags, always in your order. Sediment keeps your bags sorted all the time, quietly,
-  while they're closed. You decide the order: what floats to the top, what sinks to the bottom, and what
-  sticks together. New loot lands in the gap between, so you always see what's new. Start broad ('trade goods
-  sink') and add exceptions ('but keep my fishing pole up top'): the most specific rule wins."
-
-Separately (same feedback): **keep items out of special bags.** A "Keep in my normal bags" checkbox in the
-weight popup (per item, maybe per category); such items are never transferred into a special bag, and ones
-already there are moved back out (a new phase: today nothing leaves a special bag). Maybe also a switch to turn
-reagent-bag filling off entirely.
-
-Order to build (proposed): keep-out-of-special-bags -> empty starter rules + Full default for new installs ->
-questionnaire.
-
-## Matching vs the proven minimum (2026-11-24)
-External review (pasted by the user): PlanPlacement matches identical items/empties greedily (fixed points,
-direct pairs, then slot order), which can make fewer, longer chains; swaps = misplaced - chains, so it can
-use more swaps than needed for the same target. Its example (B C A B C D -> D B C A B C: 5 swaps vs 4) is
-correct. Measured with dev/min_swaps.lua (exhaustive max-cycle search, checked against brute force; run
-`SEDIMENT_MEASURE=1 lua dev/sim.lua <SV> <seed> bench`), everyday bench events, 20 seeds:
-- auto-sort (partial): 21290 swaps vs proven minimum 20821 = 2.3% extra; 90% of plans already optimal;
-  worst plan +2 swaps.
-- full order: 1.3% extra; 14% of plans above minimum; worst +2.
-Decision (user): not worth acting on.
-
-## Target choice vs better layouts (2026-11-24, same bench, SEDIMENT_MEASURE=1)
-For each plan: min swaps to the partial order's layout vs the best layout a local search finds (move any
-whole group anywhere in its band, keep changes that lower the proven count), and a floor (contents outside
-their band region must move; one swap moves at most two). 20 seeds:
-| event       | ours  | best found | floor | found vs ours |
-| loot + use  | 3055  | 2637       | 1815  | -13.7%        |
-| use 3       | 9222  | 8145       | 5539  | -11.7%        |
-| weight edit | 1121  | 1011       | 829   | -9.8%         |
-| set swap    | 1570  | 1479       | 1134  | -5.8%         |
-| loot 3      | 5853  | 5515       | 3796  | -5.8%         |
-| all         | 20821 | 18787      | 13113 | -9.8%         |
-Headroom of at least ~10% in target choice (the floor is loose). Reviewer suggested a candidate planner behind
-a switch. Decision (user, 2026-11-24): not worth it: ~one swap saved every 3-4 loot events, and a swap's
-5-10ms on one frame isn't noticeable. If revisited: score candidates with PlanPlacement's own swap count (not
-the exponential solver), hard time budget with the current choice as fallback, a "Partial+" bench toggle for
-in-game A/B, test on fresh seeds and a second character's bags. Splitting pick-up/put-down across frames is
-parked for the same reason (per-swap cost isn't noticeable).
-
-## Version log
+## Version log (NOTES.md)
 - 0.20.0 (2026-11-26, user's calls): fewer choices, no "Weight". Auto-sort is always on (the right-click
   toggle, /sed auto and the checkbox went), every sort uses the full order (the partial auto-sort order,
   CompareStable / BestBands, was removed: "no partial sort"), and an auto-sort running when the bags open
@@ -722,7 +909,83 @@ parked for the same reason (per-swap cost isn't noticeable).
   round. Success ends it with the cooldown bling; interruptions clear it; sorts that move nothing never show it.
   Lives in Sediment.lua (no new file, so no client restart).
 
-## Within-weight order: benchmark (2026-11-22, dev/sim.lua bench mode, 10 seeds x 60 events)
+## Onboarding questionnaire and empty starter rules (designed 2026-11-24, built 0.16.0-0.17.0; replaced by Order in 0.19) (NOTES.md)
+Why: first real user feedback (2026-11-24): onboarding was hard (didn't use "Set weights", didn't realize OK did
+anything), the default weights were bad (they carried the developer's opinions, e.g. hearthstone on top, and a
+weight for a Blacksmith Hammer the user didn't have), and they wanted to keep items out of the reagent bag.
+
+Decisions (user, 2026-11-24):
+- **Start with no rules.** Tied items fall back to the full order (class > subclass > item), so with no rules
+  Sediment behaves like an ordinary by-type bag sort; weights add preferences on top. The starter set (and
+  "Reset to starter weights") becomes empty; existing users' saved weights are untouched.
+- **New installs default auto-sort to the Full order.** With no rules everything ties, and Partial keeps tied
+  items where they are, so a new user's bag would never get organized. Partial stays as the option for people
+  with weights.
+- **A questionnaire instead of a wall of text**, with Back on every step and Skip on every question.
+
+The questionnaire:
+1. Layout first: "Where do you want your empty space?" Middle (Sediment's float/sink split; sink line 50),
+   bottom (everything packed from the top, like a normal sort; sink line >= 100) or top (everything packed
+   from the bottom; sink line <= 0). This is the "sink line at 0 or 100" case, in plain words. Later
+   questions say "float/sink" in the middle layout and "near the start/end" in the packed ones.
+2. Fixed questions, each sorting live (button speed; the bags are open):
+   - Hearthstone: first or last?
+   - Anything you want next to your hearthstone? Select mode opens; click items; OK sorts.
+   - Gray junk: float or sink?
+   - Trade goods: float or sink?
+3. Special cases, only if the player has such items: Equipment set items (keep together, near the top?),
+   BoE gear (float or sink?), spare bags/containers (float or sink?), Quest items.
+4. N more questions generated from the item classes actually in the bags, ordered by how many items each
+   covers (so the first answers sort most of the bag). "Split this up" on big classes asks per subclass
+   (e.g. Consumables -> Potions / Food & Drink / Bandages). The remaining questions are the "Not set" list.
+5. Review: the resulting stack top to bottom, with up/down arrows to reorder and the sink line between the
+   halves. This is where "ranking instead of numbers" lands: answers assign rungs, the review orders them,
+   numbers stay hidden.
+- Progress ("4 of 9"), Skip, Back (undoes that step's rules and re-sorts), "Finish later" (remembers the
+  step). Re-runnable from the ? / welcome later; answers only overwrite the rules they're about.
+- Pitch (draft): "Your bags, always in your order. Sediment keeps your bags sorted all the time, quietly,
+  while they're closed. You decide the order: what floats to the top, what sinks to the bottom, and what
+  sticks together. New loot lands in the gap between, so you always see what's new. Start broad ('trade goods
+  sink') and add exceptions ('but keep my fishing pole up top'): the most specific rule wins."
+
+Separately (same feedback): **keep items out of special bags.** A "Keep in my normal bags" checkbox in the
+weight popup (per item, maybe per category); such items are never transferred into a special bag, and ones
+already there are moved back out (a new phase: today nothing leaves a special bag). Maybe also a switch to turn
+reagent-bag filling off entirely.
+
+Order to build (proposed): keep-out-of-special-bags -> empty starter rules + Full default for new installs ->
+questionnaire.
+
+## Matching vs the proven minimum (2026-11-24) (NOTES.md)
+External review (pasted by the user): PlanPlacement matches identical items/empties greedily (fixed points,
+direct pairs, then slot order), which can make fewer, longer chains; swaps = misplaced - chains, so it can
+use more swaps than needed for the same target. Its example (B C A B C D -> D B C A B C: 5 swaps vs 4) is
+correct. Measured with dev/min_swaps.lua (exhaustive max-cycle search, checked against brute force; run
+`SEDIMENT_MEASURE=1 lua dev/sim.lua <SV> <seed> bench`), everyday bench events, 20 seeds:
+- auto-sort (partial): 21290 swaps vs proven minimum 20821 = 2.3% extra; 90% of plans already optimal;
+  worst plan +2 swaps.
+- full order: 1.3% extra; 14% of plans above minimum; worst +2.
+Decision (user): not worth acting on.
+
+## Target choice vs better layouts (2026-11-24, same bench, SEDIMENT_MEASURE=1) (NOTES.md)
+For each plan: min swaps to the partial order's layout vs the best layout a local search finds (move any
+whole group anywhere in its band, keep changes that lower the proven count), and a floor (contents outside
+their band region must move; one swap moves at most two). 20 seeds:
+| event       | ours  | best found | floor | found vs ours |
+| loot + use  | 3055  | 2637       | 1815  | -13.7%        |
+| use 3       | 9222  | 8145       | 5539  | -11.7%        |
+| weight edit | 1121  | 1011       | 829   | -9.8%         |
+| set swap    | 1570  | 1479       | 1134  | -5.8%         |
+| loot 3      | 5853  | 5515       | 3796  | -5.8%         |
+| all         | 20821 | 18787      | 13113 | -9.8%         |
+Headroom of at least ~10% in target choice (the floor is loose). Reviewer suggested a candidate planner behind
+a switch. Decision (user, 2026-11-24): not worth it: ~one swap saved every 3-4 loot events, and a swap's
+5-10ms on one frame isn't noticeable. If revisited: score candidates with PlanPlacement's own swap count (not
+the exponential solver), hard time budget with the current choice as fallback, a "Partial+" bench toggle for
+in-game A/B, test on fresh seeds and a second character's bags. Splitting pick-up/put-down across frames is
+parked for the same reason (per-swap cost isn't noticeable).
+
+## Within-weight order: benchmark (2026-11-22, dev/sim.lua bench mode, 10 seeds x 60 events) (NOTES.md)
 Idea (user): equal weight means "don't care", so auto-sort shouldn't impose an order inside a weight band.
 Proposed split (user): the button does the full canonical sort; auto-sort does the partial one.
 Average moves per event, starting from a sorted bag:
@@ -749,18 +1012,7 @@ Second bench (20 seeds x 60 rounds of five events; bags fuller, so loot + use di
   by N, move whole groups adding up to exactly N from one end of the band to the other. Same as stableFill when
   bands shift by 1; clearly better when they shift by more (multi-item loot, several things used up).
 
-## Idea details: Buff food and Drink flags (see TODO.md)
-- Buff food flag (discussed 2026-11-20, user said "not quite yet"). Classic data files all food and drink under
-  Consumable > Food & Drink. Buff food's tooltip says "well fed" ("If you spend at least 10 seconds eating you
-  will become well fed and gain ..."). Plan: for Food & Drink items only, read C_TooltipInfo.GetItemByID(itemID)
-  lines, look for "well fed" (case-insensitive), cache per itemID for the session. Make it a flag, so it beats
-  the Food & Drink subclass weight. Suggested starter weight 9.5 (just after food at 9).
-  Caveats: English text only; odd buff foods (e.g. Dragonbreath Chili) may not say "well fed" and need an item
-  weight; Forever may word some foods differently, so show the flag in /sed scan and check against real food.
-- Drink flag, same idea: C_Item.GetItemSpell(itemID) names the use spell "Food", "Drink" or "Refreshment".
-  Also English names.
-
-## Early history (0.1.0-0.4.0, 2026-11-20)
+## Early history (0.1.0-0.4.0, 2026-11-20) (NOTES.md)
 Historical; current behaviour is under "How it works now" at the top.
 - 0.1.0: weight cascade with the starter preset, gravity sort, takeover of the bag sort button (left-click sorts,
   click again cancels), /sed why, /sed scan. Honors the per-bag "Ignore cleanup" setting. Skips special bags and
@@ -798,7 +1050,7 @@ Historical; current behaviour is under "How it works now" at the top.
 - In game: 17 moves in 2 rounds = 0.7s; 13 moves in 3 rounds = 0.8s; no server errors.
 - Dropping a full stack onto a partial one tops it up and leaves the rest behind (confirmed in game).
 
-## First probe findings (0.0.1, 2026-11-20)
+## First probe findings (0.0.1, 2026-11-20) (NOTES.md)
 Still true: how Forever classifies items, which shaped the starter weights.
 - [x] /sed movetest: addon item moves work ("move OK", 2026-11-20).
 - [x] Combined view: backpack slot 1 = top-left, last bag's last slot = bottom-right (confirmed in game 2026-11-20).

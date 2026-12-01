@@ -506,10 +506,10 @@ local function Place()
 	end
 end
 
--- tab: a section name; nil keeps the last one (Order the first time).
+-- tab: a section name; nil keeps the last one (Order the first time). Not in combat: the window closes in combat,
+-- and the gear shows red then (SortButton.lua).
 function Settings.Open(tab)
 	if InCombatLockdown() then
-		Print("settings are closed during combat.")
 		return
 	end
 	if not frame then
@@ -533,10 +533,13 @@ function Settings.OpenDefault()
 	Settings.Open("Order")
 end
 
--- /dim: close it if open, else open it.
+-- /dim: close it if open, else open it. In combat it answers in chat, where it was typed (user, 2026-12-01: the
+-- buttons in the bag show red instead).
 function Settings.Toggle()
 	if frame and frame:IsShown() then
 		frame:Hide()
+	elseif InCombatLockdown() then
+		Print("settings are closed during combat.")
 	else
 		Settings.OpenDefault()
 	end

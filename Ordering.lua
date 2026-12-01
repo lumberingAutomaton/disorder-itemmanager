@@ -565,7 +565,6 @@ function Order.StartFresh()
 	selected, ghosts = nil, {}
 	if EnsureCombinedBackpack() then
 		notice = N("AddonName") .. " turned on Blizzard's Combined Backpack: it sorts in that window's order."
-		ns.Print(notice)
 	end
 	if ns.Options.RefreshSpecialList then
 		ns.Options.RefreshSpecialList() -- keep-out rules were cleared

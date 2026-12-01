@@ -5,7 +5,6 @@ ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["Overlays.lua"] = true -- see ns.FILES (Core.lua) and the Files section
 local Overlays = {}
 ns.Overlays = Overlays
-local Print = function(msg) ns.Print(msg) end
 
 -- Order turns it on while its list shows: every bag slot gets a light highlight; clicking an item adds its
 -- row (Order's handler), hovering one lights up the row that sorts it. Alt+right-click still opens the weight
@@ -184,8 +183,7 @@ end
 -- popup. hover(bag, slot) as the mouse enters an item, hover(nil) as it leaves.
 function Overlays.SetSelectMode(on, handler, hover)
 	if on and InCombatLockdown() then
-		Print("not in combat.")
-		on = false
+		on = false -- never in combat (the settings window closes then anyway)
 	end
 	local was = selecting
 	selecting = on and true or false

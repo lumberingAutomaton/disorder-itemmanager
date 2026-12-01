@@ -376,7 +376,14 @@ local function Total()
 	return n
 end
 
+-- Every sort reports its finish (Sort.Watch, as the debug addon uses it), with what it did and how it ended: the
+-- sort says nothing in chat (user, 2026-12-01), so this is where its result is read.
+ns.Sort.Watch(function(event, info)
+	if event == "finish" then LastFinish = info end
+end)
+
 local function Run(quiet, interrupt, starter)
+	LastFinish = nil
 	local before = Total()
 	if starter then starter() else ns.Sort.Start(quiet) end
 	local ticks = 0
@@ -407,7 +414,7 @@ local function Run(quiet, interrupt, starter)
 	simBagsOpen = false
 	local after = Total()
 	for id, n in pairs(before) do assert(after[id] == n, "item count changed for " .. id) end
-	return messages[#messages]
+	return LastFinish and LastFinish.message or "nothing ran"
 end
 
 local function Check(show)
@@ -558,11 +565,6 @@ do
 	end
 	print("auto-sort settles: 15 rounds, a second auto-sort never moved anything")
 end
-
--- The debug addon watches sorts (Sort.Watch): every sort reports its start and its finish, with what it did.
-ns.Sort.Watch(function(event, info)
-	if event == "finish" then LastFinish = info end
-end)
 
 -- Scramble test: shuffle the normal bags into a seeded target (as the test bench does), check every
 -- slot got its target, then let auto-sort clean up.
@@ -985,6 +987,57 @@ if bag3Mining then
 	print("profession bag: still sorted inside")
 end
 
+-- A button sort cut short by combat (user, 2026-12-01): it stops at once, says nothing, and finishes by itself
+-- once combat is over.
+do
+	ShuffleMain()
+	local before = #messages
+	ns.Sort.Start(false)
+	for _ = 1, 3 do now = now + 0.05 tickFn() end
+	InCombatLockdown = function() return true end
+	ns.Sort.OnCombatStart()
+	assert(not ns.Sort.IsRunning(), "combat didn't stop the button sort")
+	assert(LastFinish and LastFinish.message == "stopped: combat", "the sort's finish didn't say combat")
+	InCombatLockdown = function() return false end
+	local result = Run(false, false, function() ns.Sort.OnCombatEnd() end)
+	assert(result:find("^sorted") or result:find("^already sorted"), "the sort didn't finish after combat: " .. result)
+	Check(false)
+	assert(#messages == before, "the combat stop said something in chat: " .. tostring(messages[#messages]))
+	print("combat: a button sort stops quietly and finishes after combat")
+end
+
+-- A class bag is fill only (user, 2026-12-01): what fits is moved in even with the fill switch off and even if kept
+-- out of special bags; nothing is moved out of it. Bag 3 plays a class bag whose family the mining items share.
+if bag3Mining then
+	local keep = {}
+	for s = 1, BAG_SIZES[3] do keep[s] = bags[3][s]; bags[3][s] = nil end
+	local ore = Copy(byID[9201]); ore.count = 30
+	local freeB, freeS
+	for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do
+		if not bags[b][s] and not freeB then freeB, freeS = b, s end
+	end end end
+	if freeB then
+		bags[freeB][freeS] = ore
+		simFamily3 = 1 + MINING
+		DisorderItemManagerDB.fillSpecialBags = false
+		ns.Bags.SetKeepOut("item", 9201, true)
+		Run(true)
+		local inClassBag = false
+		for s = 1, BAG_SIZES[3] do if bags[3][s] and bags[3][s].itemID == 9201 then inClassBag = true end end
+		assert(inClassBag, "a class bag wasn't filled with the switch off and the item kept out")
+		Run(true)
+		assert(ns.Sort.lastMoves == 0, "a kept-out item was moved back out of a class bag")
+		ns.Bags.SetKeepOut("item", 9201, false)
+		DisorderItemManagerDB.fillSpecialBags, simFamily3 = nil, nil
+		for b = 0, 4 do for s = 1, BAG_SIZES[b] do if bags[b][s] and bags[b][s].itemID == 9201 then bags[b][s] = nil end end end
+		for s = 1, BAG_SIZES[3] do bags[3][s] = keep[s] end
+		Run(true)
+		print("class bag: filled regardless of the switch and keep-out; nothing moved out")
+	end
+else
+	print("class bag fill: skipped (no special bag 3 on this seed)")
+end
+
 -- A spare bag or quiver (user, 2026-11-29): the game gives it the family of what it holds, but it goes in no
 -- special bag itself.
 byID[9100] = { itemID = 9100, name = "Spare Quiver", link = "item:9100", count = 1, maxStack = 1, quality = 1,
@@ -1056,6 +1109,8 @@ end
 
 print(("in-flight check: %d waits for the game timed out"):format(NotLanded))
 assert(NotLanded == 0, "a swap didn't land the way Sort.lua predicted")
+-- The sort never writes to chat (user, 2026-12-01).
+assert(#messages == 0, "the sort wrote to chat: " .. tostring(messages[1]))
 -- Without the debug addon (none here), nothing of it is saved in the player's save.
 for _, key in ipairs({ "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText",
 	"swapLanes", "onePerFrame" }) do

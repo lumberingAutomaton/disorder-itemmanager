@@ -4,7 +4,7 @@
 -- The Empty Space is an entry too: entries above it pack from the top, entries below it from the bottom, and
 -- items not ordered yet stay next to it (PinDefault). Rules are account-wide.
 --
--- Saved (DisorderItemManagerDB), since the list version (user, 2026-11-28; PLAN.md, Phase 4):
+-- Saved (DisorderItemManagerDB), since the list version (user, 2026-11-28; docs/HISTORY.md, Phase 4):
 --   order          the list: { rules = { { kind, key }, ... } } per entry (Quest Items holds two rules), and one
 --                  { divider = true }, the Empty Space. Items not ordered yet aren't stored: they attach to it.
 --   orderHistory   History (below), each entry holding an order. orderActiveId, orderPreviousId, orderNextId.
@@ -519,7 +519,7 @@ function Rules.Explain(item)
 	local subKey = item.classID .. ":" .. item.subclassID
 	Add("subclass", subKey, item.subclassName or ("Subclass " .. subKey), at.subclass[subKey], true)
 	Add("class", item.classID, item.className or ("Class " .. item.classID), at.class[item.classID], true)
-	Add("default", nil, "Not set (default)", at.default, true)
+	Add("default", nil, "Not set", at.default, true)
 
 	for i, level in ipairs(levels) do
 		if level.applies and level.place ~= nil then
@@ -530,37 +530,36 @@ function Rules.Explain(item)
 end
 
 -- The same answer as Explain, without building any tables: the sort calls this for every item on every
--- planning pass. Returns the position of the deciding entry, and its label. An item entry learns the item's
--- name here too.
+-- planning pass. Returns the position of the deciding entry. An item entry learns the item's name here too.
 function Rules.Resolve(item)
 	local at = Index()
 	local v = at.item[item.itemID]
 	if v ~= nil then
 		Rules.RememberName(item.itemID, item.name)
-		return v, item.name or "This item"
+		return v
 	end
 	local flags = at.flag
 	if item.inEquipmentSet and flags.equipmentSet ~= nil then
-		return flags.equipmentSet, FLAG_LABELS.equipmentSet
+		return flags.equipmentSet
 	end
 	if item.isQuestItem and flags.quest ~= nil then
-		return flags.quest, FLAG_LABELS.quest
+		return flags.quest
 	end
 	if item.quality == Enum.ItemQuality.Poor and flags.gray ~= nil then
-		return flags.gray, FLAG_LABELS.gray
+		return flags.gray
 	end
 	if flags.unboundGear ~= nil and not item.isBound and not NOT_GEAR[item.equipLoc or ""] then
-		return flags.unboundGear, FLAG_LABELS.unboundGear
+		return flags.unboundGear
 	end
 	v = at.subclass[item.subKey or (item.classID .. ":" .. item.subclassID)]
 	if v ~= nil then
-		return v, item.subclassName or "Subclass"
+		return v
 	end
 	v = at.class[item.classID]
 	if v ~= nil then
-		return v, item.className or "Class"
+		return v
 	end
-	return at.default, "Not set (default)"
+	return at.default
 end
 
 -- Does this item have a rule of its own (anything but "not ordered yet")? Outlined orange in the bags if not.

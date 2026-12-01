@@ -97,10 +97,8 @@ local function Build()
 		box:Hide()
 		return box
 	end
-	frame.keepOutSub = KeepOutBox("Never move any of these into a reagent or profession bag. Ones already in one "
-		.. "move back out (when there's room).")
-	frame.keepOutItem = KeepOutBox("Never move this item (every stack of it) into a reagent or profession bag; "
-		.. "the others like it still go in.")
+	frame.keepOutSub = KeepOutBox("Never move any of these into a reagent or profession bag.")
+	frame.keepOutItem = KeepOutBox("Never move any of these into a reagent or profession bag.")
 
 	frame.settingsButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
 	frame.settingsButton:SetSize(80, 22)
@@ -149,9 +147,7 @@ end
 
 -- A level's name in the popup: the item, a flag, "Armor/Cloth", "Armor", or "Not set".
 local function LevelLabel(level)
-	if level.kind == "default" then
-		return "Not set"
-	elseif level.kind == "item" then
+	if level.kind == "default" or level.kind == "item" then
 		return level.label
 	end
 	return ns.Settings.RuleLabel(level.kind, level.key)
@@ -186,7 +182,7 @@ function Popup.Refresh()
 	local win = levels[winner]
 	frame.winner = win
 	if win.kind == "default" then
-		frame.summary:SetText("Nothing set: it stays next to the " .. N("LootGap") .. ".")
+		frame.summary:SetText("") -- the "Not set" row says it (user, 2026-12-01: no sentence for it)
 	else
 		-- The row's name as Order shows it (user, 2026-11-25): the Quest group sorts as "Quest Items".
 		frame.summary:SetText("Sorted as " .. ns.Order.RowLabel(win.kind, win.key) .. ".")
@@ -202,8 +198,9 @@ function Popup.Refresh()
 		end
 	end
 
-	-- Rows start below the summary, however many lines it wrapped to (a long group name can take two).
-	local y = -(48 + math.max(14, frame.summary:GetStringHeight()) + 14)
+	-- Rows start below the summary, however many lines it wrapped to (a long group name can take two), or right
+	-- under the title when there's no summary.
+	local y = win.kind == "default" and -48 or -(48 + math.max(14, frame.summary:GetStringHeight()) + 14)
 	for i, entry in ipairs(shown) do
 		local row = GetRow(i)
 		local level = entry.level
@@ -231,7 +228,7 @@ function Popup.Refresh()
 	local inSpecial = false
 	for _, sl in ipairs(ns.Bags.Read()) do
 		if sl.bag == current.bag and sl.slot == current.slot then
-			inSpecial = sl.zone ~= "main"
+			inSpecial = sl.zone ~= "main" and sl.info.kind ~= "class" -- nothing is kept out of class bags
 		end
 	end
 	if inSpecial or ns.Bags.SpecialBagItem(item) then

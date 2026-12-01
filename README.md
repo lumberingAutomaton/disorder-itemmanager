@@ -14,22 +14,24 @@ what you keep out of special bags.
 This is the point of **Disorder**: your bags sort themselves.
 
 - **Auto-sort is always on.** About a second after your bags change (loot, crafting, using something up),
-  and only while they're closed, **Disorder** sorts them. It moves a few items per frame so the game stays
+  and only while they're closed, **Disorder** sorts them. It moves items a little at a time so the game stays
   smooth. If you open your bags while it's running, it finishes at full speed right away.
-- **It waits** while you're in combat (a sort that's running stops at once, without a word, and finishes
-  afterwards), while
-  an item is on your cursor, while a vendor, bank, mail, trade, auction or guild bank window is open, and at
-  the end of a battleground until you leave it (the game doesn't let items move there).
+- **It waits** while you're in combat, while an item is on your cursor, while a vendor, bank, mail, trade,
+  auction or guild bank window is open, and at the end of a battleground until you leave it, since the game
+  doesn't let items move there.
 - **The sort button** in the bag sorts right now, at full speed. **Disorder** takes it over from the built-in
   sort. Clicking it again during a sort cancels that sort.
+- **In combat** nothing can move: the sort button and the gear next to it turn red until combat ends, and
+  clicking them does nothing. A sort that's running stops at once and finishes by itself once combat is
+  over.
 - **Your Ordering decides what comes before what; items under the same entry stay as they are.** Every
   sort, auto or button, moves as little as it can: an entry's items keep their order among themselves,
   identical stacks sit side by side with the partial stack last, and when a new stack pushes an entry along,
   an item or two moves from one end of it to the other instead of every item sliding over. To give an item
   a fixed spot, give it an entry of its own. Every normal bag is sorted: Blizzard's per-bag "Ignore
   cleanup" option is ignored.
-- **It's quiet:** the item clinks are muted while it sorts, and a cooldown sweep on the sort button and the
-  backpack button shows it working.
+- **It's quiet:** nothing in chat, the item clinks are muted while it sorts, and a cooldown sweep on the sort
+  button and the backpack button shows it working.
 
 The gear next to the sort button, or `/dim`, opens the settings at your **Ordering**. The settings window
 closes in combat, along with everything else **Disorder** opens, so a click in combat always does what you
@@ -41,13 +43,12 @@ Where you decide the order. The settings open here, next to your bags.
 
 **Getting started.** The first time you open it, the list starts with the basic groups: Hearthstone,
 Consumable/Potions, Consumable/Bandages, Consumable, Quest Items and BoE Gear, then the **Empty Space**,
-then Weapon, Armor, Recipe, Trade Goods and Gray Quality. Everything else isn't ordered yet and stays next to the **Empty Space**, in the order it's
-in. It also turns on
-Blizzard's Combined Backpack if it's off (**Disorder** sorts in that window's order). From there, add the
-things you care about (see Select Mode below) and drag them where you want them, then click `Apply` to sort
-your bags that way.
+then Weapon, Armor, Recipe, Trade Goods and Gray Quality. Everything else isn't ordered yet and stays next
+to the **Empty Space**, in the order it's in. It also turns on Blizzard's Combined Backpack if it's off
+(**Disorder** sorts in that window's order). From there, add the things you care about (see Select Mode
+below) and drag them where you want them, then click `Apply` to sort your bags that way.
 
-`Start Fresh`, at the bottom, goes back to those three entries whenever you like. It asks first, saves your
+`Start Fresh`, at the bottom, goes back to those basic groups whenever you like. It asks first, saves your
 rules to **History**, clears them (Keep out of special bags too), and adds a Created entry.
 
 **The list** shows your **Ordering** top to bottom, the way your bags sort, with the **Empty Space** among
@@ -55,9 +56,8 @@ the entries. Drag an entry to move it: press anywhere on it and move the mouse. 
 items in your bags in gold. While **Ordering** is open, nothing in your bags moves until you click `Apply`
 (under `Select Mode`), so items stay put while you click them; changes only change the list until then. If
 you close **Ordering** without `Apply`, your changes are kept, and the next sort uses them. x removes an
-entry; it stays greyed with `Undo`
-until you leave **Ordering**, right below the entry that was above it, wherever that entry moves. `Undo`
-puts it back there.
+entry; it stays greyed with `Undo` until you leave **Ordering**, right below the entry that was above it,
+wherever that entry moves. `Undo` puts it back there.
 
 **The Empty Space** moves the same way, and where you put it decides the layout:
 - at the top: everything packs toward the bottom of your bags;
@@ -78,13 +78,15 @@ Mageweave Cloth as:" `Trade Goods/Cloth`, `Trade Goods`, or `BoE Gear` for a BoE
 offers its whole group. Choosing one replaces the entry, or joins it to that entry if it's already in the
 list; either way, everything it covers sorts there. Hover a choice to see what it would cover.
 
-**How an item finds its place.** With nothing ordered, **Disorder** sorts by item type, like an ordinary bag
-sort. Otherwise each item sorts with the most specific entry in your **Ordering** that matches it:
+**How an item finds its place.** Each item sorts with the most specific entry in your **Ordering** that
+matches it:
 1. that exact item (for example, Hearthstone);
 2. a flag, checked in this order: Equipment Set, Quest Items, Gray Quality, BoE Gear (equippable and not
    soulbound yet);
 3. its group/part (for example, Consumable/Potions);
 4. its group (for example, Consumable).
+
+An item nothing matches isn't ordered yet: it stays next to the **Empty Space**, in the order it's in.
 
 ## 3. The ordering popup
 
@@ -92,9 +94,9 @@ Alt+right-click any bag item: a small window opens just above your bags and says
 example "Sorted as BoE Gear", naming the entry in your **Ordering**. Below that, everything that applies to
 the item, most specific first: the item itself, its flags, its group/part, its group. The one that decides
 is marked `wins`. Each one above it has `Add`, which gives it an entry right above the deciding one, so it
-takes over and your bags sort (with **Ordering** open, at `Apply`); the ones below it can't change this item, so
-they have no button. For items a
-special bag would take, it also has the Keep out of special bags checkboxes. `Settings` opens **Ordering**
+takes over and your bags sort (with **Ordering** open, at `Apply`); the ones below it can't change this
+item, so they have no button. For items a special bag would take, it also has the Keep out of special bags
+checkboxes. `Settings` opens **Ordering**
 with the deciding entry selected.
 
 ## 4. Options
@@ -105,15 +107,18 @@ with the deciding entry selected.
 - **Smoothness:** how much time per frame, on average, sorting may spend moving items while your bags are
   closed (default 0.3 ms). Lower is smoother but slower. The sort button always goes full speed.
 
-**Special bags.** A reagent bag holds crafting reagents, and a profession bag (herb, enchanting, mining, ...) holds
-what it accepts, wherever it sits. Items that belong there are moved in, and each special bag is sorted on its own.
-Class bags (quiver, ammo pouch, soul bag) get new ammo and shards moved in, but what's inside is left as it is,
-since it's used up as you shoot or cast.
+**Special bags.** A reagent bag holds crafting reagents, and a profession bag (herb, enchanting, mining,
+...) holds what it accepts, wherever it sits. Items that belong there are moved in, and each one is sorted on
+its own.
+
+**Class bags** (quiver, ammo pouch, soul bag) are fill only: new ammo and shards are moved in, always, and
+what's inside is left as it is, since it's used up as you shoot or cast. Keep out of special bags and the
+fill switch don't apply to them.
 
 To keep something out, Alt+right-click it and, under Keep out of special bags, tick its group/part (every
-cloth) or just that item (e.g. Silk Cloth); ones already in a special bag move back out. Options lists the special
-bags you have, every keep-out rule (x removes one, with `Undo`), and a switch,
-Fill reagent and profession bags automatically. Off: nothing is moved in; what's already there stays and is
+cloth) or just that item (e.g. Silk Cloth); ones already in a special bag move back out. Options lists the
+special bags you have, every keep-out rule (x removes one, with `Undo`), and a switch, Fill reagent and
+profession bags automatically. Off: nothing is moved in; what's already there stays and is
 still sorted.
 
 ## 5. History
@@ -134,18 +139,23 @@ back to.
 
 ## Install
 
-Put this folder in `World of Warcraft/_forever_/Interface/AddOns/` (copy or symlink) as
-`Disorder_ItemManager`: WoW only loads an addon whose folder matches its `.toc` name
-(`Disorder_ItemManager.toc`). With git, name the folder in the clone:
-`git clone https://github.com/lumberingAutomaton/disorder-itemmanager.git Disorder_ItemManager`. A zip from
-GitHub unpacks as `disorder-itemmanager-main`; rename it to `Disorder_ItemManager`. It shows as "Disorder - Item Manager" in the AddOns list and as "Disorder" in
-the game. After updating, a `/reload` is enough (checked on
-Forever, 2026-11-25, with a newly added file). A brand-new addon folder needs a full restart of the game.
+Put this folder in `World of Warcraft/_forever_/Interface/AddOns/` as `Disorder_ItemManager`: WoW only loads
+an addon whose folder matches its `.toc` name (`Disorder_ItemManager.toc`). With git, clone it from inside
+`AddOns` and name the folder as you go:
+
+    git clone https://github.com/lumberingAutomaton/disorder-itemmanager.git Disorder_ItemManager
+
+A zip from GitHub unpacks as `disorder-itemmanager-main`; rename it to `Disorder_ItemManager`. It shows as
+"Disorder - Item Manager" in the AddOns list and as "Disorder" in the game. The first install needs a full
+restart of the game.
+
+**Updating:** `git pull` in that folder (or unpack a new zip over it), then `/reload` in the game.
 
 ## For developers
 
-`NOTES.md` holds findings, design records, research and test results; `TODO.md` is the parking lot (what to
-build next, ideas waiting for a decision); `PLAN.md` is the restructure in progress.
+`docs/NOTES.md` is how it works now and what we've learned that the code relies on; `docs/TODO.md` is
+what's next and everything still open; `docs/HISTORY.md` is the record of what was built, tried or dropped,
+for lookup.
 
 **The files**, one per feature, in load order: `Text.lua` (the words), `Rules.lua` (the rules and how an item
 finds its place, and History's saves for now), `Bags.lua` (reading the bags and special bags), `Sound.lua`,
@@ -154,32 +164,34 @@ helpers; each section registers itself), `Overlays.lua` (Select Mode and the out
 ordering popup), `Ordering.lua`, `Options.lua` (Timing and Special bags), `History.lua`, `SortButton.lua` (the
 sort button, the gear, the progress sweep), `Core.lua` (start-up, events, `/dim`).
 
-**The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon in its
-own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a
+**The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon
+in its own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a
 clone of this one has none of it. Players never need it.
 
 **Words.** `Text.lua` holds every word for one of **Disorder**'s own things and every button label, under
 keys named for their role. Change a word there and nowhere else.
 
-**Checks** in `dev/`, not loaded by the game. They cover the debug addon too when its repo is checked out beside
-this one (`../disorder-itemmanager-debug`, or wherever `DISORDER_DEBUG` points), and skip it otherwise. Run them
-from the addon folder:
+**Checks** in `dev/`, not loaded by the game. They cover the debug addon too when its repo is checked out
+beside this one (`../disorder-itemmanager-debug`, or wherever `DISORDER_DEBUG` points), and skip it
+otherwise. Run them from the addon folder:
 - `dev/check_globals.sh`: run after every change; fails on any global that isn't a known WoW API or
   Disorder's own (catches a local declared below the function that uses it).
 - `dev/text_check.lua`: every word key the code uses is defined, and every defined one is used.
+- `dev/parens_check.lua`: no parentheses in any text the game shows, except the approved "(removed)" and
+  "(deleted)".
 - `dev/files_check.lua`: the file list behind Debug > Files and the login check matches the `.toc`, and
   every file marks itself loaded; every file in the debug addon's `.toc` exists.
 - `dev/sim.lua`: runs the real sort code against mocked game APIs, using a saved scan:
   `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed] [show|bench]` (the scan is read from the
-  debug addon's save beside it; scans saved before 2026-11-29, in the Item Manager's own save, work too). `SEDIMENT_MEASURE=1` compares
-  plans with the proven minimum swaps (`dev/min_swaps.lua`).
+  debug addon's save beside it; scans saved before 2026-11-29, in the Item Manager's own save, work too).
+  `SEDIMENT_MEASURE=1` compares plans with the proven minimum swaps (`dev/min_swaps.lua`).
 - `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
   orders.
 - `dev/rules_check.lua`: new installs start empty, a save in the old weights format is ignored and left alone,
   and **History** (saving, no duplicates, loading, the 20-entry limit) behaves.
 - `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,
   unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
-- `dev/setup_check.lua`: clicks through the settings against mocked frames: **Ordering** (the first layout, `Start
-  Fresh`, outlines, moves, the **Empty Space**, unset items, x with `Undo`, **Select Mode**, wider choices,
+- `dev/setup_check.lua`: clicks through the settings against mocked frames: **Ordering** (the first layout,
+  `Start Fresh`, outlines, moves, the **Empty Space**, unset items, x with `Undo`, **Select Mode**, wider choices,
   drag and drop), **History**, Options, installing the debug addon (its group joining the window, its data
   moving out of the Item Manager's save), Tools and Files, and the ordering popup.

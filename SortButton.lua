@@ -7,7 +7,6 @@ ns.loadedFiles["SortButton.lua"] = true -- see ns.FILES (Core.lua) and the Files
 local SortButton = {}
 ns.SortButton = SortButton
 local N, L = ns.Noun, ns.L -- nouns in their colour, plain words (see Text.lua)
-local Print = function(msg) ns.Print(msg) end
 
 -- Sort button ---------------------------------------------------------------------------------
 -- We replace the click and tooltip of Blizzard's bag sort button. We never touch
@@ -29,11 +28,13 @@ end
 local function TakeOverSortButton()
 	local button = BagItemAutoSortButton
 	if not button then
-		Print("bag sort button not found; your bags still sort themselves while they're closed.")
-		return
+		return -- auto-sort and /dim still work
 	end
 	button:RegisterForClicks("LeftButtonUp")
 	button:SetScript("OnClick", function()
+		if InCombatLockdown() then
+			return -- it shows red: nothing can move in combat
+		end
 		if ns.Sort.IsRunning() and not ns.Sort.IsQuiet() then
 			ns.Sort.Cancel() -- a second click on a button sort cancels it
 		else
@@ -43,6 +44,30 @@ local function TakeOverSortButton()
 		end
 	end)
 	button:SetScript("OnEnter", ShowButtonTooltip)
+end
+
+-- In combat ----------------------------------------------------------------------------------
+-- Nothing can move in combat, so the sort button and the gear show red until it ends, and a click on them does
+-- nothing (user, 2026-12-01: answer a click that can't work where it was made, not in chat).
+local bagButton -- the gear, made at login (below)
+
+local function CombatTint(button)
+	if not button.DisorderCombatTint then
+		local tint = button:CreateTexture(nil, "OVERLAY", nil, 7)
+		tint:SetAllPoints()
+		tint:SetColorTexture(1, 0.1, 0.1, 0.45)
+		tint:Hide()
+		button.DisorderCombatTint = tint
+	end
+	return button.DisorderCombatTint
+end
+
+function SortButton.OnCombat(on)
+	for _, button in pairs({ BagItemAutoSortButton or false, bagButton or false }) do
+		if button then
+			CombatTint(button):SetShown(on)
+		end
+	end
 end
 
 -- Progress sweep -----------------------------------------------------------------------------
@@ -163,7 +188,6 @@ end
 -- - Vertically centred on the search bar (the sort button sits a little lower), re-measured when shown
 --   and whenever Blizzard repositions the sort button.
 local ICON = "Interface\\Buttons\\UI-OptionsButton"
-local bagButton
 local ICON_SIZE = 15
 
 local function CreateBagButton()
@@ -208,6 +232,7 @@ local function CreateBagButton()
 	end)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	bagButton = b
+	SortButton.OnCombat(InCombatLockdown()) -- logged in during combat
 end
 
 -- At login: take over the sort button and add the gear.

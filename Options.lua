@@ -24,12 +24,12 @@ end
 -- auto-sort running when the bags open finishes at full speed (user, 2026-11-26: those aren't choices).
 local function BuildTiming(page, place)
 	Heading(page, place, 0, "Timing")
-	LabeledBox(page, place, GAP_GROUP, "Wait after changes (seconds)",
-		"How long the bags must be quiet before they sort. Long enough for a burst of looting to finish and "
-		.. "new quest items to register.",
+	LabeledBox(page, place, GAP_GROUP, "Wait after changes",
+		"How many seconds the bags must be quiet before they sort. Long enough for a burst of looting to finish "
+		.. "and new quest items to register.",
 		ns.AutoSort.Delay, function(n) DisorderItemManagerDB.autoSortDelay = math.max(0, math.min(30, n)) end)
-	LabeledBox(page, place, GAP_GROUP, "Smoothness (ms per frame)",
-		"How much time per frame, on average, sorting may spend moving items while the bags are closed. "
+	LabeledBox(page, place, GAP_GROUP, "Smoothness",
+		"How many milliseconds per frame, on average, sorting may spend moving items while the bags are closed. "
 		.. "Lower is smoother but slower. The sort button always goes full speed.",
 		ns.Sort.BudgetMs, function(n) DisorderItemManagerDB.streamBudgetMs = math.max(0.01, math.min(50, n)) end)
 end
@@ -41,14 +41,20 @@ local specialRows = {}
 
 local function BuildSpecialBags(page, place)
 	Heading(page, place, GAP_GROUP * 2, "Special bags")
+	-- Reagent and profession bags, which this section is about; class bags on a line of their own, only if there
+	-- are any, since they behave differently (fill only; user, 2026-12-01).
 	local bagsText = place(Text(page, "GameFontHighlight"), GAP_GROUP, 4, true)
+	local classText = place(Text(page, "GameFontHighlight"), 4, 4, true)
 	page.refreshers[#page.refreshers + 1] = function()
-		local names = {}
+		local names, classNames = {}, {}
 		for _, b in ipairs(ns.Bags.SpecialBags()) do
-			names[#names + 1] = ("%s (%d slots)"):format(b.name, b.slots)
+			local list = b.kind == "class" and classNames or names
+			list[#list + 1] = b.name
 		end
-		bagsText:SetText("|cffffd100Your special bags:|r " .. (#names > 0 and table.concat(names, ", ")
-			or "none right now (reagent bags and profession bags like herb or mining bags)"))
+		bagsText:SetText(#names > 0 and ("|cffffd100Your special bags:|r " .. table.concat(names, ", "))
+			or "No reagent or profession bags equipped.")
+		classText:SetText(#classNames > 0 and ("|cffffd100Class bags:|r " .. table.concat(classNames, ", ")
+			.. ". Ammo and shards are moved in; what's inside isn't sorted.") or "")
 	end
 
 	CheckRow(page, place, GAP_GROUP, "Fill reagent and profession bags automatically",

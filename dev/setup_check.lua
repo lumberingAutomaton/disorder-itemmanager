@@ -234,7 +234,7 @@ assert(sorts == sortsBefore + 1 and not P.apply.enabled, "Apply didn't sort, or 
 assert(W.History()[1] and W.History()[1].kind == "created", "Start Fresh didn't add a Created entry")
 assert(cvars.combinedBags == "1", "Start Fresh didn't turn on Combined Backpack")
 assert(Plain(P.widenLabel.text):find("Combined Backpack"), "no notice on the page")
-assert(ns.lastPrint and Plain(ns.lastPrint):find("Combined Backpack"), "no notice in chat")
+assert(not ns.lastPrint, "a notice in chat: it belongs on the page (user, 2026-12-01)")
 assert(ns.Overlays.IsSelecting() and P.pick.text == "Select Mode: On", "Select Mode isn't on once the list shows")
 local function OrderRows()
 	local list = {}
@@ -658,9 +658,9 @@ if debugToc then
 	local function Has(pattern)
 		for _, line in ipairs(seen) do if line:find(pattern) then return true end end
 	end
-	assert(Has("^Disorder 0%.17%.1 %(the version in the %.toc%)$"), "no version line")
+	assert(Has("^Version in the %.toc: 0%.17%.1$"), "no version line")
 	assert(Has("^1 of 5 files missing%.$"), "no missing summary")
-	assert(Has("^Missing%.lua   missing %(restart the game%)$") and Has("^Ordering%.lua   loaded$"), "file lines wrong")
+	assert(Has("^Missing%.lua   missing$") and Has("^Ordering%.lua   loaded$"), "file lines wrong")
 	-- Debug: an item the game has locked shows red at once, and the red goes when it unlocks.
 	contents[2].isLocked = true
 	D.lockWatch.scripts.OnEvent(D.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
@@ -727,8 +727,7 @@ assert(got == "item3301 <wins | Gray Quality | Armor/sub4:1 | Armor", "after Add
 -- Nothing set: every level can be added, "Not set" wins; adding the group puts its row by the Empty Space.
 contents[#contents] = Item(9100, 9, 3)
 Popup.Open(0, #contents)
-assert(Plain(DisorderItemManagerPopup.summary.text) == "Nothing set: it stays next to the Empty Space.",
-	"unset summary: " .. DisorderItemManagerPopup.summary.text)
+assert(DisorderItemManagerPopup.summary.text == "", "a summary for an item nothing orders: the Not set row says it")
 got, list = PopupRows()
 assert(got == "item9100 [Add] | Recipe/sub9:3 [Add] | Recipe [Add] | Not set <wins", "unset rows: " .. got)
 Click(list[3].add)

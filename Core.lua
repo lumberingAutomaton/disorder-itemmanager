@@ -21,7 +21,7 @@ ns.ADDON = ADDON
 -- outside. The one global besides the saved settings and /dim.
 DisorderItemManager = ns
 
--- Files in ns.FILES that didn't load (a /reload may not pick up a file new to the .toc; a restart does).
+-- Files in ns.FILES that didn't load: an incomplete install.
 function ns.MissingFiles()
 	local missing = {}
 	for _, file in ipairs(ns.FILES) do
@@ -46,6 +46,7 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
 frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 frame:RegisterEvent("PLAYER_LOGOUT")
 frame:SetScript("OnEvent", function(self, event, arg1)
@@ -55,12 +56,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Rules.Init()
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
-		-- A file new to the .toc may not load on a /reload (a full restart always works). Without it the rest
-		-- of the addon can't work, so say so instead of failing quietly. Debug > Files shows the same list.
+		-- A missing file means an incomplete install. Without it the rest of the addon can't work, so say so
+		-- instead of failing quietly. Debug > Files shows the same list.
 		local missing = ns.MissingFiles()
 		if #missing > 0 then
-			Print("|cffff6666not loaded: " .. table.concat(missing, ", ")
-				.. ". Exit WoW completely and start it again (a /reload isn't enough for new files).|r")
+			Print("|cffff6666File Not Found: " .. table.concat(missing, ", ") .. ". Reinstall Disorder and /reload.|r")
 			self:UnregisterAllEvents()
 			return
 		end
@@ -81,6 +81,10 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		ns.Sort.OnCombatStart()
 		ns.Settings.OnCombat()
+		ns.SortButton.OnCombat(true)
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		ns.SortButton.OnCombat(false)
+		ns.Sort.OnCombatEnd()
 	elseif event == "QUEST_LOG_UPDATE" then
 		ns.AutoSort.OnQuestLogChanged()
 	elseif event == "BAG_UPDATE_DELAYED" then

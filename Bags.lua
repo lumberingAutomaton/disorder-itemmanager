@@ -16,13 +16,16 @@ local FIRST_BAG = Enum.BagIndex.Backpack
 local LAST_BAG = Enum.BagIndex.Bag_4
 local REAGENT_BAG = Enum.BagIndex.ReagentBag
 
+local CLASS_FAMILIES = 7 -- bag family bits 1, 2, 4: arrows, bullets, soul shards
 local CONTAINER_CLASS = Enum.ItemClass and Enum.ItemClass.Container or 1
 local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubclass.Reagent or 11
 
 -- What kind of bag is in this bag slot. Returns nil for an empty slot, else a description:
 -- { zone = "main" } for a general bag, { zone, kind = "reagent" } for a reagent bag, or
--- { zone, kind = "family", family } for a profession or class bag, with classBag = true for a class bag (left alone
--- inside: see Sort.lua). Blizzard's per-bag "Ignore cleanup"
+-- { zone, kind = "family", family } for a profession bag, or { zone, kind = "class", family } for a class bag.
+-- Profession bags (and the reagent bag) are filled, sorted inside, and honour Keep out of special bags and the fill
+-- switch. Class bags (quiver, ammo pouch, soul bag) are fill only (user, 2026-12-01): ammo and shards are moved in,
+-- whatever the switch says; nothing inside is sorted (Sort.lua) and nothing is kept out of them. Blizzard's per-bag "Ignore cleanup"
 -- setting is deliberately ignored: a bag that opts out works against the whole addon (the user's call).
 function Bags.Describe(bag)
 	if C_Container.GetContainerNumSlots(bag) == 0 then
@@ -46,8 +49,8 @@ function Bags.Describe(bag)
 	if family and family ~= 0 then
 		-- Class bags, family bits 1, 2 and 4: a quiver (arrows), an ammo pouch (bullets), a soul bag (soul shards).
 		-- Every other family is a profession bag (herb, enchanting, mining, ...).
-		local classBag = bit.band(family, 7) ~= 0
-		return { zone = "bag" .. bag, kind = "family", family = family, priority = 1, classBag = classBag }
+		local kind = bit.band(family, CLASS_FAMILIES) ~= 0 and "class" or "family"
+		return { zone = "bag" .. bag, kind = kind, family = family, priority = 1 }
 	end
 	return { zone = "main" }
 end
@@ -56,7 +59,7 @@ end
 function Bags.Fits(item, info)
 	if info.kind == "reagent" then
 		return item.isCraftingReagent
-	elseif info.kind == "family" then
+	elseif info.kind == "family" or info.kind == "class" then
 		return bit.band(item.family or 0, info.family) ~= 0
 	end
 	return true
@@ -125,7 +128,7 @@ function Bags.KeepOutRules()
 	return list
 end
 
--- The special bags the player has right now: { bag, name, slots, kind = "reagent"|"family" }.
+-- The special bags the player has right now: { bag, name, slots, kind = "reagent"|"family"|"class" }.
 function Bags.SpecialBags()
 	local list = {}
 	local bags = {}
@@ -151,20 +154,24 @@ function Bags.SpecialBags()
 	return list
 end
 
--- "Fill reagent and profession bags automatically" (Settings > Sorting; on unless switched off). Off: nothing
--- is moved into special bags; what's already in them stays and is still sorted there.
+-- "Fill reagent and profession bags automatically" (Options; on unless switched off). Off: nothing is moved into
+-- a reagent or profession bag; what's already in one stays and is still sorted there. Class bags fill regardless.
 function Bags.FillSpecialBags()
 	return DisorderItemManagerDB.fillSpecialBags ~= false
 end
 
--- Could this item ever go into a special bag (whatever bags the player has)? For showing the checkbox.
+-- Could this item ever go into a reagent or profession bag (whatever bags the player has)? For showing the
+-- Keep out checkboxes; ammo and shards, which only a class bag takes, don't get them.
 function Bags.SpecialBagItem(item)
-	return item.isCraftingReagent or (item.family or 0) ~= 0
+	local family = item.family or 0
+	return item.isCraftingReagent or family - bit.band(family, CLASS_FAMILIES) ~= 0
 end
 
 function Bags.ShouldTransfer(item, info)
-	return Bags.FillSpecialBags() and not Bags.KeepOut(item) and Bags.Fits(item, info)
-		and not Bags.refused[info.zone .. ":" .. item.itemID]
+	if not Bags.Fits(item, info) or Bags.refused[info.zone .. ":" .. item.itemID] then
+		return false
+	end
+	return info.kind == "class" or (Bags.FillSpecialBags() and not Bags.KeepOut(item))
 end
 
 -- Facts about an item type that never change (class, names, stack size), looked up once per item

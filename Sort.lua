@@ -21,7 +21,7 @@ local MAX_REPEATS = 3     -- same batch this many times in a row = stuck
 -- these; the debug addon can set others (Debug > Tools) to find what the game takes. 6 lanes, one swap sent per
 -- frame, for every kind (user, 2026-11-28, after testing with Apply in: "6x1 seems solid"). Before that all 1
 -- (2026-11-27): every lockup had several swaps waiting at once, all in sorts started by Ordering edits, which Apply
--- since replaced (NOTES.md, "Swap lanes testing").
+-- since replaced (docs/NOTES.md, "Swap lanes testing").
 local LANES = { auto = 6, hurry = 6, edit = 6, button = 6 }
 local ONE_PER_FRAME = true -- at most one swap sent per frame, however many lanes
 local LAND_WAIT = 2       -- seconds to wait for our swaps to land before carrying on around whatever is still locked
@@ -72,9 +72,6 @@ local function Notify(event, info)
 	end
 end
 
-local function Print(msg)
-	ns.Print(msg)
-end
 
 -- Planning ------------------------------------------------------------------------------------
 
@@ -180,7 +177,7 @@ end
 -- placement there; profession bags are sorted. What's in them is used up as you shoot or cast, which changes the bags
 -- after every pull, and the game ignored moves of ammo being shot. New ammo and shards still go in (TransferMoves).
 local function ClassBag(s)
-	return s.info and s.info.classBag or false
+	return s.info ~= nil and s.info.kind == "class"
 end
 
 local function MergeMoves(slots)
@@ -283,7 +280,7 @@ local function EvictMoves(slots)
 		if #batch >= #empties then
 			break
 		end
-		if s.zone ~= "main" and s.item and ns.Bags.KeepOut(s.item) then
+		if s.zone ~= "main" and not ClassBag(s) and s.item and ns.Bags.KeepOut(s.item) then
 			batch[#batch + 1] = { kind = "evict", src = s, dst = empties[#batch + 1] }
 		end
 	end
@@ -495,8 +492,8 @@ end
 
 -- Executing ----------------------------------------------------------------------------------
 
--- success = the sort finished normally. A quiet sort (auto-sort) only prints when something
--- went wrong.
+-- success = the sort finished normally. msg says how it ended: for the trace and the watchers (the debug addon),
+-- never chat (user, 2026-12-01: no chat for sorts; the trace has it).
 local function Stop(msg, success)
 	Trace("stop", success and "ok" or "not ok", msg)
 	if ticker then
@@ -522,12 +519,9 @@ local function Stop(msg, success)
 	local info = {
 		kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
 		lanes = table.concat(lanesPath or {}, ", "), startedAt = startedAt, seconds = GetTime() - (startedAt or 0),
-		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false,
+		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false, message = msg,
 	}
 	mode, scrambleTargets, scrambleCount, scramblePlanned = "sort", nil, 0, false
-	if msg and not (success and quiet) then
-		Print(msg)
-	end
 	ns.OnSortStateChanged()
 	ns.OnSortFinished(success)
 	Notify("finish", info)
@@ -537,16 +531,28 @@ local function Stop(msg, success)
 end
 
 -- Moving items is forbidden in combat (the game blocks it with ADDON_ACTION_BLOCKED), so every
--- path that sends a swap checks first. An auto-sort picks up again by itself after combat; a button
--- sort asks the user to press again.
+-- path that sends a swap checks first. Either way the sort finishes after combat, without a word (user,
+-- 2026-11-29 and 12-01): an auto-sort through auto-sort, any other sort by starting again (Sort.OnCombatEnd).
+local resumeAfterCombat -- { why }: a sort that isn't auto-sort, cut short by combat
 local function CombatStop()
 	if quiet then
-		-- Without a word (user, 2026-11-29): auto-sort finishes by itself after combat.
 		Trace("combat: auto-sort stops until combat is over")
-		Stop()
+		Stop("stopped: combat")
 		ns.AutoSort.Resume()
 	else
-		Stop("stopped: entered combat. Press sort again afterwards.")
+		if mode ~= "scramble" then
+			resumeAfterCombat = { why = sortWhy }
+		end
+		Trace("combat: the sort stops and starts again after combat")
+		Stop("stopped: combat")
+	end
+end
+
+function Sort.OnCombatEnd()
+	local resume = resumeAfterCombat
+	resumeAfterCombat = nil
+	if resume then
+		Sort.Start(false, resume.why)
 	end
 end
 
@@ -578,7 +584,7 @@ local function HandleFailedMove(move, key)
 		ns.Bags.refused[move.dst.zone .. ":" .. move.src.item.itemID] = true
 		return true
 	end
-	Stop("stopped: a move didn't go through (" .. key .. ").")
+	Stop("stopped: a move didn't go through: " .. key)
 	return false
 end
 
@@ -849,7 +855,7 @@ function StepWork()
 	-- (AutoSort.BattlegroundOver). Other sorts carry on; any swaps the game ignores are left for later.
 	if quiet and ns.AutoSort.BattlegroundOver() then
 		Trace("battleground over: auto-sort stops until you leave it")
-		Stop()
+		Stop("stopped: battleground over")
 		ns.AutoSort.Resume()
 		return
 	end
@@ -950,8 +956,8 @@ function StepWork()
 		end
 	end
 	if #batch == 0 then
-		Stop(moves == 0 and ("already sorted (%.1fms)."):format(cpuMs)
-			or ("sorted: %d moves in %d rounds, %.1fs (our code: %.1fms)."):format(
+		Stop(moves == 0 and ("already sorted, our code %.1f ms"):format(cpuMs)
+			or ("sorted: %d moves in %d rounds, %.1f s, our code %.1f ms"):format(
 				moves, rounds, GetTime() - startedAt, cpuMs), true)
 		return
 	end
@@ -1092,7 +1098,7 @@ function Sort.Start(isQuiet, why)
 		return
 	end
 	if InCombatLockdown() then
-		Print("can't sort in combat.")
+		Trace("not started: in combat") -- the sort button shows red in combat (SortButton.lua)
 		return
 	end
 	quiet = isQuiet or false
@@ -1173,15 +1179,16 @@ end
 -- Test bench (the debug addon): rearrange the normal bags into targets (one item signature or nil per normal-bag
 -- slot, in on-screen order; count = number of normal-bag slots) at full speed, from a seeded shuffle. In the engine
 -- because it runs as a sort (the "scramble" mode in StepWork).
+-- Returns false if a sort is already running (nothing started).
 function Sort.Scramble(targets, count)
 	if ticker then
-		Print("a sort is already running.")
-		return
+		return false
 	end
 	Sort.Start(false)
 	if ticker then
 		mode, scrambleTargets, scrambleCount, scramblePlanned = "scramble", targets, count, false
 	end
+	return true
 end
 
 function Sort.Cancel()
