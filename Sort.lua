@@ -60,16 +60,17 @@ local hurry    -- an auto-sort finishing at full speed because the bags opened
 local mode = "sort" -- or "scramble": a test-bench scramble aimed at scrambleTargets
 local scrambleTargets, scrambleCount, scramblePlanned
 
--- Frame timing for the test bench: while a sort runs, count frames and track the slowest one;
--- otherwise keep a running average frame time as the "before" baseline.
-local perfFrames, perfTime, perfWorst, baselineFrame = 0, 0, 0, 1 / 60
-local perfBase
--- Smoothness metrics (see Sort.perf below): frames noticeably slower than normal ("hitches"), and the
--- worst one-second stretch, which is what an eye (or an FPS counter) actually judges.
-local HITCH_FACTOR = 1.5   -- a frame this many times the normal frame time counts as a hitch
-local perfHitches = 0
-local perfMinWindowFps = math.huge
-local trackUntil = 0       -- keep watching the one-second window until a second after the sort ends
+-- Watchers (the debug addon's test bench and frame timing): fn(event, info) when a sort starts ("start") and when it
+-- stops ("finish", with what it did). None for players.
+local watchers = {}
+function Sort.Watch(fn)
+	watchers[#watchers + 1] = fn
+end
+local function Notify(event, info)
+	for _, fn in ipairs(watchers) do
+		fn(event, info)
+	end
+end
 
 local function Print(msg)
 	ns.Print(msg)
@@ -518,44 +519,18 @@ local function Stop(msg, success)
 	Sort.lastMovesByKind = movesByKind
 	Sort.lastSendMs, Sort.lastMaxSwapMs = sendMs, maxSwapMs
 	local wasScramble = mode == "scramble"
-	if moves and moves > 0 then
-		-- Test bench history: what this sort cost. The worst-second figure needs the second after the
-		-- sort too (a short sort's hitches sit in a window that runs past its end), so the run is
-		-- finished off a second later.
-		local seconds = GetTime() - startedAt
-		local beforeFps = perfBase and 1 / perfBase or 0
-		local run = {
-			kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
-			lanes = table.concat(lanesPath or {}, ", "), at = date("%H:%M:%S"),
-			moves = moves, rounds = rounds, seconds = seconds, ourMs = cpuMs,
-			worstMs = perfWorst * 1000,
-			normalMs = perfBase and perfBase * 1000 or 0,
-			hitches = perfHitches,
-			hitchRate = perfHitches / math.max(seconds, 1),
-			beforeFps = beforeFps,
-			finished = success or false,
-		}
-		trackUntil = GetTime() + 1
-		local startTraced = ("%.2f"):format(startedAt) -- matches the trace's start line, for dev/trace_report.lua
-		C_Timer.After(1.05, function()
-			run.worstSecondFps = perfMinWindowFps < math.huge and perfMinWindowFps or beforeFps
-			run.dropPct = beforeFps > 0 and math.max(0, (1 - run.worstSecondFps / beforeFps) * 100) or 0
-			Trace("cost of sort started", startTraced, "worst-frame-ms", ("%.0f"):format(run.worstMs), "normal-ms",
-				("%.0f"):format(run.normalMs), "worst-second-drop", ("%.0f"):format(run.dropPct), "hitches/s",
-				("%.1f"):format(run.hitchRate))
-			Sort.lastRun = run
-			DisorderItemManagerDB.benchHistory = DisorderItemManagerDB.benchHistory or {}
-			table.insert(DisorderItemManagerDB.benchHistory, 1, run)
-			DisorderItemManagerDB.benchHistory[21] = nil
-			ns.OnBenchRun()
-		end)
-	end
+	local info = {
+		kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
+		lanes = table.concat(lanesPath or {}, ", "), startedAt = startedAt, seconds = GetTime() - (startedAt or 0),
+		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false,
+	}
 	mode, scrambleTargets, scrambleCount, scramblePlanned = "sort", nil, 0, false
 	if msg and not (success and quiet) then
 		Print(msg)
 	end
 	ns.OnSortStateChanged()
 	ns.OnSortFinished(success)
+	Notify("finish", info)
 	if wasScramble and success then
 		ns.AutoSort.Resume() -- the scramble's own moves didn't count as changes; let auto-sort clean up
 	end
@@ -647,44 +622,24 @@ local function SortKind()
 end
 
 Sort.LANE_KINDS = { "auto", "hurry", "edit", "button" } -- in the order Debug > Tools lists them
+Sort.LANES = LANES
 
-local function TestingOn()
-	local settings = ns.Settings
-	return settings and settings.DebugOn and settings.DebugOn()
-end
+-- Test settings, set only by the debug addon (Debug > Tools): lanes per kind of sort ({ kind = n }, kinds not in it
+-- get LANES) and one per frame (true or false). nil for players.
+Sort.testLanes, Sort.testOnePerFrame = nil, nil
 
--- Swap lanes for a kind of sort (the one running if none given). With the debug addon loaded, Debug > Tools can
--- set each kind's lanes (DisorderItemManagerDB.swapLanes, by kind; one number for all before 2026-11-28).
+-- Swap lanes for a kind of sort (the one running if none given).
 function Sort.Lanes(kind)
 	kind = kind or SortKind()
-	local test = TestingOn() and DisorderItemManagerDB.swapLanes
-	if type(test) == "number" then
-		return test
-	end
-	return type(test) == "table" and test[kind] or LANES[kind]
-end
-
-function Sort.SetTestLanes(kind, n)
-	local db = DisorderItemManagerDB
-	if type(db.swapLanes) ~= "table" then
-		local old = tonumber(db.swapLanes)
-		db.swapLanes = {}
-		for k in pairs(LANES) do
-			db.swapLanes[k] = old
-		end
-	end
-	db.swapLanes[kind] = n ~= LANES[kind] and n or nil
-	if not next(db.swapLanes) then
-		db.swapLanes = nil
-	end
+	return Sort.testLanes and Sort.testLanes[kind] or LANES[kind]
 end
 
 -- At most one swap sent per frame (user, 2026-11-28): with several lanes, several swaps could go out in one
 -- frame, and each costs the game several ms (four at once pulled a crowded city's frame rate down). This keeps the
--- lanes, so several still wait for the game at once, but sends them a frame apart. Debug > Tools can switch it.
+-- lanes, so several still wait for the game at once, but sends them a frame apart.
 function Sort.OnePerFrame()
-	if TestingOn() and DisorderItemManagerDB.onePerFrame ~= nil then
-		return DisorderItemManagerDB.onePerFrame
+	if Sort.testOnePerFrame ~= nil then
+		return Sort.testOnePerFrame
 	end
 	return ONE_PER_FRAME
 end
@@ -1142,8 +1097,6 @@ function Sort.Start(isQuiet, why)
 	end
 	quiet = isQuiet or false
 	movesDone = 0
-	perfFrames, perfTime, perfWorst, perfBase = 0, 0, 0, baselineFrame
-	perfHitches, perfMinWindowFps = 0, math.huge
 	allowance = Sort.BudgetMs() -- the sort's first swap can go straight away
 	movesByKind = {}
 	cpuMs, sendMs, maxSwapMs = 0, 0, 0
@@ -1157,6 +1110,7 @@ function Sort.Start(isQuiet, why)
 	NoteLanes()
 	ticker = C_Timer.NewTicker(TICK, Step)
 	ns.OnSortStateChanged()
+	Notify("start")
 end
 
 -- Apply (user, 2026-11-28): while Ordering is open, edits don't sort. Every stuck swap came from sorts started by
@@ -1216,9 +1170,9 @@ function Sort.Apply()
 	Sort.StartSoon(true)
 end
 
--- Test bench: rearrange the normal bags into targets (one item signature or nil per normal-bag
--- slot, in on-screen order; count = number of normal-bag slots) at full speed. Built by the bench
--- window from a seeded shuffle.
+-- Test bench (the debug addon): rearrange the normal bags into targets (one item signature or nil per normal-bag
+-- slot, in on-screen order; count = number of normal-bag slots) at full speed, from a seeded shuffle. In the engine
+-- because it runs as a sort (the "scramble" mode in StepWork).
 function Sort.Scramble(targets, count)
 	if ticker then
 		Print("a sort is already running.")
@@ -1229,41 +1183,6 @@ function Sort.Scramble(targets, count)
 		mode, scrambleTargets, scrambleCount, scramblePlanned = "scramble", targets, count, false
 	end
 end
-
--- Frame timing (see perf locals above).
-Sort.perf = CreateFrame("Frame")
-local window, windowSum = {}, 0 -- recent frame times covering the last second
-Sort.perf:SetScript("OnUpdate", function(_, elapsed)
-	elapsed = elapsed or 0
-	if elapsed <= 0 then
-		return
-	end
-	window[#window + 1] = elapsed
-	windowSum = windowSum + elapsed
-	while #window > 1 and windowSum - window[1] >= 1 do
-		windowSum = windowSum - window[1]
-		table.remove(window, 1)
-	end
-	local tracking = ticker or GetTime() < trackUntil
-	if tracking and windowSum >= 0.9 then
-		local fps = #window / windowSum
-		if fps < perfMinWindowFps then
-			perfMinWindowFps = fps
-		end
-	end
-	if ticker then
-		perfFrames = perfFrames + 1
-		perfTime = perfTime + elapsed
-		if elapsed > perfWorst then
-			perfWorst = elapsed
-		end
-		if perfBase and elapsed > perfBase * HITCH_FACTOR then
-			perfHitches = perfHitches + 1
-		end
-	elseif not tracking then
-		baselineFrame = baselineFrame * 0.95 + elapsed * 0.05
-	end
-end)
 
 function Sort.Cancel()
 	if ticker then

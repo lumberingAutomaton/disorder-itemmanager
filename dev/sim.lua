@@ -1,16 +1,24 @@
 -- Offline simulation of the Sediment sort. Not loaded by the game.
--- Usage: lua dev/sim.lua <path to WTF SavedVariables/SedimentSort.lua> [seed] [show|bench]
+-- Usage: lua dev/sim.lua <WTF SavedVariables/Disorder_ItemManager.lua (or its _Debug.lua)> [seed] [show|bench]
 -- "bench" runs realistic events from a sorted bag and reports the average moves each costs. (Every sort
 -- uses the full order since 0.20; the partial order and its SEDIMENT_AUTO switch are gone.)
--- Loads the bag scan saved by /sed scan, shuffles it into simulated bags, runs the real sort code
+-- Loads the bag scan saved by Debug > Tools > Scan bags, shuffles it into simulated bags, runs the real sort code
 -- against mocked game APIs, and checks the result.
 
 local svPath, seed = arg[1], tonumber(arg[2] or "1")
 local root = arg[0]:match("^(.*)/dev/") or "."
-dofile(svPath)
+-- Either save will do: the Item Manager's (Disorder_ItemManager.lua: the rules, for SIM_KEEP_RULES) and the debug
+-- addon's beside it (Disorder_ItemManager_Debug.lua: the scan since 2026-11-29; before that it was in the first).
+local mainPath = svPath:gsub("_Debug%.lua$", ".lua")
+local debugPath = mainPath:gsub("%.lua$", "_Debug.lua")
+for _, path in ipairs({ mainPath, debugPath }) do
+	local f = io.open(path)
+	if f then f:close() dofile(path) end
+end
 -- Scans saved before the rename (0.20 and earlier) are under the old variable name.
-DisorderItemManagerDB = DisorderItemManagerDB or SedimentDB
-local scan = DisorderItemManagerDB.lastScan.rows
+DisorderItemManagerDB = DisorderItemManagerDB or SedimentDB or {}
+local scanned = DisorderItemManagerDebugDB and DisorderItemManagerDebugDB.lastScan or DisorderItemManagerDB.lastScan
+local scan = assert(scanned, "no bag scan in either save: Debug > Tools > Scan bags, then /reload").rows
 local savedOrder = DisorderItemManagerDB.order -- for SIM_KEEP_RULES
 DisorderItemManagerDB = {}
 math.randomseed(seed)
@@ -216,7 +224,6 @@ local messages = {}
 simBagsOpen = false
 local ns = { Print = function(m) messages[#messages + 1] = m end, OnSortStateChanged = function() end,
 	OnSortFinished = function() end, OnSortProgress = function() end,
-	OnBenchRun = function() end,
 	AutoSort = { BagsOpen = function() return simBagsOpen end, Resume = function() end,
 		BattlegroundOver = function() return simBattlegroundOver end } }
 simBattlegroundOver = false
@@ -552,6 +559,11 @@ do
 	print("auto-sort settles: 15 rounds, a second auto-sort never moved anything")
 end
 
+-- The debug addon watches sorts (Sort.Watch): every sort reports its start and its finish, with what it did.
+ns.Sort.Watch(function(event, info)
+	if event == "finish" then LastFinish = info end
+end)
+
 -- Scramble test: shuffle the normal bags into a seeded target (as the test bench does), check every
 -- slot got its target, then let auto-sort clean up.
 do
@@ -576,8 +588,7 @@ do
 	print("scramble test: " .. msg)
 	print("cleanup after scramble: " .. Run(true))
 	Check(false)
-	local run = DisorderItemManagerDB.benchHistory and DisorderItemManagerDB.benchHistory[1]
-	assert(run and run.kind == "auto", "bench history not recorded")
+	assert(LastFinish and LastFinish.kind == "auto" and LastFinish.finished, "the cleanup's finish wasn't reported")
 end
 
 -- Keep-out test: mark every item currently in a special bag "keep in my normal bags", sort, and check
@@ -819,11 +830,10 @@ assert(MostLocked <= 2 * ns.Sort.Lanes("edit"), ("more than %d swaps waited for 
 Check(false)
 print(("edit sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
 
--- Swap lanes per kind of sort (the debug addon's settings): an edit sort with N lanes fills them, never has more
--- than N swaps waiting for the game, and gets the same result.
-ns.Settings = { DebugOn = function() return true end }
+-- Swap lanes per kind of sort (the debug addon's settings, Sort.testLanes): an edit sort with N lanes fills them,
+-- never has more than N swaps waiting for the game, and gets the same result.
 for _, lanes in ipairs({ 2, 4, 6 }) do
-	DisorderItemManagerDB.swapLanes = { edit = lanes }
+	ns.Sort.testLanes = { edit = lanes }
 	ShuffleMain()
 	MostLocked, MostPerFrame = 0, 0
 	local r = Run(false, false, EditSort)
@@ -833,8 +843,8 @@ for _, lanes in ipairs({ 2, 4, 6 }) do
 	print(("%d swap lanes: %s (at most %d waiting at once, %d sent in one frame)"):format(lanes, r, MostLocked // 2,
 		MostPerFrame))
 end
--- One swap per frame: the lanes still fill, but no frame sends two.
-DisorderItemManagerDB.swapLanes, DisorderItemManagerDB.onePerFrame = { edit = 4 }, true
+-- One swap per frame (the players' default): the lanes still fill, but no frame sends two.
+ns.Sort.testLanes, ns.Sort.testOnePerFrame = { edit = 4 }, nil
 ShuffleMain()
 MostLocked, MostPerFrame = 0, 0
 local onePer = Run(false, false, EditSort)
@@ -842,30 +852,30 @@ assert(MostPerFrame == 1, MostPerFrame .. " swaps sent in one frame with one per
 assert(MostLocked > 2, "one per frame kept the lanes from filling")
 Check(false)
 print(("4 swap lanes, one per frame: %s (at most %d waiting at once)"):format(onePer, MostLocked // 2))
-DisorderItemManagerDB.onePerFrame = nil
+-- Switched off for testing: still sorts the same.
+ns.Sort.testOnePerFrame = false
+ShuffleMain()
+Run(false, false, EditSort)
+Check(false)
+ns.Sort.testOnePerFrame = nil
 -- Each kind keeps its own lanes: the sort button set to 1 while edits have 4.
-DisorderItemManagerDB.swapLanes.button = 1
+ns.Sort.testLanes.button = 1
 ShuffleMain()
 MostLocked = 0
 Run(false, false)
 assert(MostLocked <= 2, "the sort button used the edit sorts' lanes")
 Check(false)
 -- An auto-sort that finds the bags open switches to the bags-open lanes.
-DisorderItemManagerDB.swapLanes = { hurry = 3 }
+ns.Sort.testLanes = { hurry = 3 }
 ShuffleMain()
 MostLocked = 0
 Run(true, true)
 assert(MostLocked <= 6 and MostLocked > 2, "an auto-sort with the bags open didn't use its lanes: " .. MostLocked)
 Check(false)
--- The one number for every kind (before 2026-11-28) still works, and setting one kind keeps it for the others.
-DisorderItemManagerDB.swapLanes = 3
-assert(ns.Sort.Lanes("auto") == 3 and ns.Sort.Lanes("button") == 3, "the old one-number lanes stopped applying")
-ns.Sort.SetTestLanes("edit", 5)
-assert(ns.Sort.Lanes("edit") == 5 and ns.Sort.Lanes("hurry") == 3, "setting one kind's lanes lost the others")
--- Without the debug addon, every kind gets the players' lanes.
-ns.Settings = nil
-assert(ns.Sort.Lanes("edit") == 6 and ns.Sort.OnePerFrame(), "test lanes applied without the debug addon")
-DisorderItemManagerDB.swapLanes = nil
+assert(ns.Sort.Lanes("hurry") == 3 and ns.Sort.Lanes("edit") == ns.Sort.LANES.edit, "a kind not set lost its lanes")
+-- Without test settings (no debug addon), every kind gets the players' lanes.
+ns.Sort.testLanes = nil
+assert(ns.Sort.Lanes("edit") == 6 and ns.Sort.OnePerFrame(), "players don't get 6 lanes, one per frame")
 print("lanes per kind of sort OK")
 
 -- A slot the game never unlocks: the sort leaves that item where it is, says nothing, sorts everything else
@@ -1046,4 +1056,9 @@ end
 
 print(("in-flight check: %d waits for the game timed out"):format(NotLanded))
 assert(NotLanded == 0, "a swap didn't land the way Sort.lua predicted")
+-- Without the debug addon (none here), nothing of it is saved in the player's save.
+for _, key in ipairs({ "sortTrace", "benchHistory", "lastScan", "benchMode", "benchSeed", "benchStatusText",
+	"swapLanes", "onePerFrame" }) do
+	assert(DisorderItemManagerDB[key] == nil, "debug data in the player's save without the debug addon: " .. key)
+end
 print("OK")

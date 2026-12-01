@@ -16,6 +16,5 @@ Popup.lua
 Ordering.lua
 Options.lua
 History.lua
-Debug.lua
 SortButton.lua
 Core.lua

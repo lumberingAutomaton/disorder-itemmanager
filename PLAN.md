@@ -96,16 +96,28 @@ phase, so the final debug tools move once. Review, 2026-11-28: the lane defaults
 (below Phase 4), then this phase, so the code that moves already has its final names. Then Phase 3b (simplify),
 then Phase 6.
 
-- [ ] The settings window lets another addon add a group of sections.
-- [ ] The sort engine gets small hooks (a sort started, a sort finished, a frame's timing), so the frame-time
-      tracking can live outside it.
-- [ ] Move into the debug addon: the test bench (scrambles, recent sorts, the status line under the bag's
-      search box), frame-time tracking, the Testing, Tools and Files sections, Scan bags, Mute test, Auto-sort
-      status.
-- [ ] The main addon keeps only what players use. `dev/files_check.lua` covers both `.toc` files.
-- [ ] Check afterwards that, without the debug addon, nothing of it runs or saves: the frame-time tracker
-      (`Sort.perf`, today an OnUpdate on every frame all session, sorting or not) and the recent sorts
-      (`DisorderItemManagerDB.benchHistory`, today written after every sort for every player).
+Built 2026-11-29:
+- [x] The settings window lets another addon add a group of sections (`Settings.AddGroup`, before or after the
+      window is built); the built-in Debug group and `Settings.DebugOn` are gone.
+- [x] The sort engine gets small hooks: `Sort.Watch(fn)`, called at a sort's start and finish (with what it did).
+      Frame timing needs no hook: the debug addon times frames itself and asks `Sort.IsRunning()`. The test lanes
+      are two fields the debug addon sets (`Sort.testLanes`, `Sort.testOnePerFrame`), nil for players.
+- [x] Moved into the debug addon (`Debug.lua`, `Bench.lua`): the test bench (scrambles, recent sorts, the status
+      line under the bag's search box), frame-time tracking, the Testing, Tools and Files sections, Scan bags,
+      Mute test, Auto-sort status (on `AutoSort.Blockers()`, which auto-sort's own check now uses too), the sort
+      trace, the red overlay on locked items. Kept in the engine: `Sort.Scramble`, the sort toward a given layout
+      (it's woven into the sort loop).
+- [x] The debug addon has its own save (`DisorderItemManagerDebugDB`); its first load moves the debug data out of
+      the Item Manager's save. It reaches the Item Manager through one global, `DisorderItemManager`.
+- [x] Its own repo (user, 2026-11-29: testers will clone or pull, and a clone mustn't carry the debugger; no
+      build step): `~/Source/disorder-itemmanager-debug`, the addon's files at its root, with `dev/trace_report.lua`.
+      The AddOns link `Disorder_ItemManager_Debug` points at it. The Item Manager's checks cover it when it's
+      checked out beside this repo (or `DISORDER_DEBUG`), and skip it otherwise. GitHub repo: the user's call.
+- [x] The main addon keeps only what players use (`Debug.lua` is gone from it). `dev/files_check.lua` covers both
+      `.toc` files; `dev/check_globals.sh` and `dev/text_check.lua` cover the debug addon too.
+- [x] Checked: without the debug addon, nothing of it runs or saves. The only OnUpdate handlers left in the main
+      addon run while they're needed (the sweep, the sender, a drag); dev/sim.lua, which runs without the debug
+      addon, asserts that no debug data reaches the player's save.
 - [ ] All checks pass; the user tries it in game; commit.
 
 ### Phase 3b: simplify (user, 2026-11-28; after Phase 3, before Phase 6)
@@ -115,8 +127,8 @@ The restructure so far moved and renamed more than it removed: the main addon gr
 and no change in behaviour.
 - [ ] Measure: code lines in the main addon, comments and blank lines left out (comments are Phase 6's job), so
       the number shows the code itself: `cat *.lua | grep -vE '^\s*(--|$)' | wc -l` from the addon folder.
-      4,782 on 2026-11-28; take the baseline again once Phase 3 has moved the debug code out.
-- [ ] Target: at least 15% fewer code lines than that baseline.
+      4,782 on 2026-11-28; **4,256 after Phase 3** (2026-11-29): the baseline.
+- [ ] Target: at least 15% fewer code lines than that baseline: 3,617 or fewer.
 - [ ] Look first at: the Ordering section (`Ordering.lua`, the largest file after `Sort.lua`), `Settings.lua`
       and its shared UI helpers, History (`History.lua` and History's half of `Rules.lua`), and what's left of
       the code written for the weights or for problems that are gone (the per-file load marks and the login

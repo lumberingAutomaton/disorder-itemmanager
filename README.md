@@ -151,43 +151,27 @@ build next, ideas waiting for a decision); `PLAN.md` is the restructure in progr
 finds its place, and History's saves for now), `Bags.lua` (reading the bags and special bags), `Sound.lua`,
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
 helpers; each section registers itself), `Overlays.lua` (Select Mode and the outlines), `Popup.lua` (the
-ordering popup), `Ordering.lua`, `Options.lua` (Timing and Special bags), `History.lua`, `Debug.lua` (the Debug
-group and test bench, until it moves into the debug addon), `SortButton.lua` (the sort button, the gear, the
-progress sweep), `Core.lua` (start-up, events, `/dim`).
+ordering popup), `Ordering.lua`, `Options.lua` (Timing and Special bags), `History.lua`, `SortButton.lua` (the
+sort button, the gear, the progress sweep), `Core.lua` (start-up, events, `/dim`).
 
-**The debug addon.** `Disorder_ItemManager_Debug/` is a second addon, installed as its own folder
-(`AddOns/Disorder_ItemManager_Debug`, copy or symlink; restart the game the first time). While it's loaded, the
-settings show a Debug group; players without it never see any of it:
-- **Testing:** scramble the bags with a seed (Drift, Minimal, Full or Maximal; the same seed on the same
-  sorted bag makes the same mess), then let auto-sort clean up. An optional status line under the bag's
-  search box shows what the last sort cost (hover for details), and the section lists recent sorts.
-- **Swap lanes** (in Tools): how many swaps may wait for the game at once, 1 to 10, for each kind of sort:
-  auto-sort with the bags closed, auto-sort when the bags open mid-sort, Ordering edits, and the sort button.
-  Players get 6, with one swap sent per frame. `One swap sent per frame` sends each swap in a frame of its own, so no frame carries several
-  swaps' work, while the lanes still let several wait. For finding what the game takes; read the results with
-  `lua dev/trace_report.lua <SavedVariables/Disorder_ItemManager.lua> [sorts]`: every sort in order, then a
-  summary per setting (swaps per second, the game's answer time, the most sent in one frame, frame cost, drops).
-- **Tools:** `Auto-sort status` (what auto-sort is waiting for, what the last sort cost), `Scan bags` (every
-  item's class, subclass, quality, flags and weight in chat, saved for `dev/sim.lua` after a `/reload`),
-  `Mute test` (the item sounds muted for 15 seconds), `Cancel sort`.
-- **Files:** the version the game read from the `.toc`, and every file **Disorder** expects, each marked
-  loaded or missing. A missing file usually means the game needs a full restart.
-- **Red overlay on locked items:** any bag item the game has locked gets a red overlay over its whole slot as
-  soon as the game reports it, and loses it when it unlocks. A normal move flashes red for a moment; an item that stays red is
-  stuck (a move the game never answered; switching to another character and back frees it).
+**The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon in its
+own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a
+clone of this one has none of it. Players never need it.
 
 **Words.** `Text.lua` holds every word for one of **Disorder**'s own things and every button label, under
 keys named for their role. Change a word there and nowhere else.
 
-**Checks** in `dev/`, not loaded by the game; run them from the addon folder:
+**Checks** in `dev/`, not loaded by the game. They cover the debug addon too when its repo is checked out beside
+this one (`../disorder-itemmanager-debug`, or wherever `DISORDER_DEBUG` points), and skip it otherwise. Run them
+from the addon folder:
 - `dev/check_globals.sh`: run after every change; fails on any global that isn't a known WoW API or
   Disorder's own (catches a local declared below the function that uses it).
 - `dev/text_check.lua`: every word key the code uses is defined, and every defined one is used.
 - `dev/files_check.lua`: the file list behind Debug > Files and the login check matches the `.toc`, and
-  every file marks itself loaded.
+  every file marks itself loaded; every file in the debug addon's `.toc` exists.
 - `dev/sim.lua`: runs the real sort code against mocked game APIs, using a saved scan:
-  `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed] [show|bench]` (scans saved before the
-  rename, in `SedimentSort.lua`, work too). `SEDIMENT_MEASURE=1` compares
+  `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed] [show|bench]` (the scan is read from the
+  debug addon's save beside it; scans saved before 2026-11-29, in the Item Manager's own save, work too). `SEDIMENT_MEASURE=1` compares
   plans with the proven minimum swaps (`dev/min_swaps.lua`).
 - `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
   orders.
@@ -197,5 +181,5 @@ keys named for their role. Change a word there and nowhere else.
   unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
 - `dev/setup_check.lua`: clicks through the settings against mocked frames: **Ordering** (the first layout, `Start
   Fresh`, outlines, moves, the **Empty Space**, unset items, x with `Undo`, **Select Mode**, wider choices,
-  drag and drop), **History**, Options, the Debug group's gating, Tools and Files, and the ordering
-  popup.
+  drag and drop), **History**, Options, installing the debug addon (its group joining the window, its data
+  moving out of the Item Manager's save), Tools and Files, and the ordering popup.

@@ -4,8 +4,8 @@
 -- remembered (DisorderItemManagerDB.settingsPos), else on Ordering it sits beside the bags.
 --
 -- The sections live in their own files and register here (Settings.AddPage): Ordering.lua, Options.lua
--- (Special bags, Timing), History.lua, and Debug.lua (Testing, Tools, Files; only with the debug addon).
--- Shared layout helpers and labels are in Settings.UI.
+-- (Special bags, Timing), History.lua. Another addon can add a group of its own (Settings.AddGroup): the debug addon
+-- adds Debug (Testing, Tools, Files). Shared layout helpers and labels are in Settings.UI.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -15,8 +15,8 @@ ns.Settings = Settings
 local N, B, L = ns.Noun, ns.Btn, ns.L -- nouns, button names in sentences, plain words (see Text.lua)
 local Print = function(msg) ns.Print(msg) end
 
--- Layout like WoW's own Options window: a section list on the left (grouped, with a Debug group that only
--- shows with the debug addon), the selected section's settings on the right under its name. A list scales to any
+-- Layout like WoW's own Options window: a section list on the left (grouped), the selected section's settings on
+-- the right under its name. A list scales to any
 -- number of sections, where a row of tabs ran out of width at five.
 local WIDTH, HEIGHT = 760, 680 -- was 600x520, then 760x600: the Order list barely fit (user, 2026-11-25)
 local NAV_W = 140                         -- the section list
@@ -24,7 +24,6 @@ local CONTENT_X = NAV_W + 24              -- where the settings pane starts
 local CONTENT_W = WIDTH - CONTENT_X - 14  -- the settings pane's width
 local NAV_GROUPS = {
 	{ header = "Disorder", items = { "Order", "Options", "History" } }, -- user's order, 2026-11-25 / 27
-	{ header = "Debug", items = { "Testing", "Tools", "Files" }, debug = true }, -- only with the debug addon
 }
 -- The section ids above are internal; what the list and the page title show comes from Text.lua for the
 -- sections named after one of Sediment's nouns, so renaming the noun renames the section.
@@ -250,59 +249,48 @@ function Settings.AddPage(name, def)
 end
 
 local ShowTab -- defined below
+local BuildGroup -- defined below
 
--- The Debug group (Testing, Tools, Files) exists only when the debug addon (<folder>_Debug, a separate
--- folder players don't get) is installed and loaded (user, 2026-11-26: no switch; the right files or nothing).
-function Settings.DebugOn()
-	return C_AddOns ~= nil and C_AddOns.IsAddOnLoaded(ns.ADDON .. "_Debug") and true or false
+-- Another addon's group of sections, under its own header after ours (the debug addon's Debug group; user,
+-- 2026-11-26: no switch, the right files or nothing). Each section registers with Settings.AddPage as ours do.
+-- Works before or after the window is first built.
+function Settings.AddGroup(header, items)
+	local group = { header = header, items = items }
+	NAV_GROUPS[#NAV_GROUPS + 1] = group
+	if frame then
+		BuildGroup(group)
+		Settings.LayoutNav()
+	end
 end
 
--- Lay out the section list: group headers and their entries, the Debug group only with the debug addon.
+-- Lay out the section list: group headers and their entries.
 function Settings.LayoutNav()
 	if not frame or not frame.nav then
 		return
 	end
 	local y = -8
 	for _, group in ipairs(NAV_GROUPS) do
-		local visible = not group.debug or Settings.DebugOn()
 		local header = frame.navHeaders[group.header]
-		header:SetShown(visible)
-		header.bar:SetShown(visible)
-		if visible then
-			header:ClearAllPoints()
-			header:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 10, y - 3)
-			header.bar:ClearAllPoints()
-			header.bar:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 4, y)
-			header.bar:SetPoint("RIGHT", frame.nav, "RIGHT", -4, 0)
-			header.bar:SetHeight(18)
-			y = y - 24
-		end
+		header:ClearAllPoints()
+		header:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 10, y - 3)
+		header.bar:ClearAllPoints()
+		header.bar:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 4, y)
+		header.bar:SetPoint("RIGHT", frame.nav, "RIGHT", -4, 0)
+		header.bar:SetHeight(18)
+		y = y - 24
 		for _, name in ipairs(group.items) do
 			local entry = tabs[name]
-			entry:SetShown(visible)
-			if visible then
-				entry:ClearAllPoints()
-				entry:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 6, y)
-				y = y - 21
-			end
+			entry:ClearAllPoints()
+			entry:SetPoint("TOPLEFT", frame.nav, "TOPLEFT", 6, y)
+			y = y - 21
 		end
 		y = y - 10
 	end
 end
 
-
--- The Debug group's sections: they fall back to Ordering when the debug addon isn't loaded.
-local debugPages = {}
-for _, group in ipairs(NAV_GROUPS) do
-	if group.debug then
-		for _, name in ipairs(group.items) do
-			debugPages[name] = true
-		end
-	end
-end
 function ShowTab(name)
-	if debugPages[name] and not Settings.DebugOn() then
-		name = "Order"
+	if not pages[name] then
+		name = "Order" -- a section nobody added (a Debug section without the debug addon)
 	end
 	local prev = Settings.currentTab
 	local prevShown = prev and pages[prev] and pages[prev]:IsShown()
@@ -324,6 +312,41 @@ function ShowTab(name)
 		pageDefs[name].onShow()
 	end
 	Settings.Refresh()
+end
+
+-- One group's header, its entries in the section list, and its sections' pages, built.
+function BuildGroup(group)
+	local nav = frame.nav
+	local header = nav:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	header:SetText(group.header)
+	header.bar = nav:CreateTexture(nil, "BACKGROUND")
+	header.bar:SetColorTexture(1, 0.82, 0, 0.12)
+	frame.navHeaders[group.header] = header
+	for _, name in ipairs(group.items) do
+		local entry = CreateFrame("Button", nil, nav)
+		entry:SetSize(NAV_W - 12, 18)
+		entry.text = entry:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		entry.text:SetPoint("LEFT", 14, 0)
+		entry.text:SetText(SectionLabel(name))
+		entry:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+		entry.selected = entry:CreateTexture(nil, "BACKGROUND")
+		entry.selected:SetAllPoints()
+		entry.selected:SetColorTexture(1, 0.82, 0, 0.25)
+		entry.selected:Hide()
+		entry:SetScript("OnClick", function()
+			ShowTab(name)
+		end)
+		tabs[name] = entry
+		local page = CreateFrame("Frame", nil, frame)
+		page:SetPoint("TOPLEFT", CONTENT_X, -80)
+		page:SetPoint("BOTTOMRIGHT", -12, 12)
+		page:Hide()
+		page.refreshers = {}
+		pages[name] = page
+		if pageDefs[name] then
+			pageDefs[name].build(page)
+		end
+	end
 end
 
 local function Build()
@@ -374,29 +397,6 @@ local function Build()
 	nav:SetBackdropColor(0, 0, 0, 0.5)
 	frame.nav = nav
 	frame.navHeaders = {}
-	for _, group in ipairs(NAV_GROUPS) do
-		local header = nav:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-		header:SetText(group.header)
-		header.bar = nav:CreateTexture(nil, "BACKGROUND")
-		header.bar:SetColorTexture(1, 0.82, 0, 0.12)
-		frame.navHeaders[group.header] = header
-		for _, name in ipairs(group.items) do
-			local entry = CreateFrame("Button", nil, nav)
-			entry:SetSize(NAV_W - 12, 18)
-			entry.text = entry:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-			entry.text:SetPoint("LEFT", 14, 0)
-			entry.text:SetText(SectionLabel(name))
-			entry:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-			entry.selected = entry:CreateTexture(nil, "BACKGROUND")
-			entry.selected:SetAllPoints()
-			entry.selected:SetColorTexture(1, 0.82, 0, 0.25)
-			entry.selected:Hide()
-			entry:SetScript("OnClick", function()
-				ShowTab(name)
-			end)
-			tabs[name] = entry
-		end
-	end
 
 	-- The settings pane: the section's name, then its settings.
 	frame.pageTitle = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
@@ -407,23 +407,9 @@ local function Build()
 	rule:SetPoint("TOPLEFT", CONTENT_X, -66)
 	rule:SetPoint("RIGHT", -14, 0)
 	for _, group in ipairs(NAV_GROUPS) do
-		for _, name in ipairs(group.items) do
-			local page = CreateFrame("Frame", nil, frame)
-			page:SetPoint("TOPLEFT", CONTENT_X, -80)
-			page:SetPoint("BOTTOMRIGHT", -12, 12)
-			page:Hide()
-			pages[name] = page
-		end
+		BuildGroup(group)
 	end
 	Settings.LayoutNav()
-	for _, group in ipairs(NAV_GROUPS) do
-		for _, name in ipairs(group.items) do
-			pages[name].refreshers = {}
-			if pageDefs[name] then
-				pageDefs[name].build(pages[name])
-			end
-		end
-	end
 	frame:SetScript("OnShow", function()
 		Settings.Refresh()
 	end)

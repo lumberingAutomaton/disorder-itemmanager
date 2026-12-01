@@ -163,16 +163,17 @@ ns.Sort = { Start = function() sorts, unapplied = sorts + 1, false end, Cancel =
 	Unapplied = function() return unapplied end,
 	IsRunning = function() return false end,
 	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end,
-	LANE_KINDS = { "auto", "hurry", "edit", "button" }, testLanes = {},
-	OnePerFrame = function() return DisorderItemManagerDB.onePerFrame or false end }
-ns.Sort.Lanes = function(kind) return ns.Sort.testLanes[kind] or 1 end
-ns.Sort.SetTestLanes = function(kind, n) ns.Sort.testLanes[kind] = n end
-ns.Popup = { Refresh = function() end, Open = function() ns.popupOpened = true end, Close = function() end,
-	BenchRefresh = function() end, BENCH_MODES = { "Drift" } }
-ns.AutoSort = { Resume = function() end, Delay = function() return 1.1 end, Status = function() ns.statusShown = true end }
--- The debug addon (SedimentSort_Debug): absent until the Debug section of this test installs it.
-local debugAddon = false
-C_AddOns = { IsAddOnLoaded = function(name) return debugAddon and name == "Disorder_ItemManager_Debug" end }
+	LANE_KINDS = { "auto", "hurry", "edit", "button" }, LANES = { auto = 6, hurry = 6, edit = 6, button = 6 },
+	Watch = function() end }
+ns.Sort.Lanes = function(kind) return ns.Sort.testLanes and ns.Sort.testLanes[kind] or ns.Sort.LANES[kind] end
+ns.Sort.OnePerFrame = function()
+	if ns.Sort.testOnePerFrame ~= nil then return ns.Sort.testOnePerFrame end
+	return true
+end
+ns.Popup = { Refresh = function() end, Open = function() ns.popupOpened = true end, Close = function() end }
+ns.AutoSort = { Resume = function() end, Delay = function() return 1.1 end,
+	Blockers = function() return { "bags are open" } end, IsPending = function() return true end }
+C_AddOns = {}
 -- (Sediment.lua isn't loaded here: its file list, as it would be with one file missing.)
 ns.FILES = { "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "Missing.lua" }
 ns.ADDON = "Disorder_ItemManager"
@@ -196,7 +197,7 @@ ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(button
 ContainerFrameCombinedBags.UpdateItems = function() end
 
 for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Overlays.lua", "Ordering.lua", "Options.lua",
-	"History.lua", "Debug.lua" }) do
+	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
 DisorderItemManagerDB = {}
@@ -583,72 +584,106 @@ print("special bags switch OK")
 -- The Debug group exists only with the debug addon: without it, its sections fall back to Ordering.
 S.Open("Files")
 assert(S.currentTab == "Order", "a Debug section opened without the debug addon")
-debugAddon = true
+-- The debug addon's sections, when its repo is checked out beside this one (../disorder-itemmanager-debug, or
+-- DISORDER_DEBUG).
+local DEBUG = (os.getenv("DISORDER_DEBUG") or "../disorder-itemmanager-debug") .. "/"
+local debugToc = io.open(DEBUG .. "Disorder_ItemManager_Debug.toc")
+if debugToc then
+	debugToc:close()
+	-- Installing the debug addon (the window's already built: its group joins it). It loads after the Item Manager, works
+	-- on it through DisorderItemManager, and on its first load moves the debug data out of the Item Manager's save.
+	DisorderItemManager = ns
+	DisorderItemManagerDB.sortTrace, DisorderItemManagerDB.lastScan = { "1.00 start auto" }, { rows = {} }
+	DisorderItemManagerDB.swapLanes = { edit = 3 }
+	local D = {}
+	for _, file in ipairs({ "Debug.lua", "Bench.lua" }) do
+		assert(loadfile(DEBUG .. file))("Disorder_ItemManager_Debug", D)
+	end
+	DisorderItemManagerDebugDB = nil
+	D.loader.scripts.OnEvent(D.loader, "ADDON_LOADED", "Disorder_ItemManager_Debug")
+	local DDB = DisorderItemManagerDebugDB
+	assert(DDB and DDB.sortTrace and DDB.sortTrace[1] == "1.00 start auto" and DDB.lastScan,
+		"the debug data didn't move into the debug addon's save")
+	assert(DisorderItemManagerDB.sortTrace == nil and DisorderItemManagerDB.lastScan == nil
+		and DisorderItemManagerDB.swapLanes == nil, "debug data left in the Item Manager's save")
+	assert(ns.Sort.testLanes and ns.Sort.testLanes.edit == 3, "the saved test lanes weren't applied")
+	DDB.swapLanes, ns.Sort.testLanes = nil, nil
+	ns.SortTrace("a line")
+	assert(DDB.sortTrace[2]:find("a line$"), "the trace didn't record into the debug addon's save")
+	print("debug addon install OK")
 
--- Debug > Tools: the old /sed commands as buttons.
-S.Open("Tools")
-assert(S.currentTab == "Tools", "Tools didn't open with the debug addon")
-for _, f in ipairs(allFrames) do
-	if f.text == "Auto-sort status" then Click(f) end
-	if f.text == "Cancel sort" then Click(f) end
-end
-assert(ns.statusShown and ns.cancelled, "the Tools buttons didn't run status and cancel")
--- Swap lanes per kind of sort: typing a number sets that kind's lanes, kept to 1-10; the switch sets one per frame.
-local lanePage
-for _, f in ipairs(allFrames) do
-	if f.lanes then lanePage = f end
-end
-assert(lanePage and lanePage.lanes.edit and lanePage.onePerFrame, "Tools has no swap lanes boxes or switch")
-local editBox = lanePage.lanes.edit
-editBox.text = "4"
-editBox.scripts.OnEditFocusLost(editBox)
-assert(ns.Sort.testLanes.edit == 4 and not ns.Sort.testLanes.auto, "the Ordering edits box didn't set its lanes")
-editBox.text = "40"
-editBox.scripts.OnEditFocusLost(editBox)
-assert(ns.Sort.testLanes.edit == 10 and editBox.text == "10", "lanes weren't kept to 10 at most")
-lanePage.onePerFrame.checked = true
-lanePage.onePerFrame.scripts.OnClick(lanePage.onePerFrame)
-assert(DisorderItemManagerDB.onePerFrame == true, "the one-per-frame switch didn't stick")
-DisorderItemManagerDB.onePerFrame, ns.Sort.testLanes = nil, {}
-print("tools section OK")
+	-- Debug > Tools: the old /sed commands as buttons.
+	S.Open("Tools")
+	assert(S.currentTab == "Tools", "Tools didn't open with the debug addon")
+	local printed = {}
+	local realPrint = ns.Print
+	ns.Print = function(msg) printed[#printed + 1] = msg end
+	for _, f in ipairs(allFrames) do
+		if f.text == "Auto-sort status" then Click(f) end
+		if f.text == "Cancel sort" then Click(f) end
+	end
+	ns.Print = realPrint
+	assert(printed[1] == "auto-sort: sort pending. Blocked by: bags are open." and ns.cancelled,
+		"the Tools buttons didn't run status and cancel: " .. tostring(printed[1]))
+	-- Swap lanes per kind of sort: typing a number sets that kind's lanes, kept to 1-10; the switch sets one per frame.
+	local lanePage
+	for _, f in ipairs(allFrames) do
+		if f.lanes then lanePage = f end
+	end
+	assert(lanePage and lanePage.lanes.edit and lanePage.onePerFrame, "Tools has no swap lanes boxes or switch")
+	local editBox = lanePage.lanes.edit
+	editBox.text = "4"
+	editBox.scripts.OnEditFocusLost(editBox)
+	assert(ns.Sort.testLanes.edit == 4 and not ns.Sort.testLanes.auto and DDB.swapLanes.edit == 4,
+		"the Ordering edits box didn't set its lanes")
+	editBox.text = "40"
+	editBox.scripts.OnEditFocusLost(editBox)
+	assert(ns.Sort.testLanes.edit == 10 and editBox.text == "10", "lanes weren't kept to 10 at most")
+	editBox.text = "6"
+	editBox.scripts.OnEditFocusLost(editBox)
+	assert(DDB.swapLanes == nil and ns.Sort.testLanes == nil, "the players' number didn't clear the test lanes")
+	lanePage.onePerFrame.checked = false
+	lanePage.onePerFrame.scripts.OnClick(lanePage.onePerFrame)
+	assert(DDB.onePerFrame == false and ns.Sort.testOnePerFrame == false, "the one-per-frame switch didn't stick")
+	DDB.onePerFrame, ns.Sort.testOnePerFrame = nil, nil
+	print("tools section OK")
 
--- Debug > Files: the version, a summary, and each expected file loaded or missing (Missing.lua here).
-S.Open("Files")
-assert(S.currentTab == "Files", "Files section didn't open with the debug addon")
-local seen = {}
-for _, t in ipairs(allTexts) do
-	if type(t.text) == "string" then seen[#seen + 1] = Plain(t.text) end
+	-- Debug > Files: the version, a summary, and each expected file loaded or missing (Missing.lua here).
+	S.Open("Files")
+	assert(S.currentTab == "Files", "Files section didn't open with the debug addon")
+	local seen = {}
+	for _, t in ipairs(allTexts) do
+		if type(t.text) == "string" then seen[#seen + 1] = Plain(t.text) end
+	end
+	local function Has(pattern)
+		for _, line in ipairs(seen) do if line:find(pattern) then return true end end
+	end
+	assert(Has("^Disorder 0%.17%.1 %(the version in the %.toc%)$"), "no version line")
+	assert(Has("^1 of 5 files missing%.$"), "no missing summary")
+	assert(Has("^Missing%.lua   missing %(restart the game%)$") and Has("^Ordering%.lua   loaded$"), "file lines wrong")
+	-- Debug: an item the game has locked shows red at once, and the red goes when it unlocks.
+	contents[2].isLocked = true
+	D.lockWatch.scripts.OnEvent(D.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
+	RunTimers()
+	assert(buttons[2].DisorderLockMark and buttons[2].DisorderLockMark.shown, "a locked item isn't red")
+	assert(not (buttons[3].DisorderLockMark and buttons[3].DisorderLockMark.shown), "an unlocked item is red")
+	contents[2].isLocked = nil
+	D.lockWatch.scripts.OnEvent(D.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
+	RunTimers()
+	assert(not buttons[2].DisorderLockMark.shown, "the red stayed after the item unlocked")
+	print("files section OK")
+	print("red overlay on locked items OK")
+	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
+	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
+	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",
+		"the copy box didn't show the text")
+	DisorderItemManagerCopy:Hide()
+	print("copy box OK")
+else
+	print("debug addon sections: skipped (not found at " .. DEBUG .. ")")
 end
-local function Has(pattern)
-	for _, line in ipairs(seen) do if line:find(pattern) then return true end end
-end
-assert(Has("^Disorder 0%.17%.1 %(the version in the %.toc%)$"), "no version line")
-assert(Has("^1 of 5 files missing%.$"), "no missing summary")
-assert(Has("^Missing%.lua   missing %(restart the game%)$") and Has("^Ordering%.lua   loaded$"), "file lines wrong")
--- Debug: an item the game has locked shows red at once, and the red goes when it unlocks.
-contents[2].isLocked = true
-ns.Debug.lockWatch.scripts.OnEvent(ns.Debug.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
-RunTimers()
-assert(buttons[2].DisorderLockMark and buttons[2].DisorderLockMark.shown, "a locked item isn't red")
-assert(not (buttons[3].DisorderLockMark and buttons[3].DisorderLockMark.shown), "an unlocked item is red")
-contents[2].isLocked = nil
-ns.Debug.lockWatch.scripts.OnEvent(ns.Debug.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
-RunTimers()
-assert(not buttons[2].DisorderLockMark.shown, "the red stayed after the item unlocked")
-debugAddon = false
--- Without the debug addon: no red at all.
-contents[2].isLocked = true
-ns.Debug.RefreshLockMarks()
-assert(not buttons[2].DisorderLockMark.shown, "a red overlay without the debug addon")
-contents[2].isLocked = nil
-print("files section OK")
-print("red overlay on locked items OK")
--- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
-ns.Debug.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
-assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",
-	"the copy box didn't show the text")
-DisorderItemManagerCopy:Hide()
-print("copy box OK")
+-- The popup tests below expect edits to sort at once: not on Ordering, which holds them until Apply.
+S.Open("Options")
 
 -- The popup: the levels that apply, most specific first; the winner marked; Add only above it.
 ns.Bags.SpecialBagItem = function() return false end

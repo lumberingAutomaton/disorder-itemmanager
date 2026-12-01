@@ -105,17 +105,5 @@ function Sound.UnmuteItemSounds()
 	C_Timer.After(UNMUTE_DELAY, Release)
 end
 
--- Tools > Mute test (debug addon): mute the item sounds for 15 seconds so the user can move items by hand and hear
--- whether the mute takes. Separates "no MuteSoundFile" from "Forever uses other sound files".
-function Sound.Test()
-	if not MuteSoundFile then
-		ns.Print("MuteSoundFile doesn't exist on this client, so the item sounds can't be muted this way.")
-		return
-	end
-	Hold()
-	ns.Print(("muted %d item sounds for 15s. Move some items by hand: do they still clink?"):format(#ITEM_SOUNDS))
-	C_Timer.After(15, function()
-		Release()
-		ns.Print("mute test over.")
-	end)
-end
+-- For the debug addon's Mute test: mute the item sounds (Hold) and let them go again (Release), and how many.
+Sound.Hold, Sound.Release, Sound.COUNT = Hold, Release, #ITEM_SOUNDS

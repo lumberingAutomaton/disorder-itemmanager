@@ -37,7 +37,8 @@ because several swaps can go out in one frame. Small, and fresh: finish it befor
   wording to match the list; delete `dev/old_rules.lua` and `dev/equivalence_check.lua`. Done 2026-11-28 (PLAN.md), waiting for the
   in-game try.
 - **Phase 3, the debug code into the debug addon.** After group 1, so the final debug tools move once. Then check
-  that without the debug addon, the frame-time tracker doesn't run and no recent sorts are saved.
+  that without the debug addon, the frame-time tracker doesn't run and no recent sorts are saved. Built 2026-11-29 (PLAN.md), waiting for the
+  in-game try.
 - **Phase 3b, simplify** (user, 2026-11-28): after Phase 3, before Phase 6. At least 15% fewer code lines in the
   main addon (comments and blank lines not counted), nothing players use removed. See PLAN.md.
 - **Phase 5, the converter** from the old Sediment save (a dev script).

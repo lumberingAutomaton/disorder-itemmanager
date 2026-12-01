@@ -54,7 +54,7 @@ local function BattlegroundOver()
 end
 AutoSort.BattlegroundOver = BattlegroundOver
 
--- The debug addon's sort trace (Debug.lua, ns.SortTrace). Nothing without it.
+-- The debug addon's sort trace (ns.SortTrace). Nothing without it.
 local function Trace(...)
 	if ns.SortTrace then
 		ns.SortTrace(...)
@@ -81,25 +81,47 @@ local function StopTicker()
 	end
 end
 
+-- Everything auto-sort is waiting for right now, as reasons in words (empty: nothing). The debug addon's Auto-sort
+-- status button shows them too. blocked.battleground is set when one of them is the end of a battleground.
+function AutoSort.Blockers()
+	local blocked = {}
+	local function Add(reason)
+		blocked[#blocked + 1] = reason
+	end
+	if not ready then Add("login grace period") end
+	if ns.Sort.IsRunning() then Add("a sort is running") end
+	-- While Ordering is open, nothing moves until its Apply button (Sort.HoldEdits).
+	if ns.Sort.EditsHeld() then Add("Ordering is open: waiting for Apply") end
+	if InCombatLockdown() then Add("in combat") end
+	if GetCursorInfo() then Add("cursor is holding something") end
+	if BagsOpen() then Add("bags are open") end
+	local busy = BusyWindowOpen()
+	if busy then Add(busy .. " is open") end
+	if BattlegroundOver() then
+		Add("the battleground is over")
+		blocked.battleground = true
+	end
+	if GetTime() - lastBagUpdate < AutoSort.Delay() then
+		Add(("bags changed under %ss ago"):format(AutoSort.Delay()))
+	end
+	return blocked
+end
+
+function AutoSort.IsPending()
+	return pending
+end
+
 local function Check()
 	if not pending then
 		StopTicker()
 		return
 	end
-	-- While Ordering is open, nothing moves until its Apply button (Sort.HoldEdits).
-	if ns.Sort.IsRunning() or InCombatLockdown() or GetCursorInfo() or BagsOpen() or BusyWindowOpen()
-		or ns.Sort.EditsHeld() then
-		return
+	local blocked = AutoSort.Blockers()
+	if blocked.battleground and not bgTraced then
+		Trace("auto-sort waiting: the battleground is over, until you leave it")
 	end
-	if BattlegroundOver() then
-		if not bgTraced then
-			bgTraced = true
-			Trace("auto-sort waiting: the battleground is over, until you leave it")
-		end
-		return
-	end
-	bgTraced = false
-	if GetTime() - lastBagUpdate < AutoSort.Delay() then
+	bgTraced = blocked.battleground or false
+	if #blocked > 0 then
 		return
 	end
 	pending = false
@@ -141,28 +163,3 @@ function AutoSort.OnQuestLogChanged()
 	MakePending()
 end
 
--- What auto-sort is doing or waiting for: the Tools section's Auto-sort status button (debug addon).
-function AutoSort.Status()
-	local reasons = {}
-	if not ready then reasons[#reasons + 1] = "login grace period" end
-	if ns.Sort.IsRunning() then reasons[#reasons + 1] = "a sort is running" end
-	if ns.Sort.EditsHeld() then reasons[#reasons + 1] = "Ordering is open: waiting for Apply" end
-	if InCombatLockdown() then reasons[#reasons + 1] = "in combat" end
-	if BattlegroundOver() then reasons[#reasons + 1] = "the battleground is over" end
-	if GetCursorInfo() then reasons[#reasons + 1] = "cursor is holding something" end
-	if BagsOpen() then reasons[#reasons + 1] = "bags are open" end
-	local busy = BusyWindowOpen()
-	if busy then reasons[#reasons + 1] = busy .. " is open" end
-	local quietFor = GetTime() - lastBagUpdate
-	if quietFor < AutoSort.Delay() then
-		reasons[#reasons + 1] = ("bags changed under %ss ago"):format(AutoSort.Delay())
-	end
-	local S = ns.Sort
-	ns.Print(("auto-sort: sort %s. Blocked by: %s."):format(
-		pending and "pending" or "not pending",
-		#reasons > 0 and table.concat(reasons, ", ") or "nothing"))
-	ns.Print(("last sort: %d moves, %d rounds, %d frames. Total %.1fms = planning %.1fms + swaps %.1fms"
-		.. " (slowest swap %.1fms)."):format(
-		S.lastMoves or 0, S.lastRounds or 0, S.lastFrames or 0, S.lastCpuMs or 0,
-		(S.lastCpuMs or 0) - (S.lastSendMs or 0), S.lastSendMs or 0, S.lastMaxSwapMs or 0))
-end

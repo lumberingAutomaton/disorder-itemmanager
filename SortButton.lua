@@ -143,7 +143,6 @@ function ns.OnSortFinished(success)
 	end
 	shown = nil
 	ns.Popup.OnBagUpdate()
-	ns.Debug.BenchRefresh()
 end
 
 function ns.OnSortStateChanged()
@@ -209,7 +208,6 @@ local function CreateBagButton()
 	end)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	bagButton = b
-	ns.Debug.BenchRefresh() -- put the status text in the bag from the start, if it's on
 end
 
 -- At login: take over the sort button and add the gear.

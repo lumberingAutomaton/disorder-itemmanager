@@ -5,7 +5,13 @@ local ns = {}
 assert(loadfile("Text.lua"))("Disorder_ItemManager", ns)
 
 local files = { "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua", "Overlays.lua",
-	"Popup.lua", "Ordering.lua", "Options.lua", "History.lua", "Debug.lua", "SortButton.lua", "Core.lua" }
+	"Popup.lua", "Ordering.lua", "Options.lua", "History.lua", "SortButton.lua", "Core.lua" }
+-- The debug addon's files too, when its repo is checked out beside this one.
+local DEBUG = (os.getenv("DISORDER_DEBUG") or "../disorder-itemmanager-debug") .. "/"
+for _, file in ipairs({ "Debug.lua", "Bench.lua" }) do
+	local f = io.open(DEBUG .. file)
+	if f then f:close() files[#files + 1] = DEBUG .. file end
+end
 local used, problems = {}, {}
 for _, file in ipairs(files) do
 	local f = assert(io.open(file))
