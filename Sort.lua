@@ -266,6 +266,32 @@ local function PlanTargets(slots)
 	return targets
 end
 
+-- The layout the sort is heading for in the normal bags, without moving anything (the Ordering's Your Bags panel):
+-- per slot, in on-screen order, the item it will hold, or nil. The real stacks of each item are handed out in their
+-- current order; merging and restacking aren't shown.
+function Sort.Preview()
+	local main = {}
+	for _, s in ipairs(ns.Bags.Read()) do
+		if s.zone == "main" then
+			main[#main + 1] = s
+		end
+	end
+	local targets = PlanTargets(main)
+	local stacks = {}
+	for _, s in ipairs(main) do
+		if s.item then
+			stacks[s.item.sig] = stacks[s.item.sig] or {}
+			table.insert(stacks[s.item.sig], s.item)
+		end
+	end
+	local out = {}
+	for p = 1, #main do
+		local sig = targets[p]
+		out[p] = sig and stacks[sig] and table.remove(stacks[sig], 1) or nil
+	end
+	return out, #main
+end
+
 -- Items kept out of special bags ("Keep in my normal bags") that are in one move to empty normal-bag
 -- slots; placement then puts them in their place. Plain moves into empty slots, one round. If the normal bags
 -- are full, the rest stay where they are until there's room.

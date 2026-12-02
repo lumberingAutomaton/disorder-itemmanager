@@ -987,6 +987,31 @@ if bag3Mining then
 	print("profession bag: still sorted inside")
 end
 
+-- Sort.Preview, the Ordering's Your Bags: after a change to the order, the preview shows, slot by slot, the item the
+-- sort then puts there (from settled bags, so no merges are pending).
+do
+	Run(true)
+	local keep = ns.Rules.CopyOrder()
+	local list = ns.Rules.CopyOrder()
+	for i, e in ipairs(list) do if e.divider then table.remove(list, i) break end end
+	table.insert(list, 1, { divider = true }) -- the Empty Space to the top: everything packs to the bottom
+	ns.Rules.SetOrder(list)
+	local pv = ns.Sort.Preview()
+	Run(false)
+	local i, checked = 0, 0
+	for _, sl in ipairs(ns.Bags.Read()) do
+		if sl.zone == "main" then
+			i = i + 1
+			local want, got = pv[i] and pv[i].sig or "-", sl.item and sl.item.sig or "-"
+			assert(want == got, ("preview slot %d: %s, the sort put %s"):format(i, want, got))
+			checked = checked + 1
+		end
+	end
+	ns.Rules.SetOrder(keep)
+	Run(true)
+	print(("preview: %d slots shown as the sort then left them"):format(checked))
+end
+
 -- A button sort cut short by combat (user, 2026-12-01): it stops at once, says nothing, and finishes by itself
 -- once combat is over.
 do

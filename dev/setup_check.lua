@@ -297,9 +297,9 @@ for i, it in ipairs(contents) do
 end
 assert(Choices() == "" and P.widenLabel.text == "", "a group row offered choices, or the notice stayed")
 
--- Dragging. The list's top is at y = 600 in the mock, rows 20 apart; a drop at y = 600 - 20 * slot lands in
--- that slot (0 = above the first row). A press on a row drags once the mouse moves; the release ends it
--- wherever the mouse is. The dragged row is dimmed and hover glow is off.
+-- Dragging. The list's top is at y = 600 in the mock; entries are 18 tall with 8-pixel gaps (a gap above the first
+-- too), so the line for slot k (0 = above the first entry) is at y = 600 - (26 * k + 4). A press on a row drags
+-- once the mouse moves; the release ends it wherever the mouse is. The dragged row is dimmed and hover glow is off.
 local cursorY = 600
 GetCursorPosition = function() return 0, cursorY end
 local mouseDown = false
@@ -311,7 +311,7 @@ local function Drag(id, slot)
 	row.scripts.OnMouseDown(row, "LeftButton")
 	P.scripts.OnUpdate(P)
 	assert(not P.dropLine.shown, "a drag started before the mouse moved")
-	cursorY = 600 - 20 * slot
+	cursorY = 600 - (26 * slot + 4)
 	P.scripts.OnUpdate(P)
 	P.scripts.OnUpdate(P)
 	assert(P.dropLine.shown, "no drop line while dragging")

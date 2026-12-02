@@ -30,8 +30,9 @@ addon too when its repo is beside this one.
 ## Working with the user
 
 - Build or change something only on a clear yes to that proposal; a "yes" may be answering a different question.
-- Commit only when the user says so. Branches aren't used: work goes on `main`. Commit messages end with the
-  Co-Authored-By line.
+- Commit only when the user says so. Work goes on `main`, except a big redesign, which gets its own branch (the
+  Ordering redesign is on `redesign`), merged when the user says. The game runs whatever branch the folder has checked
+  out. Commit messages end with the Co-Authored-By line.
 - Only the game can confirm a change: the user tries it in game. A /reload picks up any change, new files and new
   saved variables included (Forever; see docs/NOTES.md). Their saves (and the debug addon's sort trace) are
   written on /reload or logout, in the game's `WTF/Account/<account>/SavedVariables/`: read the trace there when

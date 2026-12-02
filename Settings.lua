@@ -18,7 +18,7 @@ local Print = function(msg) ns.Print(msg) end
 -- Layout like WoW's own Options window: a section list on the left (grouped), the selected section's settings on
 -- the right under its name. A list scales to any
 -- number of sections, where a row of tabs ran out of width at five.
-local WIDTH, HEIGHT = 760, 680 -- was 600x520, then 760x600: the Order list barely fit (user, 2026-11-25)
+local WIDTH, HEIGHT = 1190, 760 -- for Ordering's Your Bags panel and roomier entries (redesign, 2026-12-01); was 760x680
 local NAV_W = 140                         -- the section list
 local CONTENT_X = NAV_W + 24              -- where the settings pane starts
 local CONTENT_W = WIDTH - CONTENT_X - 14  -- the settings pane's width

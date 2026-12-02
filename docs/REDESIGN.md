@@ -1,7 +1,9 @@
 # Redesign: Ordering by drag and drop
 
-Agreed with the user, 2026-12-01. Not built yet: next is a clickable mockup to try the open questions, then the
-build. The model underneath (the Ordering as a list of entries, the Empty Space, the partial order, how an item
+Agreed with the user, 2026-12-01, and tried in a clickable mockup. Being built on the `redesign` branch, in stages:
+1. the core beside what exists: Your Bags (VirtualBag.lua, from Sort.Preview), dragging onto the list, zones, group
+   colours (built 2026-12-01, to try in game); 2. the switch: nothing moves while the window is open, auto-sort only,
+   and the removals; 3. Undo, Hold out, the first run, the help text; then Phase 3b. The model underneath (the Ordering as a list of entries, the Empty Space, the partial order, how an item
 finds its place) doesn't change; this is the experience on top of it.
 
 ## Why
@@ -44,9 +46,15 @@ The whole explanation should be three lines:
   that choice would cover.
 - **Items with nothing to add don't lift.** When no level would move the item (it has its own entry, say), it
   doesn't drag, and its tooltip says why ("It has its own entry: move that in the list").
-- **Zones open after a short rest** (user, 2026-12-01: 0.5 s; 1 s was too long). While dragging you only see where the item would
+- **Zones open after a short rest** (user, 2026-12-01: 0.4 s in game; 1 s, 0.5 s too long, 0.3 s too short). While dragging you only see where the item would
   go, a line between entries or an outline on one; the line fills over the wait. Moving on restarts it, and letting
   go before the zones open adds nothing. Passing over the list shouldn't pop zones open and shift it.
+- **In game, the zones are a small vertical menu right beside the pointer** (user, 2026-12-01, like a context
+  menu), the first choice level with it, most specific first, kind dimmed on the right; this replaces the 1-to-6
+  grid layouts. A panel under the spot covered the next entries and trapped the mouse; pushing the list apart
+  would make it jump. Only the menu itself holds the spot, so moving down the list moves on. Started simple: if
+  reaching lower choices loses the spot, add an aiming triangle (hold the spot while the pointer heads for the
+  menu), and flip the menu left near the screen's right edge.
 - **Zones stay open while you reach them.** Zones for an entry open below it; they stay while the pointer is on
   that entry, the zones, or the margin between, or they flip to "new entry" as you approach (found in the mockup).
 - **Group colours.** Each entry has a colour, shown on its list entry and as a ring around its items in the virtual

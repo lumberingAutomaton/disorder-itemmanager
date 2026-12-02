@@ -19,6 +19,7 @@ ns.TEXT = {
 	SavedRules = "History",        -- the list of saves, and its section
 	KeptSave = "Pinned",           -- a save that stays at the top and is never dropped
 	OrderSection = "Ordering",     -- the settings section where rules are arranged (it replaced Weights and Setup)
+	VirtualBag = "Your Bags",      -- Ordering's panel: your bags as the order sorts them, where items are dragged from
 	LootGap = "Empty Space",       -- the gap where new loot lands; its number is the old "sink line" (user, 2026-11-25)
 	SaveInUse = "Active",          -- the save holding the rules in use
 	SaveBefore = "Previous",       -- the newest save that isn't the rules in use: what you'd roll back to

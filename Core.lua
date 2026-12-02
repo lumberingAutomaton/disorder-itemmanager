@@ -14,7 +14,8 @@ local Print = ns.Print
 -- Every file the addon expects, in .toc order. Each marks itself in ns.loadedFiles as it loads; the login
 -- check and the Debug > Files section compare the two (dev/files_check.lua keeps this list equal to the .toc).
 ns.FILES = { "Text.lua", "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua",
-	"Overlays.lua", "Popup.lua", "Ordering.lua", "Options.lua", "History.lua", "SortButton.lua", "Core.lua" }
+	"Overlays.lua", "Popup.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua",
+	"Core.lua" }
 ns.ADDON = ADDON
 
 -- The addon's insides, for the debug addon (Disorder_ItemManager_Debug), which loads after it and adds its tools from

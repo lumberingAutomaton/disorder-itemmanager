@@ -14,6 +14,7 @@ Settings.lua
 Overlays.lua
 Popup.lua
 Ordering.lua
+VirtualBag.lua
 Options.lua
 History.lua
 SortButton.lua

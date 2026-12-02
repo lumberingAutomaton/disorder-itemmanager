@@ -26,7 +26,16 @@ local Order = {}
 ns.Order = Order
 local N, B, L = ns.Noun, ns.Btn, ns.L -- nouns, button names in sentences, plain words (see Text.lua)
 
-local ROW_HEIGHT = 20
+-- Entries with gaps between them (user, 2026-12-01: adding to an entry and adding between entries were hard to tell
+-- apart): on an entry adds to it, in a gap makes a new entry there. A gap above the first entry too.
+local ROW_HEIGHT = 18 -- 24 left room inside each entry on top of the gap: double-spaced (in game, 2026-12-01)
+local ROW_GAP = 8
+local ROW_STEP = ROW_HEIGHT + ROW_GAP
+
+-- The y offset of the line in the gap above shown row `slot + 1` (slot 0: above the first, n: below the last).
+local function LineY(slot)
+	return -(slot * ROW_STEP + ROW_GAP / 2)
+end
 local SIDE_W = 206 -- the column right of the list: the Select Mode button and the selected row's widen choices
 local DRAG_START = 5 -- pixels the mouse moves, pressed on a row, before it drags
 local GAP_ID = "gap" -- the Empty Space row's id
@@ -192,7 +201,7 @@ local function DropSlot()
 	if not top then
 		return nil
 	end
-	local slot = math.floor((top - y) / ROW_HEIGHT + 0.5)
+	local slot = math.floor((top - y - ROW_GAP / 2) / ROW_STEP + 0.5)
 	return math.max(0, math.min(pane.visualCount or 0, slot))
 end
 
@@ -205,8 +214,8 @@ local function DragUpdate()
 	local slot = DropSlot()
 	if slot then
 		pane.dropLine:ClearAllPoints()
-		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, -slot * ROW_HEIGHT + 2)
-		pane.dropLine:SetPoint("RIGHT", child, "RIGHT", 0, 0)
+		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(slot) + 1)
+		pane.dropLine:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(slot) + 1)
 		pane.dropLine:Show()
 	end
 	local _, y = GetCursorPosition()
@@ -417,7 +426,7 @@ end
 local function ScrollTo(id)
 	for r, row in ipairs(rows) do
 		if row:IsShown() and row.id == id then
-			local rowTop, view = (r - 1) * ROW_HEIGHT, pane.scroll:GetHeight()
+			local rowTop, view = (r - 1) * ROW_STEP + ROW_GAP, pane.scroll:GetHeight()
 			local cur = pane.scroll:GetVerticalScroll()
 			if rowTop < cur then
 				pane.scroll:SetVerticalScroll(rowTop)
@@ -644,6 +653,17 @@ local function Row(i)
 			DragStop()
 		end
 	end)
+	-- Hovering an entry brightens its items' run in Your Bags.
+	row:SetScript("OnEnter", function(self)
+		if ns.VirtualBag then
+			ns.VirtualBag.SetHot(self.position)
+		end
+	end)
+	row:SetScript("OnLeave", function()
+		if ns.VirtualBag then
+			ns.VirtualBag.SetHot(nil)
+		end
+	end)
 	rows[i] = row
 	return row
 end
@@ -652,12 +672,14 @@ function Order.Build(page, width)
 	pane = page
 	Order.pane = page -- for dev/setup_check.lua
 	pane.refreshers = pane.refreshers or {}
-	local columnX = width - SIDE_W
+	-- Your Bags (VirtualBag.lua) along the right edge; the list and its column left of it.
+	local bagW = ns.VirtualBag and ns.VirtualBag.WIDTH or 0
+	local columnX = width - SIDE_W - bagW
 	listW = columnX - 34
 
 	pane.help = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	pane.help:SetPoint("TOPLEFT", 4, 0)
-	pane.help:SetPoint("RIGHT", -8, 0)
+	pane.help:SetPoint("RIGHT", -8 - bagW, 0)
 	pane.help:SetJustifyH("LEFT")
 	pane.help:SetText("Top to bottom, the way your bags sort. Drag a row to move it; click one to outline its items "
 		.. "in your bags. Put the " .. N("LootGap") .. " where new loot should land; whatever isn't set yet stays next "
@@ -668,7 +690,7 @@ function Order.Build(page, width)
 	-- "N items in your bags aren't ordered yet", orange; its space is always kept, so nothing below shifts.
 	pane.unset = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	pane.unset:SetPoint("TOPLEFT", pane.help, "BOTTOMLEFT", 0, -10)
-	pane.unset:SetPoint("RIGHT", -8, 0)
+	pane.unset:SetPoint("RIGHT", -8 - bagW, 0)
 	pane.unset:SetHeight(16)
 	pane.unset:SetJustifyH("LEFT")
 	pane.unset:SetTextColor(UNSET_COLOR[1], UNSET_COLOR[2], UNSET_COLOR[3])
@@ -684,6 +706,15 @@ function Order.Build(page, width)
 	pane.dropLine:SetHeight(3)
 	pane.dropLine:SetColorTexture(1, 0.9, 0.3, 1)
 	pane.dropLine:Hide()
+	-- A drag from Your Bags: the gold that fills along the line (or under an entry) while the zones get ready.
+	pane.armBar = child:CreateTexture(nil, "OVERLAY", nil, 7)
+	pane.armBar:SetHeight(3)
+	pane.armBar:SetColorTexture(1, 0.82, 0, 1)
+	pane.armBar:Hide()
+	pane.gapBand = child:CreateTexture(nil, "BACKGROUND") -- the gap under the mouse, lit: a new entry goes here
+	pane.gapBand:SetHeight(ROW_GAP)
+	pane.gapBand:SetColorTexture(1, 0.82, 0, 0.18)
+	pane.gapBand:Hide()
 
 	-- Right of the list: the Select Mode button, then the selected row's widen choices ("Sort Mageweave Cloth as:"
 	-- and a button for each), or a one-off notice.
@@ -725,6 +756,10 @@ function Order.Build(page, width)
 	pane.fresh:SetScript("OnClick", function()
 		StaticPopup_Show("DISORDER_ITEMMANAGER_START_FRESH")
 	end)
+
+	if ns.VirtualBag then
+		ns.VirtualBag.Build(pane)
+	end
 end
 
 -- Drawing ------------------------------------------------------------------------------------------------
@@ -773,7 +808,7 @@ function Order.Refresh()
 		row.above, row.visual = aboveId, k
 		aboveId = s.ghost and s.ghost.id or RowId(s.entry)
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 0, -(k - 1) * ROW_HEIGHT)
+		row:SetPoint("TOPLEFT", 0, -(ROW_GAP + (k - 1) * ROW_STEP))
 		row:Show()
 		row:SetAlpha(1)
 		row.label:ClearAllPoints()
@@ -834,7 +869,7 @@ function Order.Refresh()
 		rows[r]:Hide()
 		rows[r].id, rows[r].ghost = nil, nil
 	end
-	child:SetHeight(k * ROW_HEIGHT + 4)
+	child:SetHeight(k * ROW_STEP + ROW_GAP + 4)
 	pane.rowCount, pane.visualCount, pane.realBefore = position, k, realBefore
 	-- Bring the selected row into view after a pick or a move.
 	if scrollToSelected and selected then
@@ -868,6 +903,87 @@ function Order.Refresh()
 	if Shown() then
 		ns.Overlays.SetHighlight(true, Focus) -- orange: not set yet; gold: the selected row's items
 	end
+	if ns.VirtualBag then
+		ns.VirtualBag.Refresh()
+	end
+end
+
+-- For Your Bags (VirtualBag.lua) --------------------------------------------------------------------------
+
+-- What a drag from Your Bags is over in the list: the middle of an entry (add to it), or between entries (a new
+-- entry after `at` of them). nil off the list.
+function Order.TargetAt()
+	if not pane or not pane.scroll:IsMouseOver() then
+		return nil
+	end
+	local _, y = GetCursorPosition()
+	y = y / child:GetEffectiveScale()
+	local top = child:GetTop()
+	if not top then
+		return nil
+	end
+	local d = top - y - ROW_GAP -- from the first entry's top
+	local k = math.floor(d / ROW_STEP) + 1
+	local within = d - (k - 1) * ROW_STEP
+	local row = d >= 0 and rows[k]
+	local n = pane.visualCount or 0
+	if row and row:IsShown() and k <= n and within < ROW_HEIGHT then
+		if row.id and row.id ~= GAP_ID and not row.ghost then
+			return { type = "onto", pos = row.position, row = row }
+		end
+		local slot = within < ROW_HEIGHT / 2 and k - 1 or k -- the Empty Space or a removed row: the nearer gap
+		return { type = "gap", at = RealSlot(slot), visual = slot }
+	end
+	local slot = math.max(0, math.min(n, d < 0 and 0 or k)) -- the gap below entry k (or above the first)
+	return { type = "gap", at = RealSlot(slot), visual = slot }
+end
+
+-- Show where a drag would land (nil hides it): a faint line between entries, or the entry lit; `filled` (0 to 1) is
+-- how far the gold has filled toward the zones opening.
+function Order.ShowTarget(t, filled)
+	if not pane then
+		return
+	end
+	pane.dropLine:Hide()
+	pane.dropLine:SetAlpha(1)
+	pane.armBar:Hide()
+	pane.gapBand:Hide()
+	for _, row in ipairs(rows) do
+		row:UnlockHighlight()
+	end
+	if not t then
+		ShowBagHover()
+		return
+	end
+	pane.armBar:ClearAllPoints()
+	if t.type == "gap" then
+		pane.dropLine:ClearAllPoints()
+		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(t.visual) + 1)
+		pane.dropLine:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(t.visual) + 1)
+		pane.dropLine:SetAlpha(0.35)
+		pane.dropLine:Show()
+		pane.armBar:SetPoint("TOPLEFT", pane.dropLine, "TOPLEFT")
+		pane.gapBand:ClearAllPoints()
+		pane.gapBand:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(t.visual) + ROW_GAP / 2)
+		pane.gapBand:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(t.visual) + ROW_GAP / 2)
+		pane.gapBand:Show()
+	else
+		t.row:LockHighlight()
+		pane.armBar:SetPoint("BOTTOMLEFT", t.row, "BOTTOMLEFT")
+	end
+	pane.armBar:SetWidth(math.max(1, listW * (filled or 0)))
+	pane.armBar:Show()
+end
+
+-- The order changed from Your Bags: as for any edit here.
+function Order.Changed()
+	AfterChange()
+	Order.Refresh()
+end
+
+-- Your Bags' item under the mouse (bag, slot), or nil: light up the entry that sorts it.
+function Order.HoverBagSlot(bag, slot)
+	OnHover(bag, slot)
 end
 
 -- The settings window shows the section: open the bags (the outlines are the point) and draw.
