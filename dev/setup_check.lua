@@ -1,6 +1,7 @@
--- Clicks through the settings against mocked frames (no game needed): the Order section (the first layout,
--- Start Fresh, rows, outlines, moving rows and the Empty Space, unset items, x with Undo, Select Mode and widen,
--- drag and drop), History, Options (Profession Bags, Class Bags), Debug > Files and the popup.
+-- Clicks through the settings against mocked frames (no game needed): the window (opening closes the bags, nothing
+-- sorts while it's open, closing tells auto-sort), the Order section (the first layout, Start Fresh, rows, moving rows
+-- and the Empty Space, unset items, x with Undo, hovering Your Bags), History, Options (Profession Bags, Class Bags)
+-- and the debug addon's sections. Your Bags itself isn't loaded here (TODO.md, step 3).
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
 
@@ -79,9 +80,11 @@ end
 UIParent, GameTooltip = NewObj(), NewObj()
 UISpecialFrames, StaticPopupDialogs = {}, {}
 for _, f in ipairs({ "GameTooltip_SetTitle", "GameTooltip_AddNormalLine", "GameTooltip_Hide", "StaticPopup_Show",
-	"hooksecurefunc", "OpenAllBags", "PlaySound" }) do
+	"hooksecurefunc", "PlaySound" }) do
 	_G[f] = function() end
 end
+local bagsClosed = 0 -- the window closes the real bags when it opens
+CloseAllBags = function() bagsClosed = bagsClosed + 1 end
 tinsert, date, unpack = table.insert, os.date, table.unpack
 strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
 InCombatLockdown = function() return false end
@@ -151,28 +154,24 @@ ns.Bags = {
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
 	SpecialBags = function() return {} end, KeepOutRules = function() return {} end, FillSpecialBags = function() return true end,
 }
--- Sorts started; and Ordering's hold (nothing moves until Apply while it shows, like Sort.lua).
-local sorts, held, unapplied = 0, false, false
-ns.Sort = { Start = function() sorts, unapplied = sorts + 1, false end, Cancel = function() ns.cancelled = true end,
-	StartSoon = function(now)
-		if held and not now then unapplied = true return end
-		sorts, unapplied = sorts + 1, false
-	end,
-	Apply = function() ns.Sort.StartSoon(true) end,
-	HoldEdits = function(on) held = on end, EditsHeld = function() return held end,
-	Unapplied = function() return unapplied end,
+-- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
+local sorts = 0
+ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.cancelled = true end,
 	IsRunning = function() return false end,
 	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end,
-	LANE_KINDS = { "auto", "hurry", "edit", "button" }, LANES = { auto = 6, hurry = 6, edit = 6, button = 6 },
+	LANE_KINDS = { "auto", "hurry" }, LANES = { auto = 6, hurry = 6 },
 	Watch = function() end }
 ns.Sort.Lanes = function(kind) return ns.Sort.testLanes and ns.Sort.testLanes[kind] or ns.Sort.LANES[kind] end
 ns.Sort.OnePerFrame = function()
 	if ns.Sort.testOnePerFrame ~= nil then return ns.Sort.testOnePerFrame end
 	return true
 end
-ns.Popup = { Refresh = function() end, Open = function() ns.popupOpened = true end, Close = function() end }
+-- Auto-sort is told when the window opens and closes.
+local windowOpened, windowClosed = 0, 0
 ns.AutoSort = { Resume = function() end, Delay = function() return 1.1 end,
-	Blockers = function() return { "bags are open" } end, IsPending = function() return true end }
+	Blockers = function() return { "bags are open" } end, IsPending = function() return true end,
+	WindowOpened = function() windowOpened = windowOpened + 1 end,
+	WindowClosed = function() windowClosed = windowClosed + 1 end }
 C_AddOns = {}
 -- (Sediment.lua isn't loaded here: its file list, as it would be with one file missing.)
 ns.FILES = { "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "Missing.lua" }
@@ -196,7 +195,7 @@ ContainerFrameCombinedBags = NewObj()
 ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(buttons) end
 ContainerFrameCombinedBags.UpdateItems = function() end
 
-for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Overlays.lua", "Ordering.lua", "Options.lua",
+for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "Options.lua",
 	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -219,23 +218,30 @@ local function AddOnTop(kind, key)
 end
 local function Weight(it) return (W.Resolve(it)) end
 
--- A new user clicks the gear: the settings open at Ordering, and with nothing ordered yet the default order is
--- laid out by itself (no welcome screen): a Created entry, Combined Backpack on, the bags sorted, Select Mode on.
-local sortsBefore = sorts
+-- A new user clicks the gear: the settings open at Ordering and the real bags close; with nothing ordered yet the
+-- default order is laid out by itself (no welcome screen): a Created entry, Combined Backpack on. Nothing sorts while
+-- the window is open (the redesign, step 2).
 S.OpenDefault()
 RunTimers()
 local P = ns.Order.pane
 assert(DisorderItemManagerSettings.shown and S.currentTab == "Order", "the gear didn't open Ordering")
+assert(bagsClosed == 1 and windowOpened == 1, "opening the window didn't close the bags, or didn't tell auto-sort")
 assert(DisorderItemManagerDB.laidOut, "the first open wasn't remembered")
--- Nothing moves until Apply (user, 2026-11-28): the layout waits for it, and Apply sorts.
-assert(held and sorts == sortsBefore and P.apply.enabled, "the first layout sorted without Apply, or Apply is off")
-Click(P.apply)
-assert(sorts == sortsBefore + 1 and not P.apply.enabled, "Apply didn't sort, or stayed on with nothing to apply")
+assert(sorts == 0, "the first layout sorted with the window open")
 assert(W.History()[1] and W.History()[1].kind == "created", "Start Fresh didn't add a Created entry")
 assert(cvars.combinedBags == "1", "Start Fresh didn't turn on Combined Backpack")
-assert(Plain(P.widenLabel.text):find("Combined Backpack"), "no notice on the page")
+assert(Plain(P.notice.text):find("Combined Backpack"), "no notice on the page")
 assert(not ns.lastPrint, "a notice in chat: it belongs on the page (user, 2026-12-01)")
-assert(ns.Overlays.IsSelecting() and P.pick.text == "Select Mode: On", "Select Mode isn't on once the list shows")
+-- The Sort Order box with its own short help (the layout pass, 2026-12-02); Select Mode, Apply and the "Sort X as"
+-- column are gone, and so is the "not ordered yet" line.
+assert(P.listBox and P.listBox.title.text == "Sort Order", "no Sort Order box")
+assert(Plain(P.help.text) == "Drag an entry up or down to move it.\nEntries above Free Space fill your bags from the "
+	.. "top.\nEntries below Free Space fill them from the bottom.", "help: " .. P.help.text)
+-- Start Fresh sits in the header row, top right, above the page (2026-12-02), not under the list.
+assert(P.fresh.lastPoint[1] == "BOTTOMRIGHT" and P.fresh.lastPoint[3] == "TOPRIGHT" and P.fresh.lastPoint[5] > 0,
+	"Start Fresh isn't in the header")
+assert(not P.unset, "the not-ordered-yet line is still there")
+assert(not P.pick and not P.apply and not P.widen and not P.widenLabel, "Select Mode, Apply or the Sort X as column is still there")
 local function OrderRows()
 	local list = {}
 	for _, f in ipairs(allFrames) do
@@ -251,11 +257,6 @@ local function RowIds()
 end
 local function RowById(id)
 	for _, r in ipairs(OrderRows()) do if r.id == id then return r end end
-end
-local function Choices()
-	local labels = {}
-	for _, b in ipairs(P.widen) do if b.shown then labels[#labels + 1] = b.text end end
-	return table.concat(labels, "|")
 end
 -- Start Fresh's order: Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear, the Empty Space, Weapon,
 -- Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet.
@@ -277,25 +278,15 @@ LongerOrder()
 local FRESH = "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 gap class:2 class:4 "
 	.. "class:7 class:15 flag:gray"
 assert(RowIds() == FRESH, "longer order rows: " .. RowIds())
-assert(P.unset.text == "" and P.unset.shown, "the not-set line should be empty but kept")
+-- Clicking an entry does nothing now (selection went with the outlines and the Sort X as column).
+assert(not RowById("class:7").scripts.OnClick, "entries still take clicks")
 
--- Click Trade Goods: its items are outlined gold, nothing else; a group has nothing to widen to.
-local function Gold(i)
-	local m = buttons[i].DisorderMark
-	return m and m.shown and m.tint.color and m.tint.color[2] == 0.85
-end
-local function Orange(i)
-	local m = buttons[i].DisorderMark
-	return m and m.shown and m.tint.color and m.tint.color[2] == 0.5
-end
-Wait(1)
-Click(RowById("class:7"))
-for i, it in ipairs(contents) do
-	if it then
-		assert((Gold(i) and true or false) == (it.classID == 7), "item " .. it.itemID .. " gold: " .. tostring(Gold(i)))
-	end
-end
-assert(Choices() == "" and P.widenLabel.text == "", "a group row offered choices, or the notice stayed")
+-- Hovering an item in Your Bags lights up the entry that sorts it (Order.HoverBagSlot); the Empty Space for an item
+-- not ordered yet.
+ns.Order.HoverBagSlot(0, 2) -- 2589, Trade Goods/Cloth: Trade Goods sorts it
+assert(RowById("class:7").locked and not RowById("class:4").locked, "hover didn't light up the Trade Goods row")
+ns.Order.HoverBagSlot(nil)
+assert(not RowById("class:7").locked, "the row stayed lit after the mouse left")
 
 -- Dragging. The list's top is at y = 600 in the mock; entries are 18 tall with 8-pixel gaps (a gap above the first
 -- too), so the line for slot k (0 = above the first entry) is at y = 600 - (26 * k + 4). A press on a row drags
@@ -324,18 +315,13 @@ local function Drag(id, slot)
 		assert((r.alpha or 1) == 1 and (r:GetHighlightTexture().alpha or 1) == 1, "a row stayed dimmed or without glow")
 	end
 end
--- Trade Goods above Armor (slot 9: between Weapon and Armor), by the row; the bags sort.
+-- Trade Goods above Armor (slot 9: between Weapon and Armor), by the row; nothing sorts.
 Wait(1)
-sortsBefore = sorts
 Drag("class:7", 9)
 assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 gap class:2 class:7 "
 	.. "class:4 class:15 flag:gray", "Trade Goods above Armor: " .. RowIds())
-assert(sorts == sortsBefore and P.apply.enabled and RowById("class:7").selected.shown,
-	"a drop sorted without Apply, or didn't select the row")
+assert(sorts == 0, "a drop sorted with the window open")
 assert(Weight(contents[2]) < Weight(contents[15]), "trade goods don't sort before armor")
--- A click right after the drop is the release, not a click.
-Click(RowById("class:4"))
-assert(RowById("class:7").selected.shown, "the click ending a drag selected another row")
 
 -- The Empty Space drags like any row: below Weapon, weapons float; to the top, everything sinks.
 Drag("gap", 9)
@@ -349,28 +335,21 @@ local before = RowIds()
 Drag("gap", 1) -- just below itself: no move
 assert(RowIds() == before, "a drop next to the row itself moved it")
 
--- A new kind of item turns up: unset, outlined orange, attached to the Empty Space, counted in the top line;
--- selecting the Empty Space outlines it gold.
+-- A new kind of item turns up: not ordered yet, attached to the Empty Space; hovering it lights up the Empty Space.
 contents[#contents] = Item(9000, 9, 0) -- a Recipe in the last (empty) slot
 ns.Order.OnBagUpdate()
-Wait(1)
-Click(RowById("item:6948"))
-assert(Orange(#contents), "the unset item isn't outlined orange")
-assert(Plain(P.unset.text) == "1 item in your bags isn't ordered yet.", "top line: " .. P.unset.text)
-Wait(1)
-Click(RowById("gap"))
-assert(Gold(#contents), "selecting the Empty Space doesn't outline the unset item")
 assert(Weight(contents[#contents]) >= W.EmptySpace() and Weight(contents[#contents]) < Weight(contents[2]),
 	"with the Empty Space at the top, unset items should sit just below it")
+ns.Order.HoverBagSlot(0, #contents)
+assert(RowById("gap").locked, "hovering an unset item didn't light up the Empty Space")
+ns.Order.HoverBagSlot(nil)
 
 -- x removes a row: it stays greyed in place with Undo, even when the list changes, until the section closes; the
--- rule is gone and the bags sort. Undo puts it back right below the row that was above it.
+-- rule is gone and nothing sorts. Undo puts it back right below the row that was above it.
 local orderBefore = RowIds()
 Wait(1)
-sortsBefore = sorts
 Click(RowById("class:7").remove)
-assert(not HasRule("class", 7) and sorts == sortsBefore and P.apply.enabled,
-	"x didn't remove the rule, or sorted without Apply")
+assert(not HasRule("class", 7) and sorts == 0, "x didn't remove the rule, or sorted with the window open")
 local ghostRow
 for _, r in ipairs(OrderRows()) do if r.ghost then ghostRow = r end end
 assert(ghostRow and ghostRow.undo.shown and not ghostRow.remove.shown, "no greyed row with Undo")
@@ -398,58 +377,6 @@ assert(RowIds():find("^" .. above:gsub("%p", "%%%0") .. " class:7 "), "Undo didn
 LongerOrder()
 assert(RowIds() == FRESH, "longer order again: " .. RowIds())
 
--- Select Mode (on since the list showed): hovering a bag item lights up the row that sorts it; a click adds
--- the item's row right above that row, selected, with its widen choices on the right; hovering a choice
--- outlines what it would cover; choosing swaps the row in place.
-local function SlotEnter(i) buttons[i].DisorderSelect.scripts.OnEnter(buttons[i].DisorderSelect) end
-local function SlotLeave(i) buttons[i].DisorderSelect.scripts.OnLeave(buttons[i].DisorderSelect) end
-local function SlotClick(i, button) buttons[i].DisorderSelect.scripts.OnClick(buttons[i].DisorderSelect, button) end
-SlotEnter(2) -- 2589, Trade Goods/Cloth: Trade Goods sorts it
-assert(RowById("class:7").locked and not RowById("class:4").locked, "hover didn't light up the Trade Goods row")
-SlotLeave(2)
-assert(not RowById("class:7").locked, "the row stayed lit after the mouse left")
-SlotEnter(#contents) -- the unset Recipe: the Empty Space
-assert(RowById("gap").locked, "hovering an unset item didn't light up the Empty Space")
-SlotLeave(#contents)
-sortsBefore = sorts
-SlotClick(2)
-assert(not ns.popupOpened, "a pick opened the popup")
-assert(RowIds():find("item:2589 class:7", 1, true), "the pick isn't right above Trade Goods: " .. RowIds())
-assert(RowById("item:2589").selected.shown and sorts == sortsBefore and P.apply.enabled,
-	"the new row isn't selected, or it sorted without Apply")
-Click(P.apply)
-assert(sorts == sortsBefore + 1, "Apply after picks didn't sort once")
-assert(Choices() == "Trade Goods/Cloth|Trade Goods", "widen choices: " .. Choices())
-assert(Plain(P.widenLabel.text) == "Sort item2589 as:", "widen heading: " .. P.widenLabel.text)
-P.widen[1].scripts.OnEnter(P.widen[1])
-for i, it in ipairs(contents) do
-	if it then
-		assert((Gold(i) and true or false) == (it.subKey == "7:5"), "hover outline wrong for item " .. it.itemID)
-	end
-end
-P.widen[1].scripts.OnLeave(P.widen[1])
-Click(P.widen[1])
-assert(not HasRule("item", 2589) and HasRule("subclass", "7:5"), "widening didn't swap the rule")
-assert(RowIds():find("subclass:7:5 class:7", 1, true), "the Cloth row didn't take the item's place: " .. RowIds())
-assert(Choices() == "Trade Goods", "a group/part row should offer its group: " .. Choices())
-SlotClick(14) -- 2000, BoE chest: a flag choice too
-assert(Choices():find("BoE Gear", 1, true), "flag choice missing: " .. Choices())
--- Any item row can widen, not just the last pick: the Hearthstone's row.
-Wait(1)
-Click(RowById("item:6948"))
-assert(Choices() == "Miscellaneous/sub15:0|Miscellaneous", "Hearthstone row choices: " .. Choices())
--- Alt+right-click still opens the popup.
-IsAltKeyDown = function() return true end
-before = RowIds()
-SlotClick(3, "RightButton")
-assert(ns.popupOpened and RowIds() == before, "Alt+right-click picked instead of opening the popup")
-IsAltKeyDown, ns.popupOpened = function() return false end, nil
--- The button turns picking off and on.
-Click(P.pick)
-assert(not ns.Overlays.IsSelecting() and P.pick.text == "Select Mode: Off", "the button didn't turn Select Mode off")
-Click(P.pick)
-assert(ns.Overlays.IsSelecting() and P.pick.text == "Select Mode: On", "the button didn't turn Select Mode back on")
-
 -- Start Fresh with rules (the bottom button asks first): saves them, keep-out included, clears, lays out again.
 AddOnTop("item", 2002)
 DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
@@ -464,17 +391,9 @@ assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" 
 assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear gap class:2 class:4 class:9 class:7 flag:gray",
 	"fresh again: " .. RowIds())
 assert(not (ns.lastPrint and Plain(ns.lastPrint):find("Combined")), "a notice although Combined Backpack was already on")
+assert(sorts == 0, "Start Fresh sorted with the window open")
 LongerOrder()
 
--- Leaving the section: no outlines, picking ends; coming back turns it on again, even if it was turned off.
-Click(P.pick)
-S.Open("Options")
-assert(not buttons[2].DisorderMark.shown and not ns.Overlays.IsSelecting(), "outlines or picking stayed after leaving Order")
-S.Open("Order")
-assert(ns.Overlays.IsSelecting(), "Select Mode isn't on again on returning to Order")
-Wait(1)
-Click(RowById("class:7"))
-assert(Gold(2), "outlines didn't come back on returning to Order")
 -- A list emptied on purpose stays empty: the automatic layout happens only on the very first open.
 local kept = W.CopyOrder()
 W.SetOrder({ { divider = true } })
@@ -484,11 +403,13 @@ assert(not W.HasEntries(), "the default order came back on an emptied list")
 W.SetOrder(kept)
 S.Open("Options")
 S.Open("Order")
+-- Combat closes the window, which tells auto-sort (it sorts after combat).
+assert(windowClosed == 0, "auto-sort was told the window closed while it was open")
 S.OnCombat()
-assert(not DisorderItemManagerSettings.shown and not ns.Overlays.IsSelecting(), "combat didn't close the settings and end picking")
+assert(not DisorderItemManagerSettings.shown and windowClosed == 1, "combat didn't close the settings, or auto-sort wasn't told")
+assert(sorts == 0, "something sorted from the window")
 contents[#contents] = false
-assert(not held, "closing Ordering didn't release the hold")
-print(("order section OK (%d sorts)"):format(sorts))
+print("order section OK")
 
 -- The History section: a row per entry, the pinned one first; Pin / Unpin, Load, x with Undo.
 DisorderItemManagerDB.setup = nil
@@ -624,7 +545,7 @@ if debugToc then
 	-- on it through DisorderItemManager, and on its first load moves the debug data out of the Item Manager's save.
 	DisorderItemManager = ns
 	DisorderItemManagerDB.sortTrace, DisorderItemManagerDB.lastScan = { "1.00 start auto" }, { rows = {} }
-	DisorderItemManagerDB.swapLanes = { edit = 3 }
+	DisorderItemManagerDB.swapLanes = { hurry = 3 }
 	local D = {}
 	for _, file in ipairs({ "Debug.lua", "Bench.lua" }) do
 		assert(loadfile(DEBUG .. file))("Disorder_ItemManager_Debug", D)
@@ -636,7 +557,7 @@ if debugToc then
 		"the debug data didn't move into the debug addon's save")
 	assert(DisorderItemManagerDB.sortTrace == nil and DisorderItemManagerDB.lastScan == nil
 		and DisorderItemManagerDB.swapLanes == nil, "debug data left in the Item Manager's save")
-	assert(ns.Sort.testLanes and ns.Sort.testLanes.edit == 3, "the saved test lanes weren't applied")
+	assert(ns.Sort.testLanes and ns.Sort.testLanes.hurry == 3, "the saved test lanes weren't applied")
 	DDB.swapLanes, ns.Sort.testLanes = nil, nil
 	ns.SortTrace("a line")
 	assert(DDB.sortTrace[2]:find("a line$"), "the trace didn't record into the debug addon's save")
@@ -660,17 +581,19 @@ if debugToc then
 	for _, f in ipairs(allFrames) do
 		if f.lanes then lanePage = f end
 	end
-	assert(lanePage and lanePage.lanes.edit and lanePage.onePerFrame, "Tools has no swap lanes boxes or switch")
-	local editBox = lanePage.lanes.edit
-	editBox.text = "4"
-	editBox.scripts.OnEditFocusLost(editBox)
-	assert(ns.Sort.testLanes.edit == 4 and not ns.Sort.testLanes.auto and DDB.swapLanes.edit == 4,
-		"the Ordering edits box didn't set its lanes")
-	editBox.text = "40"
-	editBox.scripts.OnEditFocusLost(editBox)
-	assert(ns.Sort.testLanes.edit == 10 and editBox.text == "10", "lanes weren't kept to 10 at most")
-	editBox.text = "6"
-	editBox.scripts.OnEditFocusLost(editBox)
+	assert(lanePage and lanePage.lanes.hurry and lanePage.lanes.auto and lanePage.onePerFrame,
+		"Tools has no swap lanes boxes or switch")
+	assert(not lanePage.lanes.edit and not lanePage.lanes.button, "Tools still lists edit or button sorts")
+	local hurryBox = lanePage.lanes.hurry
+	hurryBox.text = "4"
+	hurryBox.scripts.OnEditFocusLost(hurryBox)
+	assert(ns.Sort.testLanes.hurry == 4 and not ns.Sort.testLanes.auto and DDB.swapLanes.hurry == 4,
+		"the bags-opened box didn't set its lanes")
+	hurryBox.text = "40"
+	hurryBox.scripts.OnEditFocusLost(hurryBox)
+	assert(ns.Sort.testLanes.hurry == 10 and hurryBox.text == "10", "lanes weren't kept to 10 at most")
+	hurryBox.text = "6"
+	hurryBox.scripts.OnEditFocusLost(hurryBox)
 	assert(DDB.swapLanes == nil and ns.Sort.testLanes == nil, "the players' number didn't clear the test lanes")
 	lanePage.onePerFrame.checked = false
 	lanePage.onePerFrame.scripts.OnClick(lanePage.onePerFrame)
@@ -712,76 +635,3 @@ if debugToc then
 else
 	print("debug addon sections: skipped (not found at " .. DEBUG .. ")")
 end
--- The popup tests below expect edits to sort at once: not on Ordering, which holds them until Apply.
-S.Open("Options")
-
--- The popup: the levels that apply, most specific first; the winner marked; Add only above it.
-ns.Bags.SpecialBagItem = function() return false end
-ns.Bags.KeepOutRule = function() return false end
-C_Container = { GetContainerItemInfo = function(_, slot) return contents[slot] and { itemID = contents[slot].itemID } end }
-C_Item.GetItemInfoInstant = function(id) return id, nil, nil, nil, "icon" .. id end
-assert(loadfile("Popup.lua"))("Disorder_ItemManager", ns)
-local Popup = ns.Popup
-StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.OnAccept() -- clean rules again
-RunTimers()
-LongerOrder()
-local function PopupRows()
-	local list = {}
-	for _, f in ipairs(allFrames) do
-		if f.parent == DisorderItemManagerPopup and f.add and f.shown then list[#list + 1] = f end
-	end
-	table.sort(list, function(a, b) return a.y < b.y end)
-	local out = {}
-	for _, r in ipairs(list) do
-		out[#out + 1] = Plain(r.label.text) .. (r.add.shown and " [Add]" or "") .. (r.mark.text ~= "" and " <wins" or "")
-	end
-	return table.concat(out, " | "), list
-end
--- A gray cloth armor piece, like the Calico Bracers: Gray Quality wins; the item above it can be added;
--- its group/part and group (Armor has a row) are below it, with nothing to add.
-Popup.Open(0, 13)
-local at = DisorderItemManagerPopup.lastPoint
-assert(at[1] == "BOTTOMLEFT" and at[2] == ContainerFrameCombinedBags and at[3] == "TOPLEFT", "the popup isn't above the bag")
-assert(DisorderItemManagerPopup.strata == "DIALOG" and DisorderItemManagerSettings.strata == "HIGH", "the popup isn't a layer above the settings")
-assert(Plain(DisorderItemManagerPopup.summary.text) == "Sorted as Gray Quality.",
-	"summary: " .. DisorderItemManagerPopup.summary.text)
-local got, list = PopupRows()
-assert(got == "item3301 [Add] | Gray Quality <wins | Armor/sub4:1 | Armor", "gray armor rows: " .. got)
-sortsBefore = sorts
-Click(list[1].add)
-assert(HasRule("item", 3301) and sorts > sortsBefore, "Add didn't give the item a row and sort")
-assert(Plain(DisorderItemManagerPopup.summary.text) == "Sorted as item3301.",
-	"summary after Add: " .. DisorderItemManagerPopup.summary.text)
-got = PopupRows()
-assert(got == "item3301 <wins | Gray Quality | Armor/sub4:1 | Armor", "after Add: " .. got)
--- Nothing set: every level can be added, "Not set" wins; adding the group puts its row by the Empty Space.
-contents[#contents] = Item(9100, 9, 3)
-Popup.Open(0, #contents)
-assert(DisorderItemManagerPopup.summary.text == "", "a summary for an item nothing orders: the Not set row says it")
-got, list = PopupRows()
-assert(got == "item9100 [Add] | Recipe/sub9:3 [Add] | Recipe [Add] | Not set <wins", "unset rows: " .. got)
-Click(list[3].add)
-S.Open("Order")
-assert(RowIds():find("class:1 class:9 gap", 1, true), "the new group row isn't just above the Empty Space: " .. RowIds())
-got = PopupRows()
-assert(got == "item9100 [Add] | Recipe/sub9:3 [Add] | Recipe <wins", "after adding the group: " .. got)
--- Settings: Order, with the deciding row selected.
-Click(DisorderItemManagerPopup.settingsButton)
-assert(S.currentTab == "Order" and RowById("class:9").selected.shown, "Settings didn't select the deciding row")
--- Quest items (user's screenshots): named as the Order row they sort with ("Quest Items" holds the quest flag
--- and the Quest group), and no "Quest/Quest" line.
-local questSlot
-for i, it in ipairs(contents) do if it and it.itemID == 5000 then questSlot = i end end
-Popup.Open(0, questSlot) -- 5000, a quest item
-assert(Plain(DisorderItemManagerPopup.summary.text) == "Sorted as Quest Items.", "quest summary: " .. DisorderItemManagerPopup.summary.text)
-got = PopupRows()
-assert(got == "item5000 [Add] | Quest Items <wins | Quest", "quest item rows: " .. got)
-contents[#contents] = Item(5001, 12, 0) -- like the Okra: the Quest group, no quest flag
-Popup.Open(0, #contents)
-assert(Plain(DisorderItemManagerPopup.summary.text) == "Sorted as Quest Items.", "okra summary: " .. DisorderItemManagerPopup.summary.text)
-got = PopupRows()
-assert(got == "item5001 [Add] | Quest <wins", "okra rows: " .. got)
-Click(DisorderItemManagerPopup.settingsButton)
-assert(RowById("flag:quest").selected.shown, "Settings didn't select the Quest Items row for the Quest group")
-contents[#contents] = false
-print("popup OK")

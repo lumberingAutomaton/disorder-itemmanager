@@ -8,6 +8,18 @@ sink line, Setup, the welcome, /sed commands, the debug code inside the main add
 Kept verbatim from the files they came from, newest material first. Section names in parentheses say where each part
 lived before the split.
 
+## Redesign step 2: the switch (2026-12-02, redesign branch)
+
+Removed: Select Mode and the outlines on the real bags (Overlays.lua), selecting an entry and its "Sort X as"
+choices, Apply and `Sort.HoldEdits` / `StartSoon`, the Alt+right-click popup (Popup.lua), the Ordering help paragraph,
+sort button sorts and their cancel click, edit sorts, the "edit" and "button" swap lanes, a button sort's restart
+after combat (`Sort.OnCombatEnd`), the Settings window's placement beside the bags. Settled with the user the same
+day: closing the window sorts at once only if the bags are closed and unchanged; a sort running when the window
+opens carries on out of sight (Your Bags shows the result anyway); with no entries nothing sorts and Your Bags shows
+the bags as they are; the bag menu's Clean Up Bags is left alone. Dropped from TODO.md with it:
+- **Orange outlines any time** (the not-ordered outlines outside Ordering, as a switch): the outlines are gone.
+- **Sort when Ordering closes** (considered with Apply): built in its place, as closing the window.
+
 ## Disorder log (2026-11-27 to 12-01)
 
 What each step did; the commits have the details. Sediment's log, up to 0.20.0, is further down (Version log).

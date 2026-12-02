@@ -12,7 +12,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 	UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
-local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
+local Changed, FormatNumber = UI.Changed, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
 -- A heading inside the section: Timing (Profession Bags and Class Bags make their own, to show and hide them).
@@ -30,7 +30,7 @@ local function BuildTiming(page, place)
 		ns.AutoSort.Delay, function(n) DisorderItemManagerDB.autoSortDelay = math.max(0, math.min(30, n)) end)
 	LabeledBox(page, place, GAP_GROUP, "Smoothness",
 		"How many milliseconds per frame, on average, sorting may spend moving items while the bags are closed. "
-		.. "Lower is smoother but slower. The sort button always goes full speed.",
+		.. "Lower is smoother but slower.",
 		ns.Sort.BudgetMs, function(n) DisorderItemManagerDB.streamBudgetMs = math.max(0.01, math.min(50, n)) end)
 end
 
@@ -38,7 +38,8 @@ end
 -- player text):
 -- - Profession Bags: the reagent bag and profession bags (herb, enchanting, mining, ...): the bags you have, Fill
 --   automatically, and Held out, every hold-out rule (all Cloth, or one item) with x to remove it. Removing doesn't
---   re-sort the list: the row greys out with Undo, so nothing moves under the mouse. Rules are added from the popup.
+--   re-sort the list: the row greys out with Undo, so nothing moves under the mouse. Nothing adds rules until the
+--   redesign's Hold out section (step 3); the popup that did is gone.
 --   Shown with such a bag, or with any hold-out rule: the rules are account-wide, so they still matter to a
 --   character without the bag.
 -- - Class Bags: the quiver, ammo pouch or soul bag, which are filled and never sorted inside (Bags.lua).
@@ -67,8 +68,9 @@ local function BuildSpecialBags(page, place, after)
 		.. "still sorted there.")
 	prof[#prof + 1] = fillText
 	P(Text(page, "GameFontNormal", L("KeepOutList")), GAP_GROUP, 4)
-	local hint = P(HelpText(page, "To add one, Alt+right-click an item and tick a box under " .. L("KeepOutRule")
-		.. "."), GAP_HELP, 4, true)
+	-- How to add one: none until step 3's Hold out section (the Alt+right-click popup is gone). Kept, empty, as the
+	-- list's anchor.
+	local hint = P(HelpText(page, ""), GAP_HELP, 4, true)
 
 	-- Class Bags: anchored under Profession Bags, or under Timing when that's hidden.
 	local classHeading = Text(page, "GameFontNormalLarge", "Class Bags")
@@ -112,7 +114,6 @@ local function BuildSpecialBags(page, place, after)
 				row.remove:Hide()
 				row.undo:Show()
 				ns.AutoSort.Resume()
-				ns.Popup.Refresh()
 			end
 		end)
 		row.undo = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
@@ -128,7 +129,6 @@ local function BuildSpecialBags(page, place, after)
 				row.undo:Hide()
 				row.remove:Show()
 				ns.AutoSort.Resume()
-				ns.Popup.Refresh()
 			end
 		end)
 		specialRows[i] = row

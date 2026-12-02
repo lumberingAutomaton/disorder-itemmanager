@@ -1,7 +1,8 @@
 -- Settings: the window. A section list on the left (like WoW's Options window), the selected section on the
--- right. Opened with the gear left of the bag's sort button, /dim, or the Settings button in the ordering
--- popup, always at Ordering unless you pick another section. It closes in combat; where you drag it is
--- remembered (DisorderItemManagerDB.settingsPos), else on Ordering it sits beside the bags.
+-- right. Opened with the gear on the bag's sort button or /dim, always at Ordering unless you pick another section.
+-- Opening it closes the bags, and nothing new sorts while it's open; closing it lets auto-sort sort to the rules
+-- (AutoSort.lua). It closes in combat; where you drag it is remembered (DisorderItemManagerDB.settingsPos), else it
+-- opens in the middle of the screen.
 --
 -- The sections live in their own files and register here (Settings.AddPage): Ordering.lua, Options.lua
 -- (Special bags, Timing), History.lua. Another addon can add a group of its own (Settings.AddGroup): the debug addon
@@ -42,17 +43,10 @@ local function FormatNumber(w)
 	return tostring(w)
 end
 
--- Something changed: refresh what's open and let auto-sort apply it once the bags are closed.
+-- Something changed: refresh what's open and let auto-sort apply it once the window and the bags are closed.
 local function Changed()
-	ns.Popup.Refresh()
 	ns.AutoSort.Resume()
 	Settings.Refresh()
-end
-
--- A Weight changed: also sort now, so the player sees the outcome (Sort.StartSoon).
-local function RulesChanged()
-	Changed()
-	ns.Sort.StartSoon()
 end
 
 local CLICK_GUARD = 0.3 -- clicks right after a list redrew are ignored (rows may have moved)
@@ -122,13 +116,15 @@ local function NewBox(parent, width)
 	return box
 end
 
--- Combat: close every window of ours and end select mode, so nothing of ours can catch a click.
+-- Combat: close the window, so nothing of ours can catch a click.
 function Settings.OnCombat()
-	ns.Overlays.SetSelectMode(false)
 	if frame then
 		frame:Hide()
 	end
-	ns.Popup.Close()
+end
+
+function Settings.IsOpen()
+	return frame ~= nil and frame:IsShown()
 end
 
 function Settings.Close()
@@ -232,12 +228,28 @@ local function KeepOutLabel(rule)
 end
 
 
+-- A titled box (Ordering's two panes, Sort Order and Items: the same look, user 2026-12-02). The caller places and
+-- sizes it; box.title is its title, top left, for the content to anchor under.
+local BOX_PAD = 10
+local function Box(parent, title)
+	local box = CreateFrame("Frame", nil, parent, "BackdropTemplate")
+	box:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	box:SetBackdropColor(0.04, 0.04, 0.05, 1)
+	box:SetBackdropBorderColor(0.4, 0.36, 0.3, 1)
+	box.title = box:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	box.title:SetPoint("TOPLEFT", BOX_PAD, -BOX_PAD)
+	box.title:SetText(title)
+	return box
+end
+
 -- Shared by the section files: layout helpers and labels.
 Settings.UI = {
 	CONTENT_W = CONTENT_W, GAP_HELP = GAP_HELP, GAP_GROUP = GAP_GROUP, CONTROL_X = CONTROL_X,
 	ROW_HEIGHT = ROW_HEIGHT, CLICK_GUARD = CLICK_GUARD,
 	Flow = Flow, Text = Text, HelpText = HelpText, NewBox = NewBox, LabeledBox = LabeledBox, CheckRow = CheckRow,
-	Changed = Changed, RulesChanged = RulesChanged, FormatNumber = FormatNumber,
+	Box = Box,
+	Changed = Changed, FormatNumber = FormatNumber,
 	ItemLabel = ItemLabel, ClassLabel = ClassLabel, SubclassLabel = SubclassLabel, KeepOutLabel = KeepOutLabel,
 }
 
@@ -353,9 +365,7 @@ local function Build()
 	frame = CreateFrame("Frame", "DisorderItemManagerSettings", UIParent, "BackdropTemplate")
 	frame:SetSize(WIDTH, HEIGHT)
 	frame:SetPoint("CENTER")
-	-- HIGH, one layer under the popup (DIALOG): with both on DIALOG their parts interleaved, the
-	-- window's buttons drawing through the popup's text (user, 2026-11-25). Start Fresh's confirmation is
-	-- DIALOG too, so it stays above.
+	-- HIGH, one layer under DIALOG: Start Fresh's confirmation and Your Bags' zones menu stay above it.
 	frame:SetFrameStrata("HIGH")
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)
@@ -410,11 +420,16 @@ local function Build()
 		BuildGroup(group)
 	end
 	Settings.LayoutNav()
+	-- The real bags close when the window opens (the redesign: Your Bags shows them, sorted); the player may open
+	-- them again. Nothing new sorts until the window closes.
 	frame:SetScript("OnShow", function()
+		ns.AutoSort.WindowOpened()
+		if CloseAllBags then
+			CloseAllBags()
+		end
 		Settings.Refresh()
 	end)
 	frame:SetScript("OnHide", function()
-		ns.Overlays.SetSelectMode(false) -- select mode never outlives the window
 		for _, group in ipairs(NAV_GROUPS) do
 			for _, name in ipairs(group.items) do
 				local def = pageDefs[name]
@@ -423,6 +438,7 @@ local function Build()
 				end
 			end
 		end
+		ns.AutoSort.WindowClosed()
 	end)
 	ShowTab("Order")
 end
@@ -434,9 +450,6 @@ local function RunRefreshers(page)
 end
 
 function Settings.Refresh()
-	if ns.Overlays.Active() then
-		ns.Overlays.Refresh()
-	end
 	if not frame or not frame:IsShown() then
 		return
 	end
@@ -469,38 +482,12 @@ function Settings.RefreshNames()
 	end
 end
 
--- Where the window goes: where it was dragged (DisorderItemManagerDB.settingsPos), else on the Order section beside the
--- bags (the outlines in them are the point), else the middle of the screen.
--- The bag window: the Combined Backpack, else the leftmost open bag window (the popup sits above it).
-local function BagWindow()
-	local bag = ContainerFrameCombinedBags
-	if bag and bag:IsShown() then
-		return bag
-	end
-	local best
-	for i = 1, NUM_CONTAINER_FRAMES or 13 do
-		local f = _G["ContainerFrame" .. i]
-		if f and f:IsShown() and f:GetLeft() and (not best or f:GetLeft() < best:GetLeft()) then
-			best = f
-		end
-	end
-	return best
-end
-Settings.BagWindow = BagWindow
-
+-- Where the window goes: where it was dragged (DisorderItemManagerDB.settingsPos), else the middle of the screen.
 local function Place()
 	frame:ClearAllPoints()
 	local pos = DisorderItemManagerDB.settingsPos
 	if pos then
 		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", pos.x, pos.y)
-		return
-	end
-	local bag = Settings.currentTab == "Order" and BagWindow()
-	if bag and bag:GetLeft() and bag:GetTop() then
-		local scale = bag:GetEffectiveScale() / UIParent:GetEffectiveScale()
-		local x = bag:GetLeft() * scale - 12 - WIDTH
-		local top = math.max(bag:GetTop() * scale, HEIGHT + 20)
-		frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", math.max(0, x), top)
 	else
 		frame:SetPoint("CENTER")
 	end
@@ -520,11 +507,6 @@ function Settings.Open(tab)
 	ShowTab(tab or Settings.currentTab or "Order")
 	if not wasShown then
 		Place()
-		C_Timer.After(0, function()
-			if frame:IsShown() and not DisorderItemManagerDB.settingsPos then
-				Place() -- again, once the bags have laid themselves out
-			end
-		end)
 	end
 end
 

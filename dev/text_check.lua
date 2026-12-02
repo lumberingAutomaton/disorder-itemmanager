@@ -4,8 +4,8 @@
 local ns = {}
 assert(loadfile("Text.lua"))("Disorder_ItemManager", ns)
 
-local files = { "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua", "Overlays.lua",
-	"Popup.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua", "Core.lua" }
+local files = { "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua",
+	"Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua", "Core.lua" }
 -- The debug addon's files too, when its repo is checked out beside this one.
 local DEBUG = (os.getenv("DISORDER_DEBUG") or "../disorder-itemmanager-debug") .. "/"
 for _, file in ipairs({ "Debug.lua", "Bench.lua" }) do

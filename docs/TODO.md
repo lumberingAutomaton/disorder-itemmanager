@@ -12,33 +12,54 @@ commit when the user says.
 
 The Your Bags panel, dragging items onto the list, the zones menu at the pointer (`docs/REDESIGN.md`).
 
-### 2. The switch (next)
+### 2. The switch (built, to try in game)
 
-- Nothing moves while the window is open: no edit sorts, no Apply. Closing the window lets auto-sort do it, quickly
-  if the bags are open by then.
-- The real bags close when the window opens; the player may open them again, and nothing moves until it closes.
-- Auto-sort is the only sort: no button sorts, no edit sorts; the swap-lane settings for those kinds of sort go.
-- The gear covers Blizzard's sort button, in its place. We still own the button's click so Blizzard's sort never
-  runs; check whether Forever's bag menu has a "Clean Up Bags" entry that needs the same.
-- Removed: Select Mode and the outlines on the real bags, the "Sort X as" column, Apply, the Alt+right-click popup,
-  the long help paragraph (short instructions per pane instead). With the popup gone, there's no way to hold
-  anything out until step 3 builds the Hold out section: fine (user, 2026-12-02).
-- The debug addon changes in step: with no edit or button sorts, Debug > Tools' swap lanes lose those two kinds
-  (`Sort.LANE_KINDS`), in the debug repo too.
+Built 2026-12-02, not committed; how it works is in NOTES.md. To try in game:
+- The gear sits over Blizzard's sort button with that button's art hidden: does the broom still show through, and
+  do the gear's size and place look right? (Tuning, as before.) Clicking it opens the window; the progress sweep
+  shows on the gear and the backpack button.
+- Opening the window closes the bags. Edits move nothing, even with the bags opened again by hand.
+- Closing the window with the bags closed and nothing changed sorts at once. After loot while it was open, or with
+  the bags open, the normal auto-sort rules.
+- With no entries (drag the Empty Space alone, or x everything), Items shows the bags exactly as they are, and
+  closing the window sorts nothing.
+- The bag menu's Clean Up Bags: Blizzard's sort runs; auto-sort puts the order back once the bags close.
+- The debug addon: Swap lanes lists two kinds; the red overlay on locked items still works.
 
 ### 3. The rest of the design
 
-- Undo for the last change in the window: try it, decide what one step is.
-- Hold out as its own section: a view of everything a profession bag would take, wherever it is; drag onto Held out
-  to hold it out, drag back to release. Options keeps Timing and the Class Bags line.
-- Locked items in Your Bags: a red tint and a tooltip, for everyone. The debug addon's overlay on the real bags goes.
-- Removing by dragging an entry, or one part of a combined entry, out of the list (instead of x).
-- "Not in your bags": a row of common types you aren't carrying, dragged like items.
-- The first run: the default order, or just the Empty Space.
-- Help: three short lines per pane; the Your Bags subtitle.
-- Profession bags in Your Bags, if wanted.
-- Your Bags in the click-through test (dev/setup_check.lua): today it isn't loaded there, so nothing checks it
-  automatically; the simulator only checks the preview.
+Agreed with the user, 2026-12-02, after trying step 2's window. Suggested order: the layout pass, the two strips,
+dragging out with undo and redo, Hold out, locked items. Each built only on a yes to its own proposal.
+- **The layout pass** (built 2026-12-02, tried in game, adjusted: the Empty Space's inner corners joined, three
+  lines of help a side, Start Fresh in the header and renamed **Reset**, "Empty Space" renamed **Free Space**; how it works is in NOTES.md). Two panes in the same box and title style, equal height, close to equal width (the list
+  doesn't need today's width). Names: the user's worry was that "Your Bags" reads as the real bags; **Sort Order** (left) and
+  **Items** (right), agreed ("Stack" clashes with item stacks, "Inventory" means the real bags, "Order and Chaos"
+  would misdescribe a pane that shows items sorted). Items gets the larger share, to be full size some day (user):
+  Sort Order is 380 wide. Each pane's help under
+  its title, naming the panes rather than "the list" (a new player's list is only the Empty Space). The Empty
+  Space's sand run gets 2-3 px of margin so it never touches the runs beside it. The "N items aren't ordered yet"
+  line goes (unhelpful, user).
+- **Two strips in the Items pane, under the grid,** tiles the size of item slots, dragged like items: "Not ordered
+  yet", each unordered kind once; and "Not in your bags", common types (REDESIGN.md's starter list), each hidden
+  once it has an entry. Quality types (White to Orange) considered and set aside: where a quality ranks against
+  groups makes it complicated (user).
+- **Removing by dragging** an entry onto the Items pane (it lights up while held over it); dropping elsewhere off
+  the list does nothing. x goes entirely. Dragging one part out of a combined entry waits: the entry would need its
+  parts as rows.
+- **Undo and Redo** for the whole window, replacing the per-entry Undo: a stack of the rules (the Ordering and what's
+  held out) before each change, cleared when the window closes. Any new change clears Redo, which greys out (user).
+  Undoing back to no entries returns to nothing sorting and the Items pane showing the bags as they are.
+- **Hold out as its own section,** replacing Options' Held out list: a view of everything a profession bag would
+  take, wherever it is; drag onto Held out to hold it out, drag back to release. Levels: item and group/part only
+  (user: a whole group would nearly switch a reagent bag off). Options keeps Timing and the Class Bags line. Until
+  then nothing adds a Hold out rule: Options' hint under Held out is empty, and its text key went.
+- **Locked items** in the Items pane: a red tint and a tooltip, for everyone. The debug addon's overlay on the real
+  bags goes.
+- **The first run and Reset** clear to just the Free Space (the confirmation then says so), once the type tiles exist (user); the Combined
+  Backpack still turns on. `Rules.DefaultOrder` is then unused (a preset, later, if anything).
+- **The click-through test** (dev/setup_check.lua) loads VirtualBag.lua, so dragging and the zones are checked
+  without the game; with whichever step next changes that pane.
+- Later, not now: profession bags in the Items pane.
 
 ### 4. Simplify
 
@@ -50,6 +71,9 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
   half of `Rules.lua`), and code for problems that are gone: the clearing of long-retired saved values (`lastMove`
   in Core.lua, the `bagIcon*` values in SortButton.lua), `Rules.lua`'s fallback for a missing `Text.lua`, and whether
   the per-file load marks and the login check still earn their place (a /reload does load new files on Forever).
+- Left by step 2: `Rules.AddRuleAbove` and `Rules.ReplaceRule` (Select Mode's pick, the popup's Add, widening)
+  have no callers outside dev/ranking_check.lua; `OpenAllBags` in check_globals' list; dev/sim.lua's full-speed
+  `Run(false)` sorts, which stand in for the scramble's path.
 - What to look for: duplicated code, code for removed features or settings, special cases a simpler shape would
   make unnecessary, helpers used once.
 - Each cut goes past the user first when it changes anything a player sees or a check covers; checks change only
@@ -61,6 +85,8 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
   NOTES.md or HISTORY.md.
 - NOTES.md's "How it works now" rewritten for the new design; the README read through against the code.
 - `Text.lua`'s header still says Sediment.
+- The README's player guide still says Empty Space (now Free Space), Your Bags (now Items), Start Fresh (now Reset),
+  Select Mode and the popup.
 
 ### 6. Merge into main
 
@@ -68,32 +94,30 @@ When the user is happy in game: `redesign` merges into `main`, and testers get i
 
 ## To confirm in game
 
-- **Lanes stress test:** fast changes while a sort runs, with the bags open and with the sort button; then look in
-  the trace for "gave up on swap: stuck". 6 lanes, one per frame, has looked solid in everyday play.
+- **Lanes stress test:** fast changes while a sort runs, with the bags open; then look in the trace for "gave up on
+  swap: stuck". 6 lanes, one per frame, has looked solid in everyday play.
 - **Class bags and spare bags** (2037a6c, "hard to test"): arrows in the quiver left alone while hunting, new
   arrows still moved in; a spare quiver never sent to the equipped one; no "only arrows" error.
 - **Starting from scratch:** with no saved file, the first open of Ordering lays out the default order and turns
   on the Combined Backpack (the CVar call Blizzard's bag menu makes; never seen in game).
 - **Without the debug addon:** no Debug group, no status line, no red overlay, no debug data in the save.
-- **Combat and chat** (2026-12-01): the sort button and the gear turn red in combat and back after; a button
-  sort cut short by combat finishes afterwards; nothing from Disorder in chat apart from `/dim` in combat.
-- **Class bags fill only** (2026-12-01): arrows move into the quiver even with the fill switch off; the popup
-  shows no Hold out boxes for arrows; Options shows the quiver under Class Bags.
+- **Combat and chat** (2026-12-01): the gear turns red in combat and back after; an auto-sort cut short by combat
+  finishes afterwards; nothing from Disorder in chat apart from `/dim` in combat.
+- **Class bags fill only** (2026-12-01): arrows move into the quiver even with the fill switch off; Options
+  shows the quiver under Class Bags.
 - **Options' bag sections** (2026-12-01): Profession Bags with the reagent bag, Fill automatically and Held out;
   Class Bags only with a class bag; with neither, neither shows.
 
 ## Player-facing polish (small, no new features)
 
-- **Hold out names.** The popup's Hold out checkbox says "all Other" for Consumable/Other, a part without its
-  group (seen on Waylaid Crate: Earthly Expert Herbs, 2026-11-26), and the Held out list shows the same "all
-  Cloth" style. Name them like the entries: "Consumable/Other", no "all".
-- **No "row" in player-facing text** (user, 2026-11-26: "users won't know what a row is"). The popup's hint
-  "Add gives it a row; arrange rows in Order." is unwieldy; "row" is also in the Ordering help paragraph. The
-  README says "entry" until the game's word is decided. "Add to Order" as the button was considered and set aside
-  (wider popup).
-- **Readable help.** The Ordering help paragraph is small (GameFontHighlightSmall) and dense; nobody reads it.
-  Quick win: a normal-size font. Full answer: a guided tour (details below). User, 2026-11-28: Apply took away
-  Ordering's live feel (the bags no longer move as you edit), so a tutorial is needed at some point.
+- **Hold out names.** The Held out list says "all Other" for Consumable/Other, a part without its group (seen on
+  Waylaid Crate: Earthly Expert Herbs, 2026-11-26), and "all Cloth". Name them like the entries:
+  "Consumable/Other", no "all". (The popup had the same; it's gone.) Likely settled by step 3's Hold out section.
+- **No "row" in player-facing text** (user, 2026-11-26: "users won't know what a row is"). The popup and the
+  Ordering help paragraph that said it are gone (step 2); the README still says "entry" until the game's word is
+  decided.
+- **Readable help.** The small, dense Ordering paragraph went in step 2, for three short lines in a normal-size font;
+  step 3 settles the words. A guided tour (details below) is still an option if that isn't enough.
 - **Options > AddOns entry.** Disorder isn't in Blizzard's AddOns settings list, where players look first. An
   entry there that opens the settings window.
 
@@ -115,10 +139,6 @@ When the user is happy in game: `redesign` merges into `main`, and testers get i
   History first, like Load.
 - **Presets for lazy folk.** A few selectable layouts, e.g. "Junk on top", "Junk on bottom", "Junk in the middle".
 - **Per-character History.** Instead of profiles: a per-character History, or just a per-character pinned save.
-- **Orange outlines any time.** The not-ordered outlines outside Ordering too (today only while it shows), as a
-  switch. Settings.SetHighlight already does the drawing.
-- **Sort when Ordering closes** (considered with Apply, not built): closing keeps the changes; the next sort uses
-  them.
 
 ### Guided tour: details (parked 2026-11-26)
 Written when Sediment still had a welcome screen and the bags re-sorted on every edit (both gone): the steps need

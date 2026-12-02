@@ -45,7 +45,8 @@ starting.
 Run from the addon folder after every change; all must pass before a change is called done. They cover the debug
 addon too when its repo is beside this one (`../disorder-itemmanager-debug`).
 - `sh dev/check_globals.sh`, `lua dev/files_check.lua`, `lua dev/text_check.lua`, `lua dev/parens_check.lua`,
-  `lua dev/resolve_check.lua`, `lua dev/rules_check.lua`, `lua dev/ranking_check.lua`, `lua dev/setup_check.lua`
+  `lua dev/resolve_check.lua`, `lua dev/rules_check.lua`, `lua dev/ranking_check.lua`, `lua dev/setup_check.lua`,
+  `lua dev/autosort_check.lua`
 - `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed]`: the real sort against mocked game APIs, using
   a bag scan from the debug addon's save; try a few seeds. `SIM_KEEP_RULES=1` uses the save's own rules.
 - A test of new behaviour should fail without the change: check that it does.

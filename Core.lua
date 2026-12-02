@@ -14,7 +14,7 @@ local Print = ns.Print
 -- Every file the addon expects, in .toc order. Each marks itself in ns.loadedFiles as it loads; the login
 -- check and the Debug > Files section compare the two (dev/files_check.lua keeps this list equal to the .toc).
 ns.FILES = { "Text.lua", "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua",
-	"Overlays.lua", "Popup.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua",
+	"Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua",
 	"Core.lua" }
 ns.ADDON = ADDON
 
@@ -68,7 +68,6 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Rules.SetCharacter(UnitName("player"))
 		ns.Rules.Snapshot() -- safety net; logout normally takes it (only if the rules aren't in History)
 		ns.SortButton.Setup()
-		ns.Popup.Hook()
 	elseif event == "PLAYER_LOGOUT" then
 		-- Logout, quit and /reload all fire this before WoW writes saved data: a Snapshot of the rules if
 		-- they've changed (user, 2026-11-25: logout rather than login; a crash skips it, but then the
@@ -85,16 +84,11 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.SortButton.OnCombat(true)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		ns.SortButton.OnCombat(false)
-		ns.Sort.OnCombatEnd()
 	elseif event == "QUEST_LOG_UPDATE" then
 		ns.AutoSort.OnQuestLogChanged()
 	elseif event == "BAG_UPDATE_DELAYED" then
 		ns.Sort.OnBagUpdateDelayed()
 		ns.AutoSort.OnBagUpdateDelayed()
-		ns.Popup.OnBagUpdate()
-		if ns.Overlays.Active() then
-			ns.Overlays.Refresh()
-		end
 		ns.Order.OnBagUpdate()
 	end
 end)

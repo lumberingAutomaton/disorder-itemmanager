@@ -11,8 +11,6 @@ Sound.lua
 Sort.lua
 AutoSort.lua
 Settings.lua
-Overlays.lua
-Popup.lua
 Ordering.lua
 VirtualBag.lua
 Options.lua

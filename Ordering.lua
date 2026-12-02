@@ -1,23 +1,18 @@
--- Order: the settings window's Order section, the one place to arrange Sediment (user, 2026-11-25: it replaced
+-- Order: the settings window's Ordering section, the one place to arrange Disorder (user, 2026-11-25: it replaced
 -- both the Weights page, where rules were numbers, and the separate Setup window).
 --
--- The list shows every rule as a row, top to bottom the way the bags sort, with the Empty Space among them.
--- Drag a row to move it: press anywhere on it and move the mouse a little; Sediment watches the press itself
--- rather than WoW's drag start, which was hard to trigger (user, 2026-11-25; a grip at each row's left went
--- too, unneeded once this worked). Clicking a row outlines its items in the bags (gold) and lists ways to widen it in the right
--- column ("all Armor/Cloth", "all Armor", "all BoE Gear"; hovering a choice outlines what it would cover).
--- Items with nothing set are outlined orange and stay attached to the Empty Space (Rules.PinDefault);
--- selecting the Empty Space outlines them. While the section shows, edits only change the list: nothing in the bags
--- moves until Apply (user, 2026-11-28; Sort.HoldEdits). x removes a row: it stays greyed in
--- place with Undo until the list next changes or the section closes.
---
--- Select Mode is on whenever the list shows, until its button ("Select Mode: On") turns it off: hovering a bag
--- item lights up the row that sorts it; clicking one adds a row for it right above that row, selected.
+-- Two boxes (the layout pass, user 2026-12-02): Sort Order on the left, the list of every entry, top to bottom the
+-- way the bags sort, with the Empty Space among them; Items on the right (VirtualBag.lua), the bags as this order
+-- sorts them, where items are dragged onto the list from. Items gets the larger share, to grow into later.
+-- Drag an entry to move it: press anywhere on it and move the mouse a little; Disorder watches the press itself
+-- rather than WoW's drag start, which was hard to trigger (user, 2026-11-25). Items not ordered yet stay attached to
+-- the Empty Space (Rules.PinDefault). x removes an entry: it stays greyed in place with Undo until the section
+-- closes. Nothing in the bags moves while the window is open; closing it lets auto-sort sort (AutoSort.lua).
 --
 -- Start Fresh (the bottom button; it asks first): save the rules to History, lay out the default order
 -- (Rules.DefaultOrder), add a Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon
 -- sorts in its order). The first time the section opens with nothing ordered, it does that by itself (user,
--- 2026-11-27: no welcome screen). The numbers behind the rows are still stored; the page never shows them.
+-- 2026-11-27: no welcome screen).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -36,29 +31,24 @@ local ROW_STEP = ROW_HEIGHT + ROW_GAP
 local function LineY(slot)
 	return -(slot * ROW_STEP + ROW_GAP / 2)
 end
-local SIDE_W = 206 -- the column right of the list: the Select Mode button and the selected row's widen choices
 local DRAG_START = 5 -- pixels the mouse moves, pressed on a row, before it drags
 local GAP_ID = "gap" -- the Empty Space row's id
-local UNSET_COLOR = { 1, 0.5, 0.1 } -- orange, like the outlines in the bags
 local CLICK_GUARD = 0.3
+local LIST_BOX_W = 380 -- the Sort Order box; Items takes the rest of the page
+local BOX_GAP = 12     -- between the two boxes
+local PAD = 10         -- inside a box, as in Items
 
 local pane            -- the Settings page this was built into
 local listW           -- the list's width
-local selected        -- the selected row: a rule id, or GAP_ID
 local orderList       -- the ranking list as last drawn
 local rows, child = {}, nil
 local ghosts = {}     -- rows removed with x, shown greyed with Undo until the section closes (see Remove)
 local ghostCount = 0  -- for ghost ids
-local picking = false -- Select Mode, with our click and hover handlers
-local pickWanted = true -- on whenever the list shows, unless its button turned it off (until the section reopens)
-local hoverRule       -- a widen choice under the mouse: outline what it would cover
-local bagHover        -- the row lit up for the bag item under the mouse
-local scrollToSelected = false -- after a pick or a move: bring the selected row into view
+local bagHover        -- the row lit up for the Your Bags item under the mouse
 local press           -- a press on a row that may become a drag: { row, x, y }
 local dragging        -- the row being dragged: its position among the shown rows
-local dropTime = 0    -- the click that ends a drag isn't a click on the row
-local notice          -- a one-off line under the list ("turned on Combined Backpack")
-local lastDraw = 0    -- clicks on rows right after the rows changed are ignored (they may have moved)
+local notice          -- a one-off line beside Start Fresh ("turned on Combined Backpack")
+local lastDraw = 0    -- clicks right after the rows changed are ignored (they may have moved)
 
 local function RuleId(kind, key)
 	return kind == "default" and "default" or (kind .. ":" .. tostring(key))
@@ -68,22 +58,9 @@ local function Shown()
 	return pane ~= nil and pane:IsVisible()
 end
 
--- A change to the rules: refresh what shows them, and sort now so the bags show the outcome.
+-- A change to the rules: the rows are about to change under the mouse. Nothing sorts until the window closes.
 local function AfterChange()
-	lastDraw = GetTime() -- the rows are about to change under the mouse
-	ns.Popup.Refresh()
-	ns.Overlays.Refresh()
-	ns.Sort.StartSoon()
-end
-
-local function UnsetCount()
-	local n = 0
-	for _, s in ipairs(ns.Bags.Read()) do
-		if s.item and not ns.Rules.HasOwnRule(s.item) then
-			n = n + 1
-		end
-	end
-	return n
+	lastDraw = GetTime()
 end
 
 -- Rows ------------------------------------------------------------------------------------------------
@@ -139,59 +116,10 @@ local function RowIdOfRule(kind, key)
 	end
 end
 
--- The selected row's rule, when it holds just one (the Empty Space and two-rule rows: none).
-local function SelectedRule()
-	local i = selected and selected ~= GAP_ID and IndexOf(selected)
-	local e = i and orderList[i]
-	if e and e.rules and #e.rules == 1 then
-		return e.rules[1]
-	end
-end
-
--- Would this rule decide the item? Only if nothing more specific does (ignoring the selected rule, which a
--- widen choice replaces).
-local function WouldCover(rule, item)
-	local sel = SelectedRule()
-	for _, level in ipairs(ns.Rules.Explain(item)) do
-		if level.kind == rule.kind and level.key == rule.key then
-			return level.applies
-		end
-		local replaced = sel and level.kind == sel.kind and level.key == sel.key
-		if level.applies and level.place ~= nil and not replaced then
-			return false
-		end
-	end
-	return false
-end
-
--- Gold outlines: a hovered widen choice's items; else the selected row's items (for the Empty Space, the
--- items with nothing set, which are attached to it).
-local function Focus(item)
-	if hoverRule then
-		return WouldCover(hoverRule, item)
-	end
-	if selected == GAP_ID then
-		return not ns.Rules.HasOwnRule(item)
-	end
-	local i = selected and IndexOf(selected)
-	local rung = i and orderList[i]
-	if not rung or not rung.rules then
-		return false
-	end
-	local levels, winner = ns.Rules.Explain(item)
-	local won = RuleId(levels[winner].kind, levels[winner].key)
-	for _, r in ipairs(rung.rules) do
-		if RuleId(r.kind, r.key) == won then
-			return true
-		end
-	end
-	return false
-end
-
 -- Drag and drop -----------------------------------------------------------------------------------------
 -- Drag any row, the Empty Space included; a gold line shows where it will land; the list scrolls near its
 -- edges. While dragging, only the line marks the spot: the rows' hover glow is off and the dragged row is
--- dimmed (user, 2026-11-25: the glow made the line hard to see). (Move Up / Move Down went: drag does it.)
+-- dimmed (user, 2026-11-25: the glow made the line hard to see).
 
 -- Where a drop at the cursor would go: 0 = above the first row ... n = below the last.
 local function DropSlot()
@@ -249,14 +177,13 @@ local function DragStop()
 	end
 	DragLook(false)
 	local from, slot = dragging, DropSlot()
-	dragging, dropTime = nil, GetTime()
+	dragging = nil
 	pane.dropLine:Hide()
 	if slot then
 		slot = RealSlot(slot)
 		-- A slot just above or just below the row itself leaves it where it is.
 		local to = slot < from - 1 and slot + 1 or slot > from and slot or nil
 		if to and ns.Rules.MoveRow(from, to) then
-			scrollToSelected = true
 			AfterChange()
 		end
 	end
@@ -268,7 +195,7 @@ local function StartDrag(row)
 	if dragging or not row.id then
 		return
 	end
-	selected, dragging, hoverRule = row.id, row.position, nil
+	dragging = row.position
 	Order.Refresh() -- dims the row (Refresh keeps the drag look)
 end
 
@@ -323,9 +250,6 @@ local function Remove(row)
 		end
 	end
 	ghosts[#ghosts + 1] = ghost
-	if selected == row.id then
-		selected = nil
-	end
 	AfterChange()
 	Order.Refresh()
 end
@@ -407,20 +331,7 @@ local function Undo(ghost)
 	Order.Refresh()
 end
 
--- Select Mode ------------------------------------------------------------------------------------------
-
-local function OnPick(bag, slot)
-	local item = ns.Bags.ReadSlot(bag, slot)
-	if not item then
-		return
-	end
-	if ns.Rules.AddRuleAbove("item", item.itemID, item) then
-		AfterChange()
-	end
-	-- (If it already had a row, that row is just selected.)
-	selected, scrollToSelected, notice, hoverRule = RuleId("item", item.itemID), true, nil, nil
-	Order.Refresh()
-end
+-- Hovering Your Bags --------------------------------------------------------------------------------------
 
 -- Bring a row into view, if it isn't.
 local function ScrollTo(id)
@@ -438,7 +349,7 @@ local function ScrollTo(id)
 	end
 end
 
--- The bag item under the mouse: light up the row that sorts it (the Empty Space for items not set yet).
+-- The Your Bags item under the mouse: light up the row that sorts it (the Empty Space for items not set yet).
 local function ShowBagHover()
 	for _, row in ipairs(rows) do
 		if row:IsShown() and row.id and row.id == bagHover then
@@ -462,97 +373,9 @@ local function OnHover(bag, slot)
 	end
 end
 
-local function StopPicking()
-	if picking then
-		picking = false
-		if ns.Overlays.IsSelecting() then
-			ns.Overlays.SetSelectMode(false)
-		end
-	end
-	bagHover = nil
-end
-
--- Select Mode is on while the list shows, unless its button turned it off.
-local function SyncPicking()
-	local want = pickWanted and Shown() and not InCombatLockdown()
-	if want and not picking then
-		picking = true
-		ns.Overlays.SetSelectMode(true, OnPick, OnHover)
-	elseif not want and picking then
-		StopPicking()
-	end
-end
-
-local function TogglePicking()
-	pickWanted = not picking
-	Order.Refresh()
-end
-
--- Ways to widen the selected row: an item to "all Armor/Cloth", "all Armor", or a flag it has ("all BoE Gear");
--- a group/part to its group. Groups and flags are as wide as it gets. A part named like its group
--- ("Quest/Quest") isn't offered: it's the group.
-local function WidenChoices(rule)
-	local list = {}
-	local function Add(kind, key)
-		-- Named exactly like the row it makes or joins (user, 2026-11-25: no "all"; hovering a choice outlines
-		-- everything it would cover).
-		list[#list + 1] = { kind = kind, key = key, label = (ns.Settings.RuleLabel(kind, key)) }
-	end
-	if rule.kind == "item" then
-		local item
-		for _, s in ipairs(ns.Bags.Read()) do
-			if s.item and s.item.itemID == rule.key then
-				item = s.item
-				break
-			end
-		end
-		local classID, subclassID
-		if item then
-			classID, subclassID = item.classID, item.subclassID
-		else
-			local _, _, _, _, _, c, sc = C_Item.GetItemInfoInstant(rule.key) -- not in the bags: no flags
-			classID, subclassID = c, sc
-		end
-		if classID and subclassID then
-			local subKey = classID .. ":" .. subclassID
-			if not ns.Settings.PartSameAsGroup(subKey) then
-				Add("subclass", subKey)
-			end
-			Add("class", classID)
-		end
-		if item then
-			local flags = ns.Rules.ItemFlags(item)
-			for _, f in ipairs(ns.Rules.FLAG_ORDER) do
-				if flags[f] then
-					Add("flag", f)
-				end
-			end
-		end
-	elseif rule.kind == "subclass" then
-		local c = tonumber(tostring(rule.key):match("^(%d+):"))
-		if c then
-			Add("class", c)
-		end
-	end
-	return list
-end
-
-local function Widen(choice)
-	local rule = SelectedRule()
-	if not rule or not choice then
-		return
-	end
-	ns.Rules.ReplaceRule(rule.kind, rule.key, choice.kind, choice.key)
-	hoverRule, notice = nil, nil
-	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
-	selected, scrollToSelected = RowIdOfRule(choice.kind, choice.key), true
-	AfterChange()
-	Order.Refresh()
-end
-
 -- Start Fresh ------------------------------------------------------------------------------------------
 
--- Sediment's top-to-bottom order is the Combined Backpack's, so Start Fresh turns Blizzard's Combined Backpack
+-- Disorder's top-to-bottom order is the Combined Backpack's, so Start Fresh turns Blizzard's Combined Backpack
 -- on if it's off (user, 2026-11-25: when they start, never at login): the call Blizzard's own bag menu makes.
 local function EnsureCombinedBackpack()
 	if GetCVar("combinedBags") ~= nil and not GetCVarBool("combinedBags") then
@@ -562,8 +385,8 @@ local function EnsureCombinedBackpack()
 	return false
 end
 
--- Save the rules to History (if not saved), clear them (the order and keep-out rules), lay out the default order
--- (Hearthstone, the Empty Space, Gray Quality), and add a Created entry to History.
+-- Save the rules to History (if not saved), clear them (the order and keep-out rules), lay out the default order,
+-- and add a Created entry to History.
 function Order.StartFresh()
 	if InCombatLockdown() then
 		return
@@ -571,7 +394,7 @@ function Order.StartFresh()
 	ns.Rules.ClearAll()
 	ns.Rules.DefaultOrder()
 	ns.Rules.Created()
-	selected, ghosts = nil, {}
+	ghosts = {}
 	if EnsureCombinedBackpack() then
 		notice = N("AddonName") .. " turned on Blizzard's Combined Backpack: it sorts in that window's order."
 	end
@@ -599,9 +422,6 @@ local function Row(i)
 	row = CreateFrame("Button", nil, child)
 	row:SetSize(listW, ROW_HEIGHT)
 	row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
-	row.selected = row:CreateTexture(nil, "BACKGROUND")
-	row.selected:SetAllPoints()
-	row.selected:SetColorTexture(1, 0.82, 0, 0.25)
 	row.icon = row:CreateTexture(nil, "ARTWORK")
 	row.icon:SetSize(16, 16)
 	row.icon:SetPoint("LEFT", 4, 0)
@@ -634,15 +454,7 @@ local function Row(i)
 			Undo(row.ghost)
 		end
 	end)
-	row:SetScript("OnClick", function(self)
-		local now = GetTime()
-		if self.id and not dragging and now - lastDraw >= CLICK_GUARD and now - dropTime >= CLICK_GUARD then
-			selected, hoverRule, notice = self.id, nil, nil
-			Order.Refresh()
-		end
-	end)
-	-- Anywhere on the row: a press drags once the mouse moves a little (PressUpdate); a press and release in
-	-- place is a click.
+	-- Anywhere on the row: a press drags once the mouse moves a little (PressUpdate).
 	row:SetScript("OnMouseDown", function(self, button)
 		if button == "LeftButton" then
 			Press(self)
@@ -672,32 +484,28 @@ function Order.Build(page, width)
 	pane = page
 	Order.pane = page -- for dev/setup_check.lua
 	pane.refreshers = pane.refreshers or {}
-	-- Your Bags (VirtualBag.lua) along the right edge; the list and its column left of it.
-	local bagW = ns.VirtualBag and ns.VirtualBag.WIDTH or 0
-	local columnX = width - SIDE_W - bagW
-	listW = columnX - 34
+	-- The Sort Order box, left, the page's full height: its title, its help, the list. Items (VirtualBag.lua) is
+	-- the same kind of box, right of it (ns.Settings.UI.Box).
+	local box = ns.Settings.UI.Box(pane, L("OrderList"))
+	box:SetPoint("TOPLEFT", pane, "TOPLEFT", 0, 0)
+	box:SetPoint("BOTTOMLEFT", pane, "BOTTOMLEFT", 0, 0) -- same x as the top: anchors that agree
+	box:SetWidth(LIST_BOX_W)
+	pane.listBox = box
+	listW = LIST_BOX_W - PAD * 2 - 24 -- the scroll bar takes the rest
 
-	pane.help = pane:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	pane.help:SetPoint("TOPLEFT", 4, 0)
-	pane.help:SetPoint("RIGHT", -8 - bagW, 0)
+	-- Short help under the title; one anchor and a width (a second anchor at another height would stretch it).
+	pane.help = box:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	pane.help:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -8)
+	pane.help:SetWidth(LIST_BOX_W - PAD * 2)
 	pane.help:SetJustifyH("LEFT")
-	pane.help:SetText("Top to bottom, the way your bags sort. Drag a row to move it; click one to outline its items "
-		.. "in your bags. Put the " .. N("LootGap") .. " where new loot should land; whatever isn't set yet stays next "
-		.. "to it, outlined orange. While " .. N("SelectMode") .. " is on, hover an item in your bags to find its "
-		.. "row, or click it to give it a row of its own. Nothing in your bags moves until you click "
-		.. B("ApplyButton") .. ".")
+	pane.help:SetText("Drag an entry up or down to move it.\n"
+		.. "Entries above " .. N("LootGap") .. " fill your bags from the top.\n"
+		.. "Entries below " .. N("LootGap") .. " fill them from the bottom.")
 
-	-- "N items in your bags aren't ordered yet", orange; its space is always kept, so nothing below shifts.
-	pane.unset = pane:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	pane.unset:SetPoint("TOPLEFT", pane.help, "BOTTOMLEFT", 0, -10)
-	pane.unset:SetPoint("RIGHT", -8 - bagW, 0)
-	pane.unset:SetHeight(16)
-	pane.unset:SetJustifyH("LEFT")
-	pane.unset:SetTextColor(UNSET_COLOR[1], UNSET_COLOR[2], UNSET_COLOR[3])
-
-	local scroll = CreateFrame("ScrollFrame", nil, pane, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", pane.unset, "BOTTOMLEFT", 0, -6)
-	scroll:SetPoint("BOTTOMRIGHT", pane, "BOTTOMLEFT", columnX - 26, 34) -- down to Start Fresh
+	-- The list, its scroll bar inside the box's right edge.
+	local scroll = CreateFrame("ScrollFrame", nil, box, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", pane.help, "BOTTOMLEFT", 0, -10)
+	scroll:SetPoint("BOTTOMRIGHT", box, "BOTTOMRIGHT", -PAD - 22, PAD)
 	child = CreateFrame("Frame", nil, scroll)
 	child:SetSize(listW, 100)
 	scroll:SetScrollChild(child)
@@ -716,49 +524,23 @@ function Order.Build(page, width)
 	pane.gapBand:SetColorTexture(1, 0.82, 0, 0.18)
 	pane.gapBand:Hide()
 
-	-- Right of the list: the Select Mode button, then the selected row's widen choices ("Sort Mageweave Cloth as:"
-	-- and a button for each), or a one-off notice.
-	local colW = SIDE_W - 16
-	pane.pick = Button(pane, "", colW)
-	pane.pick:SetPoint("TOPLEFT", scroll, "TOPRIGHT", 30, 0)
-	pane.pick:SetScript("OnClick", TogglePicking)
-	pane.widenLabel = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	-- Apply: sort the bags to the list. Edits made here don't sort until then (Sort.HoldEdits).
-	pane.apply = Button(pane, L("ApplyButton"), colW)
-	pane.apply:SetPoint("TOPLEFT", pane.pick, "BOTTOMLEFT", 0, -6)
-	pane.apply:SetScript("OnClick", function()
-		ns.Sort.Apply()
-		Order.Refresh()
-	end)
-	pane.widenLabel:SetPoint("TOPLEFT", pane.apply, "BOTTOMLEFT", 0, -18)
-	pane.widenLabel:SetWidth(colW)
-	pane.widenLabel:SetJustifyH("LEFT")
-	pane.widen = {}
-	for k = 1, 6 do
-		local b = Button(pane, "", colW)
-		b:SetPoint("TOPLEFT", pane.widenLabel, "BOTTOMLEFT", 0, -6 - (k - 1) * 26)
-		b:SetScript("OnClick", function(self) Widen(self.choice) end)
-		b:SetScript("OnEnter", function(self)
-			hoverRule = self.choice
-			ns.Overlays.Refresh()
-		end)
-		b:SetScript("OnLeave", function()
-			hoverRule = nil
-			ns.Overlays.Refresh()
-		end)
-		pane.widen[k] = b
-	end
-
-	-- Start Fresh, bottom left (asks first: it replaces your rules).
+	-- Start Fresh (asks first: it replaces your rules) in the header row, top right, level with the section's title
+	-- above the page (user, 2026-12-02: more room for the list); the one-off notice left of it.
 	pane.fresh = Button(pane, L("ClearAllButton"), 130)
 	pane.fresh:SetHeight(24)
-	pane.fresh:SetPoint("BOTTOMLEFT", 2, 4)
+	pane.fresh:SetPoint("BOTTOMRIGHT", pane, "TOPRIGHT", -2, 18) -- above the gold rule under the title
 	pane.fresh:SetScript("OnClick", function()
 		StaticPopup_Show("DISORDER_ITEMMANAGER_START_FRESH")
 	end)
+	pane.notice = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	pane.notice:SetPoint("RIGHT", pane.fresh, "LEFT", -12, 0)
+	pane.notice:SetWidth(width - 300) -- one anchor and a width; clear of the title on the left
+	pane.notice:SetJustifyH("RIGHT")
+	pane.notice:SetJustifyH("LEFT")
+	pane.notice:SetTextColor(0.4, 1, 0.4)
 
 	if ns.VirtualBag then
-		ns.VirtualBag.Build(pane)
+		ns.VirtualBag.Build(pane, LIST_BOX_W + BOX_GAP, width - LIST_BOX_W - BOX_GAP)
 	end
 end
 
@@ -768,14 +550,9 @@ function Order.Refresh()
 	if not pane then
 		return
 	end
-	local n = UnsetCount()
-	pane.unset:SetText(n > 0 and ("%d item%s in your bags %s ordered yet."):format(n, n == 1 and "" or "s",
-		n == 1 and "isn't" or "aren't") or "")
+	pane.notice:SetText(notice or "")
 
 	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
-	if selected and not IndexOf(selected) then
-		selected = nil
-	end
 	-- The shown rows: every rung but the unset items', plus ghosts (removed rows with Undo) at their places.
 	local shown = {}
 	for _, e in ipairs(orderList) do
@@ -815,7 +592,6 @@ function Order.Refresh()
 		row.ghost = s.ghost
 		if s.ghost then
 			row.id, row.position = nil, nil
-			row.selected:Hide()
 			row.lines[1]:Hide()
 			row.lines[2]:Hide()
 			row.icon:SetShown(s.ghost.icon ~= nil)
@@ -834,7 +610,6 @@ function Order.Refresh()
 			position = position + 1
 			realBefore[k] = position
 			row.id, row.position = RowId(e), position
-			row.selected:SetShown(row.id == selected)
 			row.undo:Hide()
 			if e.divider then
 				past = true
@@ -871,38 +646,8 @@ function Order.Refresh()
 	end
 	child:SetHeight(k * ROW_STEP + ROW_GAP + 4)
 	pane.rowCount, pane.visualCount, pane.realBefore = position, k, realBefore
-	-- Bring the selected row into view after a pick or a move.
-	if scrollToSelected and selected then
-		scrollToSelected = false
-		ScrollTo(selected)
-	end
 	DragLook(dragging ~= nil) -- a redraw mid-drag keeps the dragged row dimmed
 	ShowBagHover()
-	SyncPicking()
-	-- The state, not the action (user, 2026-11-25: "Pick from Bags" / "Stop Picking" read badly once it was
-	-- on by default).
-	pane.pick:SetText(L("SelectMode") .. (picking and ": On" or ": Off"))
-	pane.apply:SetEnabled(ns.Sort.Unapplied())
-
-	local rule = SelectedRule()
-	local choices = rule and WidenChoices(rule) or {}
-	if #choices > 0 then
-		pane.widenLabel:SetText("Sort " .. RungLabel(orderList[IndexOf(selected)]) .. " as:")
-		pane.widenLabel:SetTextColor(1, 0.82, 0)
-	else
-		pane.widenLabel:SetText(notice or "")
-		pane.widenLabel:SetTextColor(0.4, 1, 0.4)
-	end
-	for m, b in ipairs(pane.widen) do
-		b.choice = choices[m]
-		b:SetShown(choices[m] ~= nil)
-		if choices[m] then
-			b:SetText(choices[m].label)
-		end
-	end
-	if Shown() then
-		ns.Overlays.SetHighlight(true, Focus) -- orange: not set yet; gold: the selected row's items
-	end
 	if ns.VirtualBag then
 		ns.VirtualBag.Refresh()
 	end
@@ -986,42 +731,24 @@ function Order.HoverBagSlot(bag, slot)
 	OnHover(bag, slot)
 end
 
--- The settings window shows the section: open the bags (the outlines are the point) and draw.
+-- The section shows: the first open with nothing ordered lays out the default order (nothing to lose yet). Only
+-- once, so a list emptied on purpose stays empty.
 function Order.OnShow()
-	ns.Sort.HoldEdits(true) -- nothing moves until Apply, the first-open layout included
-	if not InCombatLockdown() then
-		OpenAllBags()
-		-- The first open with nothing ordered lays out the default order: nothing to lose yet. Only once, so a
-		-- list emptied on purpose stays empty.
-		if not ns.Rules.HasEntries() and not DisorderItemManagerDB.laidOut then
-			Order.StartFresh()
-		end
+	if not InCombatLockdown() and not ns.Rules.HasEntries() and not DisorderItemManagerDB.laidOut then
+		Order.StartFresh()
 	end
 	DisorderItemManagerDB.laidOut = true
-	pickWanted = true -- Select Mode is on each time the section opens
 	Order.Refresh()
-	ns.Overlays.SetHighlight(true, Focus)
 end
 
--- The section or the window closes: stop picking, no outlines, removed rows are final.
+-- The section or the window closes: removed rows are final.
 function Order.OnHide()
-	ns.Sort.HoldEdits(false)
-	StopPicking()
-	ghosts, notice, dragging, press, hoverRule = {}, nil, nil, nil, nil
+	ghosts, notice, dragging, press, bagHover = {}, nil, nil, nil, nil
 	pane:SetScript("OnUpdate", nil)
 	pane.dropLine:Hide()
-	ns.Overlays.SetHighlight(false)
 end
 
--- Select a rule's row and bring it into view (the popup's Settings button: the row deciding that item).
-function Order.Select(kind, key)
-	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
-	selected = RowIdOfRule(kind, key)
-	scrollToSelected, hoverRule = true, nil
-	Order.Refresh()
-end
-
--- The name of the row holding a rule, as the list shows it (the popup: "Sorted as Quest Items").
+-- The name of the row holding a rule, as the list shows it (Your Bags' tooltip: "Sorted by Quest Items").
 function Order.RowLabel(kind, key)
 	for _, e in ipairs(ns.Rules.RankingList()) do
 		for _, r in ipairs(e.rules or {}) do
@@ -1033,7 +760,7 @@ function Order.RowLabel(kind, key)
 	return (ns.Settings.RuleLabel(kind, key))
 end
 
--- Bag changes (our own sorts among them): the not-set count and the outlines.
+-- Bag changes (a sort running out of sight among them): Items, and item names.
 function Order.OnBagUpdate()
 	if Shown() then
 		Order.Refresh()
@@ -1058,9 +785,9 @@ ns.Settings.AddPage("Order", {
 	build = function(page)
 		Order.Build(page, ns.Settings.UI.CONTENT_W)
 	end,
-	onShow = Order.OnShow, -- opens the bags: the outlines are the point
+	onShow = Order.OnShow,
 	onHide = Order.OnHide,
-	onWindowHide = Order.OnHide, -- removed rows are final, no outlines
+	onWindowHide = Order.OnHide, -- removed rows are final
 	refresh = function()
 		Order.Refresh()
 	end,

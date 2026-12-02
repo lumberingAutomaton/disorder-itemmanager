@@ -161,9 +161,9 @@ for lookup.
 **The files**, one per feature, in load order: `Text.lua` (the words), `Rules.lua` (the rules and how an item
 finds its place, and History's saves for now), `Bags.lua` (reading the bags, profession and class bags), `Sound.lua`,
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
-helpers; each section registers itself), `Overlays.lua` (Select Mode and the outlines), `Popup.lua` (the
-ordering popup), `Ordering.lua`, `Options.lua` (Timing, Profession Bags, Class Bags), `History.lua`, `SortButton.lua` (the
-sort button, the gear, the progress sweep), `Core.lua` (start-up, events, `/dim`).
+helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Items**), `Options.lua` (Timing,
+Profession Bags, Class Bags), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
+`Core.lua` (start-up, events, `/dim`).
 
 **The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon
 in its own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a
@@ -192,7 +192,9 @@ otherwise. Run them from the addon folder:
   and **History** (saving, no duplicates, loading, the 20-entry limit) behaves.
 - `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,
   unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
-- `dev/setup_check.lua`: clicks through the settings against mocked frames: **Ordering** (the first layout,
-  `Start Fresh`, outlines, moves, the **Empty Space**, unset items, x with `Undo`, **Select Mode**, wider choices,
-  drag and drop), **History**, Options, installing the debug addon (its group joining the window, its data
-  moving out of the Item Manager's save), Tools and Files, and the ordering popup.
+- `dev/setup_check.lua`: clicks through the settings against mocked frames: the window (opening closes the bags,
+  nothing sorts while it's open), **Ordering** (the first layout, `Start Fresh`, moves, the **Empty Space**, unset
+  items, x with `Undo`, hovering **Items**, drag and drop), **History**, Options, installing the debug addon
+  (its group joining the window, its data moving out of the Item Manager's save), Tools and Files.
+- `dev/autosort_check.lua`: auto-sort's rules: nothing sorts with nothing ordered, nothing new starts while the
+  window is open, and closing it sorts at once or after the usual wait.

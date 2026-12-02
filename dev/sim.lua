@@ -222,7 +222,7 @@ end
 C_Timer = { NewTicker = function(_, fn) tickFn = fn return { Cancel = function() tickFn = nil end } end }
 local messages = {}
 simBagsOpen = false
-local ns = { Print = function(m) messages[#messages + 1] = m end, OnSortStateChanged = function() end,
+local ns = { Print = function(m) messages[#messages + 1] = m end,
 	OnSortFinished = function() end, OnSortProgress = function() end,
 	AutoSort = { BagsOpen = function() return simBagsOpen end, Resume = function() end,
 		BattlegroundOver = function() return simBattlegroundOver end } }
@@ -382,6 +382,8 @@ ns.Sort.Watch(function(event, info)
 	if event == "finish" then LastFinish = info end
 end)
 
+-- quiet: an auto-sort, paced; not quiet: a full-speed sort, the path the debug addon's scramble takes (since the
+-- redesign there are no button or edit sorts; a full-speed sort plans exactly as auto-sort does).
 local function Run(quiet, interrupt, starter)
 	LastFinish = nil
 	local before = Total()
@@ -820,25 +822,23 @@ local function ShuffleMain(skip)
 	for i = #items, 2, -1 do local j = math.random(i); items[i], items[j] = items[j], items[i] end
 	for i, p in ipairs(spots) do bags[p[1]][p[2]] = items[i] or nil end
 end
-local function EditSort() ns.Sort.Start(false, "edit") end
-
--- An edit's sort after a big reshuffle (like clearing most of the Ordering): never more swaps waiting for the game
--- at once than the players' lanes, same result as always.
+-- A full-speed sort after a big reshuffle (like closing the window after clearing most of the Ordering, with the
+-- bags open): never more swaps waiting for the game at once than the players' lanes, same result as always.
 ShuffleMain()
 MostLocked = 0
-print("edit sort after a big reshuffle: " .. Run(false, false, EditSort))
-assert(MostLocked <= 2 * ns.Sort.Lanes("edit"), ("more than %d swaps waited for the game at once (%d slots)"):format(
-	ns.Sort.Lanes("edit"), MostLocked))
+print("full-speed sort after a big reshuffle: " .. Run(false, false))
+assert(MostLocked <= 2 * ns.Sort.Lanes("hurry"), ("more than %d swaps waited for the game at once (%d slots)"):format(
+	ns.Sort.Lanes("hurry"), MostLocked))
 Check(false)
-print(("edit sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
+print(("full-speed sort: at most %d swaps waiting for the game at once"):format(MostLocked // 2))
 
--- Swap lanes per kind of sort (the debug addon's settings, Sort.testLanes): an edit sort with N lanes fills them,
--- never has more than N swaps waiting for the game, and gets the same result.
+-- Swap lanes per kind of sort (the debug addon's settings, Sort.testLanes): a full-speed sort with N lanes fills
+-- them, never has more than N swaps waiting for the game, and gets the same result.
 for _, lanes in ipairs({ 2, 4, 6 }) do
-	ns.Sort.testLanes = { edit = lanes }
+	ns.Sort.testLanes = { hurry = lanes }
 	ShuffleMain()
 	MostLocked, MostPerFrame = 0, 0
-	local r = Run(false, false, EditSort)
+	local r = Run(false, false)
 	assert(MostLocked <= 2 * lanes, ("%d lanes: %d swaps waited at once"):format(lanes, MostLocked // 2))
 	assert(MostLocked > 2, ("%d lanes: never more than one swap waited"):format(lanes))
 	Check(false)
@@ -846,10 +846,10 @@ for _, lanes in ipairs({ 2, 4, 6 }) do
 		MostPerFrame))
 end
 -- One swap per frame (the players' default): the lanes still fill, but no frame sends two.
-ns.Sort.testLanes, ns.Sort.testOnePerFrame = { edit = 4 }, nil
+ns.Sort.testLanes, ns.Sort.testOnePerFrame = { hurry = 4 }, nil
 ShuffleMain()
 MostLocked, MostPerFrame = 0, 0
-local onePer = Run(false, false, EditSort)
+local onePer = Run(false, false)
 assert(MostPerFrame == 1, MostPerFrame .. " swaps sent in one frame with one per frame on")
 assert(MostLocked > 2, "one per frame kept the lanes from filling")
 Check(false)
@@ -857,15 +857,15 @@ print(("4 swap lanes, one per frame: %s (at most %d waiting at once)"):format(on
 -- Switched off for testing: still sorts the same.
 ns.Sort.testOnePerFrame = false
 ShuffleMain()
-Run(false, false, EditSort)
+Run(false, false)
 Check(false)
 ns.Sort.testOnePerFrame = nil
--- Each kind keeps its own lanes: the sort button set to 1 while edits have 4.
-ns.Sort.testLanes.button = 1
+-- Each kind keeps its own lanes: auto-sort with the bags closed set to 1 while full speed has 4.
+ns.Sort.testLanes.auto = 1
 ShuffleMain()
 MostLocked = 0
-Run(false, false)
-assert(MostLocked <= 2, "the sort button used the edit sorts' lanes")
+Run(true, false)
+assert(MostLocked <= 2, "auto-sort with the bags closed used the full-speed lanes")
 Check(false)
 -- An auto-sort that finds the bags open switches to the bags-open lanes.
 ns.Sort.testLanes = { hurry = 3 }
@@ -874,10 +874,14 @@ MostLocked = 0
 Run(true, true)
 assert(MostLocked <= 6 and MostLocked > 2, "an auto-sort with the bags open didn't use its lanes: " .. MostLocked)
 Check(false)
-assert(ns.Sort.Lanes("hurry") == 3 and ns.Sort.Lanes("edit") == ns.Sort.LANES.edit, "a kind not set lost its lanes")
+assert(ns.Sort.Lanes("hurry") == 3 and ns.Sort.Lanes("auto") == ns.Sort.LANES.auto, "a kind not set lost its lanes")
+-- Only the two kinds of auto-sort remain (the redesign: no edit or button sorts).
+assert(#ns.Sort.LANE_KINDS == 2 and ns.Sort.LANES.edit == nil and ns.Sort.LANES.button == nil,
+	"edit or button sorts still have lanes")
 -- Without test settings (no debug addon), every kind gets the players' lanes.
 ns.Sort.testLanes = nil
-assert(ns.Sort.Lanes("edit") == 6 and ns.Sort.OnePerFrame(), "players don't get 6 lanes, one per frame")
+assert(ns.Sort.Lanes("auto") == 6 and ns.Sort.Lanes("hurry") == 6 and ns.Sort.OnePerFrame(),
+	"players don't get 6 lanes, one per frame")
 print("lanes per kind of sort OK")
 
 -- A slot the game never unlocks: the sort leaves that item where it is, says nothing, sorts everything else
@@ -927,7 +931,7 @@ Check(false)
 print("ignored swap: sorted around it without a word, and sorted normally once the game took moves again")
 
 -- An auto-sort when a battleground has ended: it stops at once, moves nothing and says nothing (auto-sort tries
--- again once you've left); the sort button still runs.
+-- again once you've left).
 ShuffleMain()
 simBattlegroundOver = true
 before = #messages
@@ -968,7 +972,7 @@ for _, family in ipairs(bag3Mining and { 1, 4 } or {}) do
 	for s = 1, BAG_SIZES[3] do bags[3][s] = keep[s] end
 	Run(true)
 	Check(false)
-	print(("class bag (family %d): left alone inside, auto-sort and the sort button"):format(family))
+	print(("class bag (family %d): left alone inside, auto-sort and a full-speed sort"):format(family))
 end
 if not bag3Mining then
 	print("class bags: skipped (no special bag 3 on this seed)")
@@ -1012,8 +1016,8 @@ do
 	print(("preview: %d slots shown as the sort then left them"):format(checked))
 end
 
--- A button sort cut short by combat (user, 2026-12-01): it stops at once, says nothing, and finishes by itself
--- once combat is over.
+-- A full-speed sort (a scramble's path) cut short by combat: it stops at once and says nothing; nothing starts it
+-- again (only auto-sort resumes after combat, through AutoSort). The next auto-sort finishes the job.
 do
 	ShuffleMain()
 	local before = #messages
@@ -1021,14 +1025,38 @@ do
 	for _ = 1, 3 do now = now + 0.05 tickFn() end
 	InCombatLockdown = function() return true end
 	ns.Sort.OnCombatStart()
-	assert(not ns.Sort.IsRunning(), "combat didn't stop the button sort")
+	assert(not ns.Sort.IsRunning(), "combat didn't stop the full-speed sort")
 	assert(LastFinish and LastFinish.message == "stopped: combat", "the sort's finish didn't say combat")
 	InCombatLockdown = function() return false end
-	local result = Run(false, false, function() ns.Sort.OnCombatEnd() end)
-	assert(result:find("^sorted") or result:find("^already sorted"), "the sort didn't finish after combat: " .. result)
+	assert(ns.Sort.OnCombatEnd == nil, "a sort still restarts itself after combat")
+	local result = Run(true)
+	assert(result:find("^sorted") or result:find("^already sorted"), "auto-sort didn't finish after combat: " .. result)
 	Check(false)
 	assert(#messages == before, "the combat stop said something in chat: " .. tostring(messages[#messages]))
-	print("combat: a button sort stops quietly and finishes after combat")
+	print("combat: a full-speed sort stops quietly; auto-sort finishes after combat")
+end
+
+-- Nothing ordered yet (user, 2026-12-02: no rules, no sorting): Your Bags shows the bags exactly as they are, gaps
+-- included. (Auto-sort doesn't run then: dev/autosort_check.lua.)
+do
+	ShuffleMain()
+	local keep = ns.Rules.CopyOrder()
+	ns.Rules.SetOrder({ { divider = true } })
+	assert(not ns.Rules.HasEntries(), "an Ordering of just the Empty Space has entries")
+	local pv, n = ns.Sort.Preview()
+	local i, gaps = 0, 0
+	for _, sl in ipairs(ns.Bags.Read()) do
+		if sl.zone == "main" then
+			i = i + 1
+			local want, got = sl.item and sl.item.sig or "-", pv[i] and pv[i].sig or "-"
+			assert(want == got, ("no entries, preview slot %d: %s, the bags hold %s"):format(i, got, want))
+			if not sl.item and i < n then gaps = gaps + 1 end
+		end
+	end
+	assert(i == n and gaps > 0, "no entries: the preview's slot count is off, or the shuffle left no gaps to keep")
+	ns.Rules.SetOrder(keep)
+	Run(true)
+	print(("no entries: the preview is the bags as they are (%d slots, %d gaps kept)"):format(n, gaps))
 end
 
 -- A class bag is fill only (user, 2026-12-01): what fits is moved in even with the fill switch off and even if kept
@@ -1101,8 +1129,9 @@ else
 	print("ignored move into a special bag: skipped (nothing in the special bag, or no room in the normal bags)")
 end
 
--- The sort button after auto-sort (user, 2026-11-28: "clicking the sort button should do nothing now"): every sort
--- uses the same order, so once auto-sort has sorted, the button finds nothing to do, also after loot and use.
+-- A second sort after auto-sort (user, 2026-11-28: "clicking the sort button should do nothing now"; the button has
+-- gone since, but the check stands): every sort uses the same order, so once auto-sort has sorted, another finds
+-- nothing to do, also after loot and use.
 do
 	local mainSlots = {}
 	for b = 0, 4 do
@@ -1125,11 +1154,11 @@ do
 		if free then bags[free[1]][free[2]] = c end
 		Run(true)
 		local again = Run(false)
-		assert(again:find("^already sorted"), ("event %d: the sort button moved things after auto-sort: %s"):format(event,
+		assert(again:find("^already sorted"), ("event %d: a second sort moved things after auto-sort: %s"):format(event,
 			again))
 	end
 	Check(false)
-	print("sort button after auto-sort: nothing to do, after each of 30 loot-and-use events")
+	print("a second sort after auto-sort: nothing to do, after each of 30 loot-and-use events")
 end
 
 print(("in-flight check: %d waits for the game timed out"):format(NotLanded))

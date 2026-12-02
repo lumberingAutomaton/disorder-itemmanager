@@ -8,17 +8,18 @@ HISTORY.md, for lookup only. The player's guide is README.md.
 
 **The Ordering** (Rules.lua). The rules are one list, top to bottom the way the bags sort
 (`DisorderItemManagerDB.order`): entries, each holding one or more rules (`{ kind, key }`: item, flag, subclass,
-class; Quest Items holds the quest flag and the Quest class), and one divider, the Empty Space. An item's place is
-the position of the entry that decides it, most specific first: item > flags (Equipment Set > Quest Items > Gray
+class; Quest Items holds the quest flag and the Quest class), and one divider, the Free Space ("Empty Space" until
+2026-12-02). An item's place is the position of the entry that decides it, most specific first: item > flags (Equipment Set > Quest Items > Gray
 Quality > BoE Gear, stored as `unboundGear`: equippable, not soulbound) > group/part (subclass) > group (class) >
-not ordered yet. Items not ordered yet attach to the Empty Space (PinDefault). Entries above the Empty Space pack
+not ordered yet. Items not ordered yet attach to the Free Space (PinDefault). Entries above the Free Space pack
 from the top of the bags, entries below it from the bottom, free space stays between. `Resolve` is the fast lookup
-the sort uses; `Explain` lists every level for the popup. Item names are remembered (`itemNames`) so an entry never
-shows as "item 6218". Rules are account-wide. Start Fresh, and the first time Ordering opens empty (`laidOut`), lay
-out `DefaultOrder` and turn on Blizzard's Combined Backpack.
+the sort uses; `Explain` lists every level, for Items (its tooltip and drag zones). Item names are
+remembered (`itemNames`) so an entry never shows as "item 6218". Rules are account-wide. Reset ("Start Fresh"
+until 2026-12-02), and the first time Ordering opens empty (`laidOut`), lay out `DefaultOrder` and turn on
+Blizzard's Combined Backpack.
 
 **History** (Rules.lua, History.lua). Saves of the rules (the order and keep-out; no settings) in `orderHistory`,
-newest first. Created (Start Fresh) or Snapshot (at logout, before Load and Start Fresh, and a login safety net),
+newest first. Created (Reset) or Snapshot (at logout, before Load and Reset, and a login safety net),
 only when no save already holds the rules in use. One pinned save; the newest 20 others kept; x marks a save
 deleted until the window closes. Active and Previous by save id (`orderActiveId`, `orderPreviousId`).
 
@@ -45,42 +46,52 @@ plan; a mismatch re-plans.
   game never did it) or unmatched. Locked slots, and the slots of an ignored swap, are left out of the plan and
   sorted around, without a word.
 - Pacing: auto-sort streams its swaps under a per-frame budget (`streamBudgetMs`, Smoothness, default 0.3 ms); if
-  the bags open mid-sort it finishes unpaced. Button and Apply sorts aren't paced.
-- Combat stops a sort at once (moving items in combat is blocked); it finishes after combat without a word: an
-  auto-sort through auto-sort, any other sort by starting again (`Sort.OnCombatEnd`). The sort button and the gear
-  show red in combat and do nothing (SortButton.lua). The same batch four times running stops a sort ("stuck
-  repeating").
+  the bags open mid-sort it finishes unpaced ("hurry"). The debug addon's scramble, the one sort that isn't an
+  auto-sort, runs unpaced with hurry's lanes.
+- Combat stops a sort at once (moving items in combat is blocked); auto-sort finishes it after combat without a
+  word. The gear shows red in combat and does nothing (SortButton.lua). The same batch four times running stops a
+  sort ("stuck repeating").
 - The sort never writes to chat (user, 2026-12-01). How each sort ended goes to the trace and to `Sort.Watch`'s
   finish report (`message`).
 - Item sounds are muted during a sort (Sound.lua, MuteSoundFile, reference-counted, released 1 s after).
-- Never replaces `C_Container.SortBags` (taint). SortButton.lua takes over the bag's sort button left click (a
-  second click cancels), adds the gear left of it, and shows the progress sweep.
+- Never replaces `C_Container.SortBags` (taint). There's no sort button (redesign step 2): SortButton.lua puts the
+  gear over the bag's sort button, with that button's art hidden and its own click opening the window too, and
+  shows the progress sweep on the gear and the backpack button. The bag menu's Clean Up Bags is left alone (user,
+  2026-12-02): Blizzard's sort runs, and auto-sort puts the order back once the bags close.
 
-**Auto-sort** (AutoSort.lua). Always on. A bag change, a quest log change or the end of combat makes a sort
-pending; it starts once `AutoSort.Blockers()` is empty: 2 s after login, no sort running, Ordering not open
-(edits wait for Apply), no combat, nothing on the cursor, bags closed, no vendor, bank, mail, trade, auction or
+**Auto-sort** (AutoSort.lua). Always on, and the only sort. A bag change, a quest log change or the end of
+combat makes a sort pending; it starts once `AutoSort.Blockers()` is empty: 2 s after login, something ordered
+(no entries, no sorting: user, 2026-12-02), no sort running, the Disorder window closed, no combat, nothing on the cursor, bags closed, no vendor, bank, mail, trade, auction or
 guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefieldWinner), and the bags quiet for
 `autoSortDelay` (default 1.1 s; checked every 0.25 s).
+- The window (user, 2026-12-02): a sort running when it opens carries on, out of sight (opening it closes the
+  bags; Items shows the result anyway). Closing it makes a sort pending, even while one is still running (that
+  one planned with the old rules). With the bags closed and no bag change while the window was open, the quiet
+  wait is skipped; otherwise the normal rules: the bags closed, and quiet for `autoSortDelay` since the last change.
 
-**The settings window** (Settings.lua). `/dim`, the gear, or the popup's Settings button; always opens at Ordering.
+**The settings window** (Settings.lua). `/dim` or the gear; always opens at Ordering. Opening it closes the real
+bags; the player may open them again, and nothing new sorts until it closes (AutoSort.lua).
 In combat it doesn't open; only `/dim` says so, in chat, where it was typed.
 A section list on the left: Ordering, Options (Timing, then Profession Bags and Class Bags, each shown only when it
 has something to show), History. Sections register with
 `Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
-in combat, with everything else Disorder opens. Where it was dragged is kept (`settingsPos`).
-- Ordering (Ordering.lua, Overlays.lua): drag an entry (a press plus 5 px; IsMouseButtonDown polled, not WoW's drag
-  start), click to select it (gold outlines on its items, and "Sort X as" choices), x removes it (greyed with Undo
-  until Ordering closes). Select Mode is on while Ordering shows: hovering a bag item lights its entry, a click
-  adds an entry for it. Orange outlines mark items not ordered yet. Nothing in the bags moves while Ordering is
-  open until Apply (`Sort.HoldEdits`).
-- The popup (Popup.lua): Alt+right-click a bag item: "Sorted as <entry>", the levels that apply with the winner
-  marked, Add on the levels above it, the Hold out of Profession Bags checkboxes, Settings.
+in combat. Where it was dragged is kept (`settingsPos`), else it opens in the middle of the screen.
+- Ordering (Ordering.lua): two boxes of the same kind (`Settings.UI.Box`, user 2026-12-02): **Sort Order** on the
+  left, 380 wide, its short help and the list; **Items** on the right, taking the rest of the width to grow into.
+  Both run the page's full height. Each has three lines of help in the same pattern. Reset is in the header row,
+  top right, level with the section title; the one-off notice (Combined Backpack turned on) sits left of it. Drag an entry (a press
+  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); x removes it (greyed with Undo until Ordering closes).
+  Entries take no clicks. Gone in step 2: Select Mode, the outlines on the real bags, selecting an entry and its
+  "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua). Nothing adds a Hold out rule until
+  step 3; Options' Held out list can still release one.
 
-**Your Bags** (VirtualBag.lua; on the `redesign` branch, step 1 of the plan). A panel on the right of Ordering: the
+**Items** (VirtualBag.lua; "Your Bags" until 2026-12-02: it read as the real bags). Ordering's right box: the
 normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's own planner on the current bags,
-nothing moves; dev/sim.lua checks it matches what the sort then does). Each group is a tinted run of slots outlined
+nothing moves; dev/sim.lua checks it matches what the sort then does); with nothing ordered yet, nothing sorts, so
+it's the bags as they are, gaps included. Each group is a tinted run of slots outlined
 on its outer edge: a colour per group (stepped around the colour wheel, kept per entry), grey for an entry of a
-single item, sand for the Empty Space and what isn't ordered yet. Dragging an item onto the list: entries are 18
+single item, sand for the Free Space and what isn't ordered yet; the sand run is held 1 px inside its slots where
+it meets another group, so it never touches a coloured run (user, 2026-12-02). Dragging an item onto the list: entries are 18
 tall with 8-pixel gaps; on an entry adds to it, in a gap makes a new entry there; after 0.4 s a menu of zones opens
 beside the pointer, one per level that would move the item (more specific than what decides it now, not in the
 order yet), and releasing on one adds it (`Rules.CopyOrder` / `SetOrder`). Ordering gives the panel
@@ -108,21 +119,21 @@ repo is beside this one.
   with it. dev/text_check.lua fails on a key used but not defined, or defined but unused. `L(key)` plain (titles,
   buttons), `N(key)` a noun in a sentence (sand, `c8a96e`, like the chat prefix), `B(key)` a button name in a
   sentence (gold, `ffd100`). README: nouns **bold**, button names `code style`. No quotation marks.
-- The nouns: **Disorder**, **Ordering** (the section; its id in code is still "Order"), **Select Mode**,
-  **History**, **Pinned**, **Empty Space**, and History's tags Active, Previous, Created, Snapshot. Buttons in
-  Title Case (Start Fresh, Select Mode: On, Apply).
+- The nouns: **Disorder**, **Ordering** (the section; its id in code is still "Order"), its boxes
+  **Sort Order** and **Items**,
+  **History**, **Pinned**, **Free Space**, and History's tags Active, Previous, Created, Snapshot. Buttons in
+  Title Case (Reset, Load, Pin).
 - Bags (user, 2026-12-01): **Profession Bags** (the reagent bag counts as one) and **Class Bags** (quiver, ammo
   pouch, soul bag). "Special bags" never appears in player text; the code keeps its names (`special`, `keepOut`).
-  Keeping items out is **Hold out**: the popup's heading "Hold out of Profession Bags", the list "Held out",
-  History's "1 held out". Never "keep out" or "kept out".
+  Keeping items out is **Hold out**: the list "Held out", History's "1 held out". Never "keep out" or "kept out".
 - "Rules" means the whole set (the Ordering plus what's held out), never one entry. The list's items are
   "entries" in the README; "row" stays out of player-facing text (the game's word is still open: TODO.md). A
   History entry is "a save". The game's own names for groups, and a part with its group: "Trade Goods/Cloth".
-  "Empty Space", never "gap" or "sink line". "Not set" lowercase in sentences.
+  "Free Space", never "gap", "sink line" or the old "Empty Space". "Not set" lowercase in sentences.
 - No parentheticals in UI text without asking the user first. dev/parens_check.lua enforces it; the approved
   exceptions are "(removed)" and "(deleted)", named in the check.
 - Chat only answers what was typed in chat (`/dim` in combat) or reports a broken install. Anything else shows
-  where it happened: the red sort button in combat, the Combined Backpack notice under the Ordering list.
+  where it happened: the red gear in combat, the Combined Backpack notice beside Reset.
 - Don't add features that advise players what to do with their items.
 
 ## What the game does (WoW: Forever)
@@ -154,12 +165,14 @@ Settled; don't re-propose without new information. The reasons are in HISTORY.md
 - No backward compatibility: old saves (weights, Sediment) are neither read nor converted.
 - The partial order for every sort, no setting (below, "Partial order back").
 - Auto-sort is always on. Bags open: it finishes at full speed rather than pausing.
-- Nothing moves while Ordering is open until Apply.
-- Players get 6 lanes, one swap per frame, for every kind of sort; no player setting for it (user, 2026-11-29:
+- Auto-sort is the only sort: no sort button, no edit sorts, no Apply (redesign step 2; every stuck swap ever traced
+  came from edit and button sorts). Nothing new sorts while the window is open, and nothing sorts with nothing
+  ordered (user, 2026-12-02).
+- Players get 6 lanes, one swap per frame, for both kinds of auto-sort; no player setting for it (user, 2026-11-29:
   leave it out for now, keep it on the testing side).
 - Class bags are fill only; profession bags are filled, sorted, and items can be held out of them (user,
   2026-12-01).
-- The sort says nothing in chat; combat shows on the buttons (user, 2026-12-01).
+- The sort says nothing in chat; combat shows on the gear (user, 2026-12-01).
 - Players never get debug code: it's a separate addon in a separate repo.
 - Considered and dropped (details in HISTORY.md, "Decided, built or dropped" and the benchmarks): a profession
   tools flag, a reverse layout, profiles, a movable "Not set" entry, category row breaks, a better target-choice

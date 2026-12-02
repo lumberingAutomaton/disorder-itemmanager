@@ -19,14 +19,12 @@ local MAX_MOVES = 1000
 local MAX_REPEATS = 3     -- same batch this many times in a row = stuck
 -- Swap lanes: how many of our swaps may wait for the game at once, per kind of sort (see SortKind). Players get
 -- these; the debug addon can set others (Debug > Tools) to find what the game takes. 6 lanes, one swap sent per
--- frame, for every kind (user, 2026-11-28, after testing with Apply in: "6x1 seems solid"). Before that all 1
--- (2026-11-27): every lockup had several swaps waiting at once, all in sorts started by Ordering edits, which Apply
--- since replaced (docs/NOTES.md, "Swap lanes testing").
-local LANES = { auto = 6, hurry = 6, edit = 6, button = 6 }
+-- frame (user, 2026-11-28: "6x1 seems solid"). Every stuck swap ever traced came from Ordering edit sorts, which are
+-- gone with button sorts: auto-sort is the only sort (docs/NOTES.md, "Swap lanes testing").
+local LANES = { auto = 6, hurry = 6 }
 local ONE_PER_FRAME = true -- at most one swap sent per frame, however many lanes
 local LAND_WAIT = 2       -- seconds to wait for our swaps to land before carrying on around whatever is still locked
 local LAND_CHECK = 0.05   -- seconds between looks at the bags while waiting for swaps to land
-local SETTLE = 0.5        -- seconds after the last edit before its sort starts, so a burst of edits makes one sort
 
 local ticker
 local moves, rounds, startedAt, lastKey, repeats
@@ -34,9 +32,7 @@ local waitingForUpdate, waitStarted, cursorSince
 local flying, lastLandCheck -- our swaps sent and not yet landed (see Fly)
 local skipTraced -- locked slots this sort has already noted in the trace
 local ignored -- slots of swaps the game ignored this sort: left where they are until the next sort (WaitingToLand)
-local sortWhy -- why this sort started ("edit", or nil), for its kind (SortKind)
 local lanesNoted, lanesPath -- the lanes last written to the trace, and every kind/lanes this sort ran with
-local held, unapplied = false, false -- Ordering holds edits until Apply; edits made since (see Sort.HoldEdits)
 
 
 -- The debug addon's sort trace (Debug.lua, ns.SortTrace): what the sort does, step by step. Nothing without it.
@@ -50,7 +46,7 @@ local function SlotText(s)
 	return ("%d/%d %s"):format(s.bag, s.slot, s.item and (s.item.link or s.item.itemID) or "empty")
 end
 local plan -- { rounds, round, n }: placement rounds still to send
-local quiet    -- auto-sort: no chat on success, and stream the swaps
+local quiet    -- auto-sort, paced; false only for the debug addon's scramble, at full speed
 local cpuMs = 0 -- our own Lua time during the current sort
 local movesByKind = {} -- this sort's moves per phase (merge, transfer, place, restack), for tests
 local sendMs, maxSwapMs = 0, 0 -- of which: making the swaps (including handlers the game runs inside them)
@@ -268,13 +264,21 @@ end
 
 -- The layout the sort is heading for in the normal bags, without moving anything (the Ordering's Your Bags panel):
 -- per slot, in on-screen order, the item it will hold, or nil. The real stacks of each item are handed out in their
--- current order; merging and restacking aren't shown.
+-- current order; merging and restacking aren't shown. With nothing ordered yet nothing sorts (AutoSort.lua), so the
+-- preview is the bags as they are.
 function Sort.Preview()
 	local main = {}
 	for _, s in ipairs(ns.Bags.Read()) do
 		if s.zone == "main" then
 			main[#main + 1] = s
 		end
+	end
+	if not ns.Rules.HasEntries() then
+		local out = {}
+		for p, s in ipairs(main) do
+			out[p] = s.item
+		end
+		return out, #main
 	end
 	local targets = PlanTargets(main)
 	local stacks = {}
@@ -543,12 +547,11 @@ local function Stop(msg, success)
 	Sort.lastSendMs, Sort.lastMaxSwapMs = sendMs, maxSwapMs
 	local wasScramble = mode == "scramble"
 	local info = {
-		kind = wasScramble and "scramble" or (quiet and "auto" or (sortWhy == "edit" and "edit" or "button")),
+		kind = wasScramble and "scramble" or "auto",
 		lanes = table.concat(lanesPath or {}, ", "), startedAt = startedAt, seconds = GetTime() - (startedAt or 0),
 		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false, message = msg,
 	}
 	mode, scrambleTargets, scrambleCount, scramblePlanned = "sort", nil, 0, false
-	ns.OnSortStateChanged()
 	ns.OnSortFinished(success)
 	Notify("finish", info)
 	if wasScramble and success then
@@ -557,28 +560,16 @@ local function Stop(msg, success)
 end
 
 -- Moving items is forbidden in combat (the game blocks it with ADDON_ACTION_BLOCKED), so every
--- path that sends a swap checks first. Either way the sort finishes after combat, without a word (user,
--- 2026-11-29 and 12-01): an auto-sort through auto-sort, any other sort by starting again (Sort.OnCombatEnd).
-local resumeAfterCombat -- { why }: a sort that isn't auto-sort, cut short by combat
+-- path that sends a swap checks first. An auto-sort stops and finishes after combat through auto-sort, without a
+-- word (user, 2026-11-29 and 12-01); a scramble just stops.
 local function CombatStop()
 	if quiet then
 		Trace("combat: auto-sort stops until combat is over")
 		Stop("stopped: combat")
 		ns.AutoSort.Resume()
 	else
-		if mode ~= "scramble" then
-			resumeAfterCombat = { why = sortWhy }
-		end
-		Trace("combat: the sort stops and starts again after combat")
+		Trace("combat: the scramble stops")
 		Stop("stopped: combat")
-	end
-end
-
-function Sort.OnCombatEnd()
-	local resume = resumeAfterCombat
-	resumeAfterCombat = nil
-	if resume then
-		Sort.Start(false, resume.why)
 	end
 end
 
@@ -643,17 +634,13 @@ local function Fly(move)
 	flying[#flying + 1] = flight
 end
 
--- The kind of sort running, which picks its swap lanes: auto-sort with the bags closed ("auto"), an auto-sort
--- finishing at full speed because the bags opened ("hurry"), an Ordering edit ("edit"), or the sort button
--- ("button", also a button click taking over an auto-sort, and the test bench's scramble).
+-- The kind of sort running, which picks its swap lanes: auto-sort with the bags closed ("auto"), or at full speed
+-- ("hurry": an auto-sort finishing because the bags opened, and the test bench's scramble).
 local function SortKind()
-	if quiet then
-		return hurry and "hurry" or "auto"
-	end
-	return sortWhy == "edit" and "edit" or "button"
+	return quiet and not hurry and "auto" or "hurry"
 end
 
-Sort.LANE_KINDS = { "auto", "hurry", "edit", "button" } -- in the order Debug > Tools lists them
+Sort.LANE_KINDS = { "auto", "hurry" } -- in the order Debug > Tools lists them
 Sort.LANES = LANES
 
 -- Test settings, set only by the debug addon (Debug > Tools): lanes per kind of sort ({ kind = n }, kinds not in it
@@ -677,7 +664,7 @@ function Sort.OnePerFrame()
 end
 
 -- The trace (and the sort's record) get the kind, lanes and one-per-frame whenever they change: at the start, when
--- the bags open mid-sort, when the button takes over, or when Debug > Tools changes them mid-sort.
+-- the bags open mid-sort, or when Debug > Tools changes them mid-sort.
 local function NoteLanes()
 	local kind = SortKind()
 	local lanes, perFrame = Sort.Lanes(kind), Sort.OnePerFrame()
@@ -959,7 +946,7 @@ function StepWork()
 			end
 		end
 		if not batch or #batch == 0 then
-			Stop(("scrambled: %d moves. Close your bags to let auto-sort clean up."):format(moves), true)
+			Stop(("scrambled: %d moves. Close the window and your bags to let auto-sort clean up."):format(moves), true)
 			return
 		end
 	elseif not batch then
@@ -1009,8 +996,8 @@ function StepWork()
 	end
 
 	ReportProgress(#batch)
-	-- Every round streams out through the sender: auto-sorts paced for smoothness, the others as fast as the
-	-- in-flight limit allows.
+	-- Every round streams out through the sender: auto-sorts paced for smoothness, a hurried one or a scramble as
+	-- fast as the in-flight limit allows.
 	sending = { batch = batch, keys = keys, i = 1 }
 	Sort.sender:Show()
 end
@@ -1114,17 +1101,13 @@ function Sort.IsRunning()
 	return ticker ~= nil
 end
 
--- isQuiet: don't announce a normal finish (used by auto-sort). why: for the trace ("edit").
-function Sort.Start(isQuiet, why)
+-- isQuiet: an auto-sort (paced); otherwise the debug addon's scramble (Sort.Scramble), at full speed.
+function Sort.Start(isQuiet)
 	if ticker then
-		-- A button sort during an auto-sort takes it over: same plan, full speed.
-		if quiet and not isQuiet then
-			quiet = false
-		end
 		return
 	end
 	if InCombatLockdown() then
-		Trace("not started: in combat") -- the sort button shows red in combat (SortButton.lua)
+		Trace("not started: in combat")
 		return
 	end
 	quiet = isQuiet or false
@@ -1136,70 +1119,11 @@ function Sort.Start(isQuiet, why)
 	ns.Sound.MuteItemSounds()
 	moves, rounds, startedAt, lastKey, repeats = 0, 0, GetTime(), nil, 0
 	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced, ignored = false, nil, nil, false, nil, {}, {}
-	sortWhy, lanesNoted, lanesPath = why, nil, {}
-	unapplied = false -- any sort sorts to the list as it stands
-	Trace("start", quiet and "auto" or why or "button", mode)
+	lanesNoted, lanesPath = nil, {}
+	Trace("start", quiet and "auto" or "scramble", mode)
 	NoteLanes()
 	ticker = C_Timer.NewTicker(TICK, Step)
-	ns.OnSortStateChanged()
 	Notify("start")
-end
-
--- Apply (user, 2026-11-28): while Ordering is open, edits don't sort. Every stuck swap came from sorts started by
--- Ordering edits (never auto-sort or the sort button), and items moving while you click them was the other problem.
--- Ordering holds edits while it shows (Sort.HoldEdits); its Apply button sorts (Sort.Apply). Auto-sort waits too
--- (AutoSort.lua), so nothing moves until Apply. (held, unapplied: declared with the sort's state at the top.)
-
-function Sort.HoldEdits(on)
-	held = on
-end
-
-function Sort.EditsHeld()
-	return held
-end
-
--- Edits made since the last Apply (Ordering's Apply button is enabled while there are some).
-function Sort.Unapplied()
-	return unapplied
-end
-
--- A sort soon, to show the result of a change the player just made (an Ordering edit, the popup's Add, a History
--- save loaded): bags open or not. It starts SETTLE seconds after the last change, so a burst of edits makes one
--- sort, and after any sort still running (which planned with the old rules). While Ordering holds edits, the
--- change only waits for Apply.
-local sortWaiting, settleUntil = false, 0
-
-function Sort.StartSoon(now)
-	if InCombatLockdown() then
-		return
-	end
-	if held and not now then
-		unapplied = true
-		ns.Settings.Refresh() -- Ordering's Apply button
-		return
-	end
-	unapplied = false
-	settleUntil = GetTime() + (now and 0 or SETTLE)
-	if sortWaiting then
-		return
-	end
-	sortWaiting = true
-	local function Try()
-		if GetTime() < settleUntil or ticker then
-			C_Timer.After(0.1, Try)
-			return
-		end
-		sortWaiting = false
-		if not InCombatLockdown() then
-			Sort.Start(false, "edit")
-		end
-	end
-	C_Timer.After(0.1, Try)
-end
-
--- Ordering's Apply button: sort to the list as it stands now (after any sort still running).
-function Sort.Apply()
-	Sort.StartSoon(true)
 end
 
 -- Test bench (the debug addon): rearrange the normal bags into targets (one item signature or nil per normal-bag

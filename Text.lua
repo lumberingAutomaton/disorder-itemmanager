@@ -19,27 +19,25 @@ ns.TEXT = {
 	SavedRules = "History",        -- the list of saves, and its section
 	KeptSave = "Pinned",           -- a save that stays at the top and is never dropped
 	OrderSection = "Ordering",     -- the settings section where rules are arranged (it replaced Weights and Setup)
-	VirtualBag = "Your Bags",      -- Ordering's panel: your bags as the order sorts them, where items are dragged from
-	LootGap = "Empty Space",       -- the gap where new loot lands; its number is the old "sink line" (user, 2026-11-25)
+	OrderList = "Sort Order",      -- Ordering's left box: the list of entries, top to bottom the way the bags sort
+	VirtualBag = "Items",          -- Ordering's right box: your bags as the order sorts them, where items are dragged from
+	                               -- (user, 2026-12-02: "Your Bags" read as the real bags)
+	LootGap = "Free Space",        -- where the free slots go, and new loot lands; the old "sink line" (user, 2026-11-25);
+	                               -- "Empty Space" until 2026-12-02 (user: free, as in making free space)
 	SaveInUse = "Active",          -- the save holding the rules in use
 	SaveBefore = "Previous",       -- the newest save that isn't the rules in use: what you'd roll back to
-	EntryCreated = "Created",      -- a History entry made by Start Fresh
+	EntryCreated = "Created",      -- a History entry made by Reset
 	EntrySnapshot = "Snapshot",    -- a History entry made automatically
 
 	-- Buttons.
-	ClearAllButton = "Start Fresh",
-	OpenSettingsButton = "Settings",
-	AddLevelButton = "Add",        -- the popup: give this level a row in Order
-	SelectMode = "Select Mode",    -- Order: hover bag items to find their row, click to give them one ("Select Mode: On")
+	ClearAllButton = "Reset",       -- "Start Fresh" until 2026-12-02 (user: it read oddly in a sentence)
 	LoadSaveButton = "Load",
 	KeepSaveButton = "Pin",
 	UnkeepSaveButton = "Unpin",
 	UndoButton = "Undo",
-	ApplyButton = "Apply",         -- Order: sort the bags to the list (nothing moves while Ordering is open until then)
 
-	-- The rule that keeps items out of profession bags (the reagent bag is one): the popup's heading, and Options'
-	-- list (user, 2026-12-01: "held out" replaces "kept out"; "special bags" is gone from player text).
-	KeepOutRule = "Hold out of Profession Bags",
+	-- The items kept out of profession bags (the reagent bag is one): Options' list (user, 2026-12-01: "held out"
+	-- replaces "kept out"; "special bags" is gone from player text).
 	KeepOutList = "Held out",
 }
 

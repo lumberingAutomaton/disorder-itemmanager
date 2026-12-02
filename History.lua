@@ -10,7 +10,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 	UI.CheckRow
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
-local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
+local Changed, FormatNumber = UI.Changed, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
 -- History: Created and Snapshot entries (Rules.lua), the pinned one first. Each row: Pin / Unpin on the left
@@ -50,7 +50,7 @@ local function VersionTooltip(entry)
 end
 
 local function HistoryChanged()
-	RulesChanged()
+	Changed()
 	if Settings.RefreshSpecialList then
 		Settings.RefreshSpecialList() -- keep-out rules may have come back
 	end

@@ -3,7 +3,7 @@
 -- Every swap plays the item's pick-up and put-down sound, so a sort round is a burst of clinks.
 -- MuteSoundFile silences specific sound files; we mute just these for the length of the sort and
 -- unmute them when it stops, however it stops. Mutes aren't saved, so a crash mid-sort is undone
--- by /reload. The sort button still plays Blizzard's single "bag sorting" sound when clicked.
+-- by /reload.
 --
 -- File IDs from the community listfile (github.com/wowdev/wow-listfile), sound/interface/pickup/.
 

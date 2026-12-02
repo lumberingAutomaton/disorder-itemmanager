@@ -1,4 +1,5 @@
--- AutoSort: keep the bags sorted by themselves.
+-- AutoSort: keep the bags sorted by themselves. The only sort there is (the redesign, step 2: no sort button, no
+-- Ordering edit sorts).
 --
 -- Rules:
 -- - Any bag change (loot, crafting, using something up, selling) makes a sort pending.
@@ -9,6 +10,10 @@
 --   so a burst of looting gives one sort, and new quest items are known as quest items by then).
 -- - A quest log change also makes a sort pending: the quest flag on an item can show up later
 --   than the item itself.
+-- - Nothing ordered yet (no entries in the Ordering): nothing sorts (user, 2026-12-02: no rules, no sorting).
+-- - The Disorder window open: nothing new starts; a sort already running carries on, out of sight (the window
+--   closes the bags). Closing the window makes a sort pending: at once if the bags are closed and nothing changed
+--   in them while the window was open, else the normal wait (user, 2026-12-02).
 -- - Always on (user, 2026-11-26: auto-sort is the point of the addon; the on/off switch went in 0.20).
 -- So whenever the bags are closed, they're in your order (the partial order: see Sort.lua's Compare).
 
@@ -30,6 +35,8 @@ end
 local ready = false      -- false until shortly after login, while the bags are still loading in
 local pending = false
 local lastBagUpdate = 0
+local windowOpenedAt = 0 -- when the Disorder window last opened
+local noWait = false     -- the window closed with the bags closed and unchanged: skip the quiet wait
 
 local ticker
 
@@ -89,19 +96,22 @@ function AutoSort.Blockers()
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
+	if not ns.Rules.HasEntries() then Add("nothing ordered yet") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
-	-- While Ordering is open, nothing moves until its Apply button (Sort.HoldEdits).
-	if ns.Sort.EditsHeld() then Add("Ordering is open: waiting for Apply") end
+	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
 	if InCombatLockdown() then Add("in combat") end
 	if GetCursorInfo() then Add("cursor is holding something") end
-	if BagsOpen() then Add("bags are open") end
+	if BagsOpen() then
+		Add("bags are open")
+		noWait = false -- opened again since the window closed: the normal wait once they close
+	end
 	local busy = BusyWindowOpen()
 	if busy then Add(busy .. " is open") end
 	if BattlegroundOver() then
 		Add("the battleground is over")
 		blocked.battleground = true
 	end
-	if GetTime() - lastBagUpdate < AutoSort.Delay() then
+	if not noWait and GetTime() - lastBagUpdate < AutoSort.Delay() then
 		Add(("bags changed under %ss ago"):format(AutoSort.Delay()))
 	end
 	return blocked
@@ -124,7 +134,7 @@ local function Check()
 	if #blocked > 0 then
 		return
 	end
-	pending = false
+	pending, noWait = false, false
 	StopTicker()
 	ns.Sort.Start(true)
 end
@@ -137,14 +147,33 @@ function AutoSort.OnEnteringWorld()
 	end)
 end
 
-local function MakePending()
-	if not ready or ns.Sort.IsRunning() then
-		return -- a running sort's own moves don't count
-	end
+local function Pend()
 	pending = true
 	if not ticker then
 		ticker = C_Timer.NewTicker(CHECK_EVERY, Check)
 	end
+end
+
+local function MakePending()
+	if not ready or ns.Sort.IsRunning() then
+		return -- a running sort's own moves don't count
+	end
+	Pend()
+end
+
+-- The Disorder window (Settings.lua). While it's open nothing new starts (Blockers).
+function AutoSort.WindowOpened()
+	windowOpenedAt = GetTime()
+end
+
+-- The window closed: sort to the rules as they are now, even if a sort is still running (it planned with the old
+-- ones; this one waits for it). At once if the bags are closed and nothing in them changed while the window was open.
+function AutoSort.WindowClosed()
+	if not ready then
+		return
+	end
+	noWait = not BagsOpen() and lastBagUpdate < windowOpenedAt
+	Pend()
 end
 
 -- A quiet sort stopped by combat: run again once combat is over (Check waits for that).
@@ -154,6 +183,7 @@ end
 
 function AutoSort.OnBagUpdateDelayed()
 	lastBagUpdate = GetTime()
+	noWait = false -- the bags changed: the normal wait
 	MakePending()
 end
 

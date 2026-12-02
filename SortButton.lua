@@ -1,5 +1,7 @@
--- SortButton: the bag's sort button (taken over from the built-in sort), the gear next to it that opens the
--- settings, and the progress sweep while a sort runs.
+-- SortButton: the gear over the bag's sort button, which opens the Disorder window, and the progress sweep while a
+-- sort runs. Auto-sort is the only sort (the redesign, step 2), so the sort button no longer sorts: the gear covers
+-- it, in its place, and its own click opens the window too, so Blizzard's sort never runs from it. (The bag menu's
+-- Clean Up Bags is left alone, user 2026-12-02: Blizzard's sort runs, and auto-sort puts the order back.)
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -8,71 +10,41 @@ local SortButton = {}
 ns.SortButton = SortButton
 local N, L = ns.Noun, ns.L -- nouns in their colour, plain words (see Text.lua)
 
--- Sort button ---------------------------------------------------------------------------------
--- We replace the click and tooltip of Blizzard's bag sort button. We never touch
--- C_Container.SortBags itself: replacing a Blizzard API function taints everything that calls it.
+local gear -- made at login (SortButton.Setup)
 
-local function ShowButtonTooltip(button)
-	GameTooltip:SetOwner(button)
-	GameTooltip_SetTitle(GameTooltip, L("AddonName"), HIGHLIGHT_FONT_COLOR)
-	if ns.Sort.IsRunning() and not ns.Sort.IsQuiet() then
-		GameTooltip_AddNormalLine(GameTooltip, "Sorting... click to cancel.")
-	elseif ns.Sort.IsRunning() then
-		GameTooltip_AddNormalLine(GameTooltip, "Sorting.")
-	else
-		GameTooltip_AddNormalLine(GameTooltip, "Your bags sort themselves whenever they're closed. Click to sort now.")
+local function OpenWindow()
+	if not InCombatLockdown() then -- it shows red: the window doesn't open in combat
+		ns.Settings.OpenDefault() -- the window at Ordering
 	end
+end
+
+local function ShowTooltip(owner)
+	GameTooltip:SetOwner(owner, "ANCHOR_TOP")
+	GameTooltip_SetTitle(GameTooltip, L("AddonName") .. " settings")
+	GameTooltip_AddNormalLine(GameTooltip, N("OrderSection") .. " and the other settings.")
 	GameTooltip:Show()
 end
 
-local function TakeOverSortButton()
-	local button = BagItemAutoSortButton
-	if not button then
-		return -- auto-sort and /dim still work
-	end
-	button:RegisterForClicks("LeftButtonUp")
-	button:SetScript("OnClick", function()
-		if InCombatLockdown() then
-			return -- it shows red: nothing can move in combat
-		end
-		if ns.Sort.IsRunning() and not ns.Sort.IsQuiet() then
-			ns.Sort.Cancel() -- a second click on a button sort cancels it
-		else
-			-- Starts a sort, or takes over a running auto-sort at full speed.
-			PlaySound(SOUNDKIT.UI_BAG_SORTING_01)
-			ns.Sort.Start()
-		end
-	end)
-	button:SetScript("OnEnter", ShowButtonTooltip)
-end
-
 -- In combat ----------------------------------------------------------------------------------
--- Nothing can move in combat, so the sort button and the gear show red until it ends, and a click on them does
--- nothing (user, 2026-12-01: answer a click that can't work where it was made, not in chat).
-local bagButton -- the gear, made at login (below)
-
-local function CombatTint(button)
-	if not button.DisorderCombatTint then
-		local tint = button:CreateTexture(nil, "OVERLAY", nil, 7)
-		tint:SetAllPoints()
-		tint:SetColorTexture(1, 0.1, 0.1, 0.45)
-		tint:Hide()
-		button.DisorderCombatTint = tint
-	end
-	return button.DisorderCombatTint
-end
+-- Nothing can move in combat and the window doesn't open, so the gear shows red until it ends (user, 2026-12-01:
+-- answer a click that can't work where it was made, not in chat).
 
 function SortButton.OnCombat(on)
-	for _, button in pairs({ BagItemAutoSortButton or false, bagButton or false }) do
-		if button then
-			CombatTint(button):SetShown(on)
-		end
+	if not gear then
+		return
 	end
+	if not gear.combatTint then
+		local tint = gear:CreateTexture(nil, "OVERLAY", nil, 7)
+		tint:SetAllPoints()
+		tint:SetColorTexture(1, 0.1, 0.1, 0.45)
+		gear.combatTint = tint
+	end
+	gear.combatTint:SetShown(on)
 end
 
 -- Progress sweep -----------------------------------------------------------------------------
--- While a sort moves things, a cooldown sweep (the GCD clock) runs over the bag sort button and
--- the backpack button in the bag bar, so you can see it working with the bags open or closed.
+-- While a sort moves things, a cooldown sweep (the GCD clock) runs over the gear and the backpack button in the bag
+-- bar, so you can see it working with the bags open or closed.
 -- It shows real progress (swaps done out of swaps known) but moves smoothly: after each swap it
 -- glides toward the next swap's mark at the pace swaps have been arriving in this sort, and waits
 -- at that mark if the next swap is late. If it falls behind the work done, it catches up quickly.
@@ -96,8 +68,7 @@ local lastDone, lastReport = 0, 0
 local function Sweeps()
 	if not sweeps then
 		sweeps = {}
-		for _, name in ipairs({ "BagItemAutoSortButton", "MainMenuBarBackpackButton" }) do
-			local parent = _G[name]
+		for _, parent in ipairs({ gear or false, MainMenuBarBackpackButton or false }) do
 			if parent then
 				local cd = CreateFrame("Cooldown", nil, parent, "CooldownFrameTemplate")
 				cd:SetAllPoints(parent)
@@ -167,39 +138,37 @@ function ns.OnSortFinished(success)
 		end
 	end
 	shown = nil
-	ns.Popup.OnBagUpdate()
 end
 
-function ns.OnSortStateChanged()
-	local button = BagItemAutoSortButton
-	if button and GameTooltip:IsOwned(button) then
-		ShowButtonTooltip(button)
-	end
-end
-
--- The bag button: a small icon left of the sort button (a child of it, so it shows and moves with
--- it) that opens the settings window on the Sorting tab. Picked in game (2026-11-24):
--- - Blizzard's button-style gear: people read a gear as "settings", and a button graphic has
---   transparent padding like the old dice, so it sits lightly where a full-square item icon looked heavy.
--- - 15 units, not 16: an empirical fit (16 looked about half a pixel low). The search bar is 18 units
---   tall, so not an odd/even centring issue; most likely its border art isn't centred in its frame, or
---   the UI scale's rounding onto screen pixels. Sizes are in UI units, so the gear scales with the bag
---   at any UI scale; at other scales the rounding may land half a pixel differently.
--- - Vertically centred on the search bar (the sort button sits a little lower), re-measured when shown
---   and whenever Blizzard repositions the sort button.
+-- The gear -----------------------------------------------------------------------------------
+-- A child of the sort button (so it shows and moves with it), covering it, with the sort button's own art hidden.
+-- Blizzard's button-style gear: people read a gear as "settings" (picked in game, 2026-11-24). The icon is 15 units,
+-- centred on the search bar's height (the sort button sits a little lower), re-measured when shown and whenever
+-- Blizzard repositions the sort button: when it sat left of the sort button, 15 looked right and 16 half a pixel low.
+-- The size and place over the sort button are to be tuned in game.
 local ICON = "Interface\\Buttons\\UI-OptionsButton"
 local ICON_SIZE = 15
 
-local function CreateBagButton()
+local function HideArt(button)
+	for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do
+		local t = button[get] and button[get](button)
+		if t then
+			t:SetAlpha(0)
+		end
+	end
+end
+
+local function CreateGear()
 	local sortButton = BagItemAutoSortButton
-	if not sortButton or bagButton then
+	if not sortButton or gear then
 		return
 	end
-	-- Values left over from tuning the icon in game (/sed icon, nudge, iconsize, now removed).
-	DisorderItemManagerDB.bagIcon, DisorderItemManagerDB.bagIconNudge, DisorderItemManagerDB.bagIconSize, DisorderItemManagerDB.bagIconVersion = nil, nil, nil, nil
+	HideArt(sortButton)
 	local b = CreateFrame("Button", nil, sortButton)
-	b:SetSize(20, 20)
-	b:SetPoint("RIGHT", sortButton, "LEFT", -2, 0)
+	b:SetAllPoints(sortButton)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetSize(ICON_SIZE, ICON_SIZE)
+	b.icon:SetTexture(ICON)
 	local function Align()
 		local search = BagItemSearchBox
 		local searchY, sortY
@@ -207,36 +176,38 @@ local function CreateBagButton()
 			searchY = select(2, search:GetCenter()) -- GetCenter returns x, y; "a and f()" would keep only x
 		end
 		sortY = select(2, sortButton:GetCenter())
-		local dy = (searchY and sortY) and (searchY - sortY) or 0
-		b:ClearAllPoints()
-		b:SetPoint("RIGHT", sortButton, "LEFT", -2, dy)
+		b.icon:ClearAllPoints()
+		b.icon:SetPoint("CENTER", b, "CENTER", 0, (searchY and sortY) and (searchY - sortY) or 0)
 	end
+	Align()
 	b:SetScript("OnShow", function()
 		Align()
 		C_Timer.After(0, Align) -- again once the bag has finished laying itself out
 	end)
 	hooksecurefunc(sortButton, "SetPoint", function() C_Timer.After(0, Align) end)
-	b.icon = b:CreateTexture(nil, "ARTWORK")
-	b.icon:SetSize(ICON_SIZE, ICON_SIZE)
-	b.icon:SetPoint("CENTER")
-	b.icon:SetTexture(ICON)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	b:SetScript("OnClick", function()
-		ns.Settings.OpenDefault() -- the settings at Order
-	end)
-	b:SetScript("OnEnter", function(self)
-		GameTooltip:SetOwner(self, "ANCHOR_TOP")
-		GameTooltip_SetTitle(GameTooltip, L("AddonName") .. " settings")
-		GameTooltip_AddNormalLine(GameTooltip, N("OrderSection") .. " and the other settings.")
-		GameTooltip:Show()
-	end)
+	b:SetScript("OnClick", OpenWindow)
+	b:SetScript("OnEnter", ShowTooltip)
 	b:SetScript("OnLeave", GameTooltip_Hide)
-	bagButton = b
+	gear = b
 	SortButton.OnCombat(InCombatLockdown()) -- logged in during combat
 end
 
--- At login: take over the sort button and add the gear.
+-- The sort button's own click and tooltip, in case anything reaches it under the gear: the same as the gear's. We
+-- replace its scripts, never C_Container.SortBags itself: replacing a Blizzard API function taints everything that
+-- calls it.
+local function TakeOverSortButton()
+	local button = BagItemAutoSortButton
+	if not button then
+		return -- auto-sort and /dim still work
+	end
+	button:RegisterForClicks("LeftButtonUp")
+	button:SetScript("OnClick", OpenWindow)
+	button:SetScript("OnEnter", ShowTooltip)
+end
+
+-- At login: take over the sort button and put the gear over it.
 function SortButton.Setup()
 	TakeOverSortButton()
-	CreateBagButton()
+	CreateGear()
 end

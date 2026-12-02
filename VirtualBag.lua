@@ -1,7 +1,7 @@
--- VirtualBag: the Ordering section's Your Bags panel (docs/REDESIGN.md). Your normal
+-- VirtualBag: the Ordering section's Items box (docs/REDESIGN.md; "Your Bags" until 2026-12-02). Your normal
 -- bags laid out the way the Ordering will sort them (Sort.Preview: the sort's own planner, nothing moves), each group a
 -- tinted run of slots outlined on its outer edge: a colour per group, grey for an entry of a single item, sand for the
--- Empty Space and what isn't ordered yet. Drag an item onto the list: where the mouse rests a moment (a gap between
+-- Empty Space and what isn't ordered yet, drawn a little inside its slots so it never touches the runs beside it. Drag an item onto the list: where the mouse rests a moment (a gap between
 -- entries, or an entry), a small menu of zones opens right beside the pointer, one per way to add the item that would
 -- move it, most specific first; release on one.
 
@@ -10,16 +10,17 @@ ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["VirtualBag.lua"] = true -- see ns.FILES (Core.lua) and the Files section
 local VB = {}
 ns.VirtualBag = VB
-local L = ns.L
+local N, L = ns.Noun, ns.L
 
 local COLS, SLOT, GAP, PAD = 10, 36, 3, 10 -- 36: near WoW's own bag buttons (user, 2026-12-01: 30 was small)
-VB.WIDTH = COLS * SLOT + (COLS - 1) * GAP + PAD * 2 + 10 -- the panel's width, with the margin left of it
 local ZONE_DELAY = 0.4 -- seconds the mouse rests on a spot before the zones open (user, 2026-12-01: 0.5 long, 0.3 short)
 local DRAG_START = 5   -- pixels the mouse moves, pressed on an item, before it drags
 -- The zones menu: one zone per line (user, 2026-12-01: like a context menu at the pointer), as wide as its longest
 -- choice needs (in game: "Trade Goods/Metal & Stone" was cut off at a fixed 250), within these.
 local ZONES_MIN, ZONES_MAX = 200, 460
 local ZONE_H = 24
+local REACH, INSET = 2, 1 -- the tint's reach into the gap past a slot; the Empty Space's inset (Refresh)
+local EDGE_W = 2         -- an outline's thickness
 local SAND = { 0.78, 0.66, 0.43 }
 local GREY = { 0.72, 0.72, 0.72 }
 local KIND = { item = "this item", flag = "flag", subclass = "group/part", class = "group" }
@@ -150,31 +151,21 @@ local function Slot(i)
 	s.base = s:CreateTexture(nil, "BACKGROUND", nil, -1)
 	s.base:SetAllPoints()
 	s.base:SetColorTexture(0.11, 0.11, 0.13, 1)
-	s.tint = s:CreateTexture(nil, "BACKGROUND") -- the group's tint, reaching into the gaps so a run reads as one
-	s.tint:SetPoint("TOPLEFT", -2, 2)
-	s.tint:SetPoint("BOTTOMRIGHT", 2, -2)
+	s.tint = s:CreateTexture(nil, "BACKGROUND") -- the group's tint, reaching into the gaps so a run reads as one (Refresh)
 	s.icon = s:CreateTexture(nil, "ARTWORK")
 	s.icon:SetPoint("TOPLEFT", 2, -2)
 	s.icon:SetPoint("BOTTOMRIGHT", -2, 2)
 	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	s.count:SetPoint("BOTTOMRIGHT", -1, 2)
-	-- The outline: top, right, bottom, left, half the gap outside the slot; shown where the next slot is another group.
+	-- The outline: top, right, bottom, left, at the tint's edge; shown where the next slot is another group (Refresh).
 	s.edges = {}
 	for k = 1, 4 do
 		s.edges[k] = s:CreateTexture(nil, "OVERLAY")
 	end
-	s.edges[1]:SetPoint("TOPLEFT", -2, 2)
-	s.edges[1]:SetPoint("TOPRIGHT", 2, 2)
-	s.edges[1]:SetHeight(2)
-	s.edges[2]:SetPoint("TOPRIGHT", 2, 2)
-	s.edges[2]:SetPoint("BOTTOMRIGHT", 2, -2)
-	s.edges[2]:SetWidth(2)
-	s.edges[3]:SetPoint("BOTTOMLEFT", -2, -2)
-	s.edges[3]:SetPoint("BOTTOMRIGHT", 2, -2)
-	s.edges[3]:SetHeight(2)
-	s.edges[4]:SetPoint("TOPLEFT", -2, 2)
-	s.edges[4]:SetPoint("BOTTOMLEFT", -2, -2)
-	s.edges[4]:SetWidth(2)
+	s.edges[1]:SetHeight(EDGE_W)
+	s.edges[2]:SetWidth(EDGE_W)
+	s.edges[3]:SetHeight(EDGE_W)
+	s.edges[4]:SetWidth(EDGE_W)
 	s:SetScript("OnEnter", SlotEnter)
 	s:SetScript("OnLeave", SlotLeave)
 	s:SetScript("OnMouseDown", SlotDown)
@@ -213,9 +204,53 @@ function VB.Refresh()
 			return q >= 1 and q <= n and g[q] == grp
 		end
 		local edge = { not Same(p - COLS), col == COLS - 1 or not Same(p + 1), not Same(p + COLS), col == 0 or not Same(p - 1) }
+		-- How far the tint reaches past the slot on each side: into the gap (REACH), or for the Empty Space where the next
+		-- slot is another group, held inside the slot (INSET) so a sand run never touches the runs beside it (user,
+		-- 2026-12-02: hard to see).
+		local out = {}
 		for k = 1, 4 do
-			s.edges[k]:SetColorTexture(c[1], c[2], c[3], bright and 1 or 0.8)
-			s.edges[k]:SetShown(edge[k])
+			out[k] = (grp == "gap" and edge[k]) and -INSET or REACH
+		end
+		local top, right, bottom, left = out[1], out[2], out[3], out[4]
+		s.tint:ClearAllPoints()
+		s.tint:SetPoint("TOPLEFT", -left, top)
+		s.tint:SetPoint("BOTTOMRIGHT", right, -bottom)
+		-- Where each outline piece ends. The tint's reach on that side, except at an inner corner of the Empty Space:
+		-- there the run carries on along the edge and turns (the slot beside is sand, and so is the one diagonally
+		-- beyond it), so the piece runs on across the gap to meet the turned piece, which is held INSET inside its own
+		-- slot (in game, 2026-12-02: the corners were broken). Coloured runs reach far enough to meet already.
+		local function SameAt(dr, dc)
+			local c2 = col + dc
+			return c2 >= 0 and c2 < COLS and Same(p + dr * COLS + dc)
+		end
+		local function End(reach, dr, dc)
+			if grp == "gap" and SameAt(0, dc) and SameAt(dr, 0) == false and SameAt(dr, dc) then
+				return GAP + INSET + EDGE_W -- an inner corner, sideways (dc) or up and down (dr)
+			end
+			return reach
+		end
+		local function EndV(reach, dr, dc)
+			if grp == "gap" and SameAt(dr, 0) and SameAt(0, dc) == false and SameAt(dr, dc) then
+				return GAP + INSET + EDGE_W
+			end
+			return reach
+		end
+		local e = s.edges
+		e[1]:ClearAllPoints() -- top: its ends are left and right
+		e[1]:SetPoint("TOPLEFT", -End(left, -1, -1), top)
+		e[1]:SetPoint("TOPRIGHT", End(right, -1, 1), top)
+		e[2]:ClearAllPoints() -- right: its ends are top and bottom
+		e[2]:SetPoint("TOPRIGHT", right, EndV(top, -1, 1))
+		e[2]:SetPoint("BOTTOMRIGHT", right, -EndV(bottom, 1, 1))
+		e[3]:ClearAllPoints() -- bottom
+		e[3]:SetPoint("BOTTOMLEFT", -End(left, 1, -1), -bottom)
+		e[3]:SetPoint("BOTTOMRIGHT", End(right, 1, 1), -bottom)
+		e[4]:ClearAllPoints() -- left
+		e[4]:SetPoint("TOPLEFT", -left, EndV(top, -1, -1))
+		e[4]:SetPoint("BOTTOMLEFT", -left, -EndV(bottom, 1, -1))
+		for k = 1, 4 do
+			e[k]:SetColorTexture(c[1], c[2], c[3], bright and 1 or 0.8)
+			e[k]:SetShown(edge[k])
 		end
 	end
 	for p = n + 1, #slots do
@@ -241,7 +276,7 @@ function SlotEnter(self)
 	local item = self.item
 	if not item then
 		GameTooltip_SetTitle(GameTooltip, L("LootGap"))
-		GameTooltip_AddNormalLine(GameTooltip, "Your free space, with whatever isn't ordered yet.")
+		GameTooltip_AddNormalLine(GameTooltip, "Your empty slots, with whatever isn't ordered yet.")
 		GameTooltip:Show()
 		return
 	end
@@ -458,28 +493,21 @@ end
 
 -- Building -----------------------------------------------------------------------------------------------
 
--- Into the Ordering page, along its right edge, down to Start Fresh's row.
-function VB.Build(page)
-	panel = CreateFrame("Frame", nil, page, "BackdropTemplate")
-	panel:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
-	panel:SetPoint("BOTTOM", page, "BOTTOM", 0, 34)
-	panel:SetWidth(VB.WIDTH - 10)
-	panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-		tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-	panel:SetBackdropColor(0.04, 0.04, 0.05, 1)
-	panel:SetBackdropBorderColor(0.4, 0.36, 0.3, 1)
-	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	title:SetPoint("TOPLEFT", PAD, -PAD)
-	title:SetText(L("VirtualBag"))
-	local sub = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	sub:SetPoint("LEFT", title, "RIGHT", 8, 0)
-	sub:SetText("as this order sorts them")
-	local help = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-	help:SetPoint("RIGHT", -PAD, 0)
+-- Into the Ordering page: a box `width` wide, `x` from the page's left edge, the page's full height. The same
+-- kind of box as Sort Order (Settings.UI.Box).
+function VB.Build(page, x, width)
+	panel = ns.Settings.UI.Box(page, L("VirtualBag"))
+	panel:SetPoint("TOPLEFT", page, "TOPLEFT", x, 0)
+	panel:SetPoint("BOTTOMLEFT", page, "BOTTOMLEFT", x, 0) -- same x as the top: anchors that agree
+	panel:SetWidth(width)
+	-- One anchor and a width (a second anchor at another height would stretch it).
+	local help = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	help:SetPoint("TOPLEFT", panel.title, "BOTTOMLEFT", 0, -8)
+	help:SetWidth(width - PAD * 2)
 	help:SetJustifyH("LEFT")
-	help:SetText("Drag an item onto the list to give it a place.\nHover an item to see what sorts it.\nColours are groups, "
-		.. "grey is a single item, sand is the " .. L("LootGap") .. ".")
+	help:SetText("Hover an item to see what sorts it.\n"
+		.. "Drag an item onto " .. N("OrderList") .. " to give it a place.\n"
+		.. "Drop it between entries to add it, or onto one to combine.")
 	grid = CreateFrame("Frame", nil, panel)
 	grid:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 2, -12)
 	grid:SetSize(COLS * (SLOT + GAP), SLOT)
