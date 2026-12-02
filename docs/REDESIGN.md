@@ -44,11 +44,16 @@ The whole explanation should be three lines:
   that choice would cover.
 - **Items with nothing to add don't lift.** When no level would move the item (it has its own entry, say), it
   doesn't drag, and its tooltip says why ("It has its own entry: move that in the list").
+- **Zones open after a short rest** (user, 2026-12-01: 0.5 s; 1 s was too long). While dragging you only see where the item would
+  go, a line between entries or an outline on one; the line fills over the wait. Moving on restarts it, and letting
+  go before the zones open adds nothing. Passing over the list shouldn't pop zones open and shift it.
 - **Zones stay open while you reach them.** Zones for an entry open below it; they stay while the pointer is on
   that entry, the zones, or the margin between, or they flip to "new entry" as you approach (found in the mockup).
 - **Group colours.** Each entry has a colour, shown on its list entry and as a ring around its items in the virtual
-  bag; items not ordered yet have none. Colours are distinct (none sand: that's the Empty Space's) and an entry
-  keeps its colour when it moves.
+  bag, drawn as a tinted run of slots outlined on its outer edge; items not ordered yet share the Empty Space's sand
+  box. An entry for a single item isn't a group: it's grey and takes no colour (user, 2026-12-01), so colours are
+  only needed for real groups. Colours step around the colour wheel so none repeat, skip sand, and stay with an
+  entry when it moves.
 - **Hover shows where it goes.** Hovering any item in the virtual bag lights up its matching entries in the list,
   the one that decides its place marked. This replaces Select Mode's hover and most of the popup.
 - **Dragging out removes.** Drag a rule out of the list and it's gone; its items fall back to the next entry that
