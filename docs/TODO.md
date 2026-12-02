@@ -3,38 +3,63 @@
 What's next, in order, then everything agreed or considered that's still open. How the addon works now is
 NOTES.md; done and dropped work is HISTORY.md.
 
-## Next: the Ordering redesign
+## The plan: six steps
 
-Drag and drop from a virtual bag, drop zones, auto-sort only (user, 2026-12-01): `docs/REDESIGN.md`. First the
-clickable mockup (https://claude.ai/artifact/EvWz8WtZEnZ7U2NvdoZ2Mn, private) to try drop zones, Undo, the window's
-size and the first run; then the build. It replaces most of Ordering.lua, Overlays.lua, Popup.lua and SortButton.lua.
+On the `redesign` branch until step 6. Each step ends with all checks passing, the user trying it in game, and a
+commit when the user says.
 
-## Then: Phase 3b, simplify
+### 1. Your Bags, dragging, zones (done)
 
-After the redesign, which removes much of what this would have simplified.
+The Your Bags panel, dragging items onto the list, the zones menu at the pointer (`docs/REDESIGN.md`).
 
-For smaller, tighter code: nothing players use removed, no change in behaviour (user, 2026-11-28).
-- Measure: code lines in the main addon, comments and blank lines left out (comments are Phase 6's job):
-  `cat *.lua | grep -vE '^\s*(--|$)' | wc -l` from the addon folder. Baseline 4,256 (after Phase 3, 2026-11-29).
-- Target: at least 15% fewer: 3,617 or fewer.
-- Look first at what the redesign leaves: `Settings.lua` and its shared UI helpers, History (`History.lua` and History's half of `Rules.lua`), and code for problems that are gone:
-  the clearing of long-retired saved values (`lastMove` in Core.lua, the `bagIcon*` values in SortButton.lua),
-  `Rules.lua`'s fallback for a missing `Text.lua`, and whether the per-file load marks and the login check still
-  earn their place (a /reload does load new files on Forever).
+### 2. The switch (next)
+
+- Nothing moves while the window is open: no edit sorts, no Apply. Closing the window lets auto-sort do it, quickly
+  if the bags are open by then.
+- The real bags close when the window opens; the player may open them again, and nothing moves until it closes.
+- Auto-sort is the only sort: no button sorts, no edit sorts; the swap-lane settings for those kinds of sort go.
+- The gear covers Blizzard's sort button, in its place. We still own the button's click so Blizzard's sort never
+  runs; check whether Forever's bag menu has a "Clean Up Bags" entry that needs the same.
+- Removed: Select Mode and the outlines on the real bags, the "Sort X as" column, Apply, the Alt+right-click popup
+  (its Hold out checkboxes move in step 3), the long help paragraph (short instructions per pane instead).
+
+### 3. The rest of the design
+
+- Undo for the last change in the window: try it, decide what one step is.
+- Hold out as its own section: a view of everything a profession bag would take, wherever it is; drag onto Held out
+  to hold it out, drag back to release. Options keeps Timing and the Class Bags line.
+- Locked items in Your Bags: a red tint and a tooltip, for everyone. The debug addon's overlay on the real bags goes.
+- Removing by dragging an entry, or one part of a combined entry, out of the list (instead of x).
+- "Not in your bags": a row of common types you aren't carrying, dragged like items.
+- The first run: the default order, or just the Empty Space.
+- Help: three short lines per pane; the Your Bags subtitle.
+- Profession bags in Your Bags, if wanted.
+
+### 4. Simplify
+
+For smaller, tighter code: nothing players use removed, no change in behaviour.
+- Measure: code lines in the main addon, comments and blank lines left out:
+  `cat *.lua | grep -vE '^\s*(--|$)' | wc -l` from the addon folder. Take the baseline when step 3 is done; the
+  target is at least 15% fewer.
+- Look at what the redesign leaves: `Settings.lua` and its shared UI helpers, History (`History.lua` and History's
+  half of `Rules.lua`), and code for problems that are gone: the clearing of long-retired saved values (`lastMove`
+  in Core.lua, the `bagIcon*` values in SortButton.lua), `Rules.lua`'s fallback for a missing `Text.lua`, and whether
+  the per-file load marks and the login check still earn their place (a /reload does load new files on Forever).
 - What to look for: duplicated code, code for removed features or settings, special cases a simpler shape would
   make unnecessary, helpers used once.
 - Each cut goes past the user first when it changes anything a player sees or a check covers; checks change only
   to follow code that moved, never to make a cut pass.
-- All checks pass; the user tries it in game; commit.
 
-## Then: Phase 6, comments and docs
+### 5. Comments and docs
 
-- Comments say what the code does and why; the dated conversation notes in the code ("user, 2026-11-28: ...") move
-  into NOTES.md or HISTORY.md.
-- NOTES.md's "How it works now" brought up to date after Phase 3b.
-- README: read it through against the code again after Phase 3b.
+- Comments say what the code does and why; dated conversation notes in the code ("user, 2026-11-28: ...") move into
+  NOTES.md or HISTORY.md.
+- NOTES.md's "How it works now" rewritten for the new design; the README read through against the code.
 - `Text.lua`'s header still says Sediment.
-- All checks pass; commit.
+
+### 6. Merge into main
+
+When the user is happy in game: `redesign` merges into `main`, and testers get it.
 
 ## To confirm in game
 

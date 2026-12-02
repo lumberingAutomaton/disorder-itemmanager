@@ -1,10 +1,8 @@
 # Redesign: Ordering by drag and drop
 
-Agreed with the user, 2026-12-01, and tried in a clickable mockup. Being built on the `redesign` branch, in stages:
-1. the core beside what exists: Your Bags (VirtualBag.lua, from Sort.Preview), dragging onto the list, zones, group
-   colours (built 2026-12-01, to try in game); 2. the switch: nothing moves while the window is open, auto-sort only,
-   and the removals; 3. Undo, Hold out, the first run, the help text; then Phase 3b. The model underneath (the Ordering as a list of entries, the Empty Space, the partial order, how an item
-finds its place) doesn't change; this is the experience on top of it.
+Agreed with the user, 2026-12-01, and tried in a clickable mockup. Being built on the `redesign` branch; the steps
+are in TODO.md (step 1 done, step 2 next). The model underneath (the Ordering as a list of entries, the Empty
+Space, the partial order, how an item finds its place) doesn't change; this is the experience on top of it.
 
 ## Why
 
@@ -94,8 +92,8 @@ item onto Held out to hold it out; drag it back to release it. Options keeps Tim
 
 Select Mode, the outlines over the real bags (colours move to the virtual bag: orange for not ordered yet), the
 "Sort X as" column, the Alt+right-click popup, Apply, the sort button takeover's sorting, edit sorts and button
-sorts. Most of Ordering.lua, Overlays.lua, Popup.lua and SortButton.lua is rewritten or removed, so Phase 3b
-(simplify) waits for this and starts from the result.
+sorts. Most of Ordering.lua, Overlays.lua, Popup.lua and SortButton.lua is rewritten or removed, so simplifying
+(step 4) waits for this and starts from the result.
 
 ## Tried and dropped: arranging in the bag itself
 

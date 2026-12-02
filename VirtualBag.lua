@@ -1,4 +1,4 @@
--- VirtualBag: the Ordering section's Your Bags panel (docs/REDESIGN.md; Stage 1 on the redesign branch). Your normal
+-- VirtualBag: the Ordering section's Your Bags panel (docs/REDESIGN.md). Your normal
 -- bags laid out the way the Ordering will sort them (Sort.Preview: the sort's own planner, nothing moves), each group a
 -- tinted run of slots outlined on its outer edge: a colour per group, grey for an entry of a single item, sand for the
 -- Empty Space and what isn't ordered yet. Drag an item onto the list: where the mouse rests a moment (a gap between
