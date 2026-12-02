@@ -378,7 +378,7 @@ function Rules.LoadVersion(entry)
 	Rules.NoteActive()
 end
 
--- How an entry reads in a list: "23 ordered, 1 kept out" (no numbers: hovering the entry lists the order).
+-- How an entry reads in a list: "23 ordered, 1 held out" (no numbers: hovering the entry lists the order).
 function Rules.VersionSummary(entry)
 	local n = 0
 	for _, e in ipairs(entry.order or {}) do
@@ -392,7 +392,7 @@ function Rules.VersionSummary(entry)
 	end
 	local text = ("%d ordered"):format(n)
 	if k > 0 then
-		text = text .. (", %d kept out"):format(k) -- short: the row has little room; hover lists them
+		text = text .. (", %d held out"):format(k) -- short: the row has little room; hover lists them
 	end
 	return text
 end

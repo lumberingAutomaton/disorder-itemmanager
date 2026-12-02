@@ -7,7 +7,7 @@ your bags are closed, **Disorder** quietly puts everything where it belongs.
 Writing convention, here and in the game: **Disorder**'s own nouns (**Disorder**, **Ordering**, **Select
 Mode**, **History**, **Pinned**, **Empty Space**) are bold here and sand-coloured in the game; button names
 are `in code style` here and gold in the game. "Rules" always means your whole set: your **Ordering** plus
-what you keep out of special bags.
+what you hold out of profession bags.
 
 ## 1. Sorting
 
@@ -49,7 +49,7 @@ to the **Empty Space**, in the order it's in. It also turns on Blizzard's Combin
 below) and drag them where you want them, then click `Apply` to sort your bags that way.
 
 `Start Fresh`, at the bottom, goes back to those basic groups whenever you like. It asks first, saves your
-rules to **History**, clears them (Keep out of special bags too), and adds a Created entry.
+rules to **History**, clears them, what's held out too, and adds a Created entry.
 
 **The list** shows your **Ordering** top to bottom, the way your bags sort, with the **Empty Space** among
 the entries. Drag an entry to move it: press anywhere on it and move the mouse. Click one to outline its
@@ -95,9 +95,8 @@ example "Sorted as BoE Gear", naming the entry in your **Ordering**. Below that,
 the item, most specific first: the item itself, its flags, its group/part, its group. The one that decides
 is marked `wins`. Each one above it has `Add`, which gives it an entry right above the deciding one, so it
 takes over and your bags sort (with **Ordering** open, at `Apply`); the ones below it can't change this
-item, so they have no button. For items a special bag would take, it also has the Keep out of special bags
-checkboxes. `Settings` opens **Ordering**
-with the deciding entry selected.
+item, so they have no button. For items a profession bag would take, it also has the Hold out of Profession
+Bags checkboxes. `Settings` opens **Ordering** with the deciding entry selected.
 
 ## 4. Options
 
@@ -107,24 +106,26 @@ with the deciding entry selected.
 - **Smoothness:** how much time per frame, on average, sorting may spend moving items while your bags are
   closed (default 0.3 ms). Lower is smoother but slower. The sort button always goes full speed.
 
-**Special bags.** A reagent bag holds crafting reagents, and a profession bag (herb, enchanting, mining,
-...) holds what it accepts, wherever it sits. Items that belong there are moved in, and each one is sorted on
-its own.
+**Profession Bags.** The reagent bag and profession bags (herb, enchanting, mining, ...): each holds what it
+accepts, wherever it sits. Items that belong there are moved in, and each one is sorted on its own. The
+section lists the ones you have, with:
+- **Fill automatically:** off, nothing is moved in; what's already there stays and is still sorted.
+- **Held out:** what you hold out of profession bags, so it stays in your normal bags; x removes one, with
+  `Undo`. To hold something out, Alt+right-click it and, under Hold out of Profession Bags, tick its
+  group/part (every cloth) or just that item (e.g. Silk Cloth); any already in a profession bag move back
+  out.
 
-**Class bags** (quiver, ammo pouch, soul bag) are fill only: new ammo and shards are moved in, always, and
-what's inside is left as it is, since it's used up as you shoot or cast. Keep out of special bags and the
-fill switch don't apply to them.
+It shows whenever you have a profession bag or hold anything out: what's held out applies to all your
+characters.
 
-To keep something out, Alt+right-click it and, under Keep out of special bags, tick its group/part (every
-cloth) or just that item (e.g. Silk Cloth); ones already in a special bag move back out. Options lists the
-special bags you have, every keep-out rule (x removes one, with `Undo`), and a switch, Fill reagent and
-profession bags automatically. Off: nothing is moved in; what's already there stays and is
-still sorted.
+**Class Bags.** The quiver, ammo pouch and soul bag, shown only if you have one: they're filled
+automatically with new ammo and shards, and what's inside is left as it is, since it's used up as you shoot
+or cast.
 
 ## 5. History
 
-A safety net of your rules (your **Ordering**, the **Empty Space** and Keep out of special bags; not
-Options), newest first, each with a short summary like "24 ordered, 1 kept out". Two kinds of entry, titled
+A safety net of your rules (your **Ordering**, the **Empty Space** and what's held out; not Options), newest
+first, each with a short summary like "24 ordered, 1 held out". Two kinds of entry, titled
 like "Rook — Snapshot — Nov 25, 10:32" (the character you were on):
 - **Created**: added when `Start Fresh` lays out a new order.
 - **Snapshot**: taken automatically when you log out (or `/reload`), and before `Load` or `Start Fresh`, but
@@ -158,10 +159,10 @@ what's next and everything still open; `docs/HISTORY.md` is the record of what w
 for lookup.
 
 **The files**, one per feature, in load order: `Text.lua` (the words), `Rules.lua` (the rules and how an item
-finds its place, and History's saves for now), `Bags.lua` (reading the bags and special bags), `Sound.lua`,
+finds its place, and History's saves for now), `Bags.lua` (reading the bags, profession and class bags), `Sound.lua`,
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
 helpers; each section registers itself), `Overlays.lua` (Select Mode and the outlines), `Popup.lua` (the
-ordering popup), `Ordering.lua`, `Options.lua` (Timing and Special bags), `History.lua`, `SortButton.lua` (the
+ordering popup), `Ordering.lua`, `Options.lua` (Timing, Profession Bags, Class Bags), `History.lua`, `SortButton.lua` (the
 sort button, the gear, the progress sweep), `Core.lua` (start-up, events, `/dim`).
 
 **The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon

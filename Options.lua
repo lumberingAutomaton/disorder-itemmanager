@@ -1,4 +1,4 @@
--- Options: one section (user, 2026-11-27: Timing and Special bags merged), Timing on top, then Special bags.
+-- Options: one section (user, 2026-11-27): Timing on top, then Profession Bags and Class Bags (user, 2026-12-01).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -15,7 +15,7 @@ local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GA
 local Changed, RulesChanged, FormatNumber = UI.Changed, UI.RulesChanged, UI.FormatNumber
 local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
 
--- A heading inside the section: Timing, Special bags.
+-- A heading inside the section: Timing (Profession Bags and Class Bags make their own, to show and hide them).
 local function Heading(page, place, gap, text)
 	return place(Text(page, "GameFontNormalLarge", text), gap, 4)
 end
@@ -34,30 +34,26 @@ local function BuildTiming(page, place)
 		ns.Sort.BudgetMs, function(n) DisorderItemManagerDB.streamBudgetMs = math.max(0.01, math.min(50, n)) end)
 end
 
--- Special bags: which special bags you have, the fill switch, and every keep-out rule (Keep out of special
--- bags: all Cloth, or one item) with x to remove it. Removing doesn't re-sort the list: the row greys out
--- with Undo, so nothing moves under the mouse. Rules are added from the popup.
+-- Two sections, each shown only when it has something to show (user, 2026-12-01; "special bags" is gone from
+-- player text):
+-- - Profession Bags: the reagent bag and profession bags (herb, enchanting, mining, ...): the bags you have, Fill
+--   automatically, and Held out, every hold-out rule (all Cloth, or one item) with x to remove it. Removing doesn't
+--   re-sort the list: the row greys out with Undo, so nothing moves under the mouse. Rules are added from the popup.
+--   Shown with such a bag, or with any hold-out rule: the rules are account-wide, so they still matter to a
+--   character without the bag.
+-- - Class Bags: the quiver, ammo pouch or soul bag, which are filled and never sorted inside (Bags.lua).
 local specialRows = {}
+local HELD_ROWS = 7 -- the Held out list's height in rows; it scrolls past that
 
-local function BuildSpecialBags(page, place)
-	Heading(page, place, GAP_GROUP * 2, "Special bags")
-	-- Reagent and profession bags, which this section is about; class bags on a line of their own, only if there
-	-- are any, since they behave differently (fill only; user, 2026-12-01).
-	local bagsText = place(Text(page, "GameFontHighlight"), GAP_GROUP, 4, true)
-	local classText = place(Text(page, "GameFontHighlight"), 4, 4, true)
-	page.refreshers[#page.refreshers + 1] = function()
-		local names, classNames = {}, {}
-		for _, b in ipairs(ns.Bags.SpecialBags()) do
-			local list = b.kind == "class" and classNames or names
-			list[#list + 1] = b.name
-		end
-		bagsText:SetText(#names > 0 and ("|cffffd100Your special bags:|r " .. table.concat(names, ", "))
-			or "No reagent or profession bags equipped.")
-		classText:SetText(#classNames > 0 and ("|cffffd100Class bags:|r " .. table.concat(classNames, ", ")
-			.. ". Ammo and shards are moved in; what's inside isn't sorted.") or "")
+local function BuildSpecialBags(page, place, after)
+	local prof = {} -- the Profession Bags section's regions, shown and hidden together
+	local function P(region, gap, x, wrap)
+		prof[#prof + 1] = region
+		return place(region, gap, x, wrap)
 	end
-
-	CheckRow(page, place, GAP_GROUP, "Fill reagent and profession bags automatically",
+	local profHeading = P(Text(page, "GameFontNormalLarge", "Profession Bags"), GAP_GROUP * 2, 4)
+	local profBags = P(Text(page, "GameFontHighlight"), GAP_GROUP, 4, true)
+	local fill, fillText = CheckRow(page, P, GAP_GROUP, "Fill automatically",
 		ns.Bags.FillSpecialBags, function(on)
 			-- Not "on and nil or false": that's always false, so ticking it never stuck (found 2026-11-25).
 			if on then
@@ -67,16 +63,29 @@ local function BuildSpecialBags(page, place)
 			end
 			ns.AutoSort.Resume()
 		end,
-		"Off: " .. N("AddonName") .. " never moves anything into those bags; what's already in them stays and is "
+		"Off: " .. N("AddonName") .. " never moves anything into these bags; what's already in them stays and is "
 		.. "still sorted there.")
-
-	place(Text(page, "GameFontNormal", L("KeepOutList")), GAP_GROUP, 4)
-	local hint = place(HelpText(page, "To add one, Alt+right-click an item and tick a box under " .. L("KeepOutRule")
+	prof[#prof + 1] = fillText
+	P(Text(page, "GameFontNormal", L("KeepOutList")), GAP_GROUP, 4)
+	local hint = P(HelpText(page, "To add one, Alt+right-click an item and tick a box under " .. L("KeepOutRule")
 		.. "."), GAP_HELP, 4, true)
+
+	-- Class Bags: anchored under Profession Bags, or under Timing when that's hidden.
+	local classHeading = Text(page, "GameFontNormalLarge", "Class Bags")
+	local classBags = Text(page, "GameFontHighlight")
+	classBags:SetPoint("TOPLEFT", classHeading, "BOTTOMLEFT", 0, -GAP_GROUP)
+	classBags:SetPoint("RIGHT", page, "RIGHT", -8, 0)
+	classBags:SetJustifyH("LEFT")
+	local classHelp = HelpText(page, "Filled automatically. What's inside isn't sorted.")
+	classHelp:SetPoint("TOPLEFT", classBags, "BOTTOMLEFT", 0, -GAP_HELP)
+	classHelp:SetPoint("RIGHT", page, "RIGHT", -8, 0)
+	classHelp:SetJustifyH("LEFT")
 
 	local scroll = CreateFrame("ScrollFrame", nil, page, "UIPanelScrollFrameTemplate")
 	scroll:SetPoint("TOPLEFT", hint, "BOTTOMLEFT", -4, -GAP_HELP)
-	scroll:SetPoint("BOTTOMRIGHT", -26, 0)
+	scroll:SetPoint("RIGHT", -26, 0)
+	scroll:SetHeight(HELD_ROWS * ROW_HEIGHT)
+	prof[#prof + 1] = scroll
 	local child = CreateFrame("Frame", nil, scroll)
 	child:SetSize(CONTENT_W - 30, 100)
 	scroll:SetScrollChild(child)
@@ -159,19 +168,48 @@ local function BuildSpecialBags(page, place)
 			row.rule = nil
 			row:ClearAllPoints()
 			row:SetPoint("TOPLEFT", 0, 0)
-			row.label:SetText("|cff888888Nothing yet: everything a special bag takes goes into it.|r")
+			row.label:SetText("|cff888888Nothing held out yet.|r")
 			row.remove:Hide()
 			row.undo:Hide()
 			row:Show()
 		end
 		child:SetHeight(math.max(1, #labelled) * ROW_HEIGHT + 4)
 	end
+
+	page.refreshers[#page.refreshers + 1] = function()
+		local names, classNames = {}, {}
+		for _, b in ipairs(ns.Bags.SpecialBags()) do
+			local list = b.kind == "class" and classNames or names
+			list[#list + 1] = b.name
+		end
+		local showProf = #names > 0 or #ns.Bags.KeepOutRules() > 0
+		for _, region in ipairs(prof) do
+			region:SetShown(showProf)
+		end
+		profBags:SetText(#names > 0 and table.concat(names, ", ") or "None equipped.")
+		local showClass = #classNames > 0
+		classHeading:SetShown(showClass)
+		classBags:SetShown(showClass)
+		classHelp:SetShown(showClass)
+		classBags:SetText(table.concat(classNames, ", "))
+		classHeading:ClearAllPoints()
+		if showProf then
+			classHeading:SetPoint("TOPLEFT", scroll, "BOTTOMLEFT", 4, -GAP_GROUP * 2)
+		else
+			classHeading:SetPoint("TOPLEFT", after, "BOTTOMLEFT", 0, -GAP_GROUP * 2)
+		end
+	end
 end
 
 local function BuildOptionsPage(page)
 	local place = Flow(page)
+	local flow, last = place, nil
+	place = function(region, ...)
+		last = region
+		return flow(region, ...)
+	end
 	BuildTiming(page, place)
-	BuildSpecialBags(page, place)
+	BuildSpecialBags(page, place, last) -- Class Bags goes under Timing's last line when Profession Bags is hidden
 end
 
 Settings.AddPage("Options", {

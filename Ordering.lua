@@ -926,8 +926,8 @@ end
 
 -- Start Fresh from the bottom button: it asks first.
 StaticPopupDialogs["DISORDER_ITEMMANAGER_START_FRESH"] = {
-	text = B("ClearAllButton") .. "? Your rules are saved to " .. N("SavedRules") .. ", then cleared, "
-		.. L("KeepOutRule") .. " rules too, and replaced by a common order to start from.",
+	text = B("ClearAllButton") .. "? Your rules are saved to " .. N("SavedRules") .. ", then cleared, the "
+		.. L("KeepOutList") .. " list too, and replaced by a common order to start from.",
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function()

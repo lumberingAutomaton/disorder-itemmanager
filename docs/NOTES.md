@@ -25,7 +25,7 @@ deleted until the window closes. Active and Previous by save id (`orderActiveId`
 **The bags** (Bags.lua). Zones: the normal bags in on-screen order (backpack slot 1 top-left), then each special
 bag on its own: a reagent bag (container subclass 11, kind "reagent") takes crafting reagents, a profession bag
 (kind "family") takes items whose family matches its own, wherever it sits. Both are filled, sorted inside, and
-honour Keep out of special bags (`keepOut`: items and subclasses) and the fill switch (`fillSpecialBags`). Class
+honour Hold out of Profession Bags (`keepOut`: items and subclasses) and the fill switch (`fillSpecialBags`). Class
 bags (quiver, ammo pouch, soul bag: family bits 1, 2, 4; kind "class") are fill only: what fits is moved in
 regardless of the switch and keep-out, and nothing inside is sorted or moved out. A bag or quiver item has no
 family, so it never goes into a special bag. Moves a special bag refused are remembered for the session
@@ -64,7 +64,8 @@ guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefiel
 
 **The settings window** (Settings.lua). `/dim`, the gear, or the popup's Settings button; always opens at Ordering.
 In combat it doesn't open; only `/dim` says so, in chat, where it was typed.
-A section list on the left: Ordering, Options (Timing, then Special bags), History. Sections register with
+A section list on the left: Ordering, Options (Timing, then Profession Bags and Class Bags, each shown only when it
+has something to show), History. Sections register with
 `Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
 in combat, with everything else Disorder opens. Where it was dragged is kept (`settingsPos`).
 - Ordering (Ordering.lua, Overlays.lua): drag an entry (a press plus 5 px; IsMouseButtonDown polled, not WoW's drag
@@ -73,7 +74,7 @@ in combat, with everything else Disorder opens. Where it was dragged is kept (`s
   adds an entry for it. Orange outlines mark items not ordered yet. Nothing in the bags moves while Ordering is
   open until Apply (`Sort.HoldEdits`).
 - The popup (Popup.lua): Alt+right-click a bag item: "Sorted as <entry>", the levels that apply with the winner
-  marked, Add on the levels above it, Keep out of special bags checkboxes, Settings.
+  marked, Add on the levels above it, the Hold out of Profession Bags checkboxes, Settings.
 
 **Start-up** (Core.lua). Events, `/dim`, the check that every file loaded (`ns.FILES`, `ns.loadedFiles`), and the
 one global for the debug addon, `DisorderItemManager` (the namespace).
@@ -99,7 +100,11 @@ repo is beside this one.
 - The nouns: **Disorder**, **Ordering** (the section; its id in code is still "Order"), **Select Mode**,
   **History**, **Pinned**, **Empty Space**, and History's tags Active, Previous, Created, Snapshot. Buttons in
   Title Case (Start Fresh, Select Mode: On, Apply).
-- "Rules" means the whole set (the Ordering plus Keep out of special bags), never one entry. The list's items are
+- Bags (user, 2026-12-01): **Profession Bags** (the reagent bag counts as one) and **Class Bags** (quiver, ammo
+  pouch, soul bag). "Special bags" never appears in player text; the code keeps its names (`special`, `keepOut`).
+  Keeping items out is **Hold out**: the popup's heading "Hold out of Profession Bags", the list "Held out",
+  History's "1 held out". Never "keep out" or "kept out".
+- "Rules" means the whole set (the Ordering plus what's held out), never one entry. The list's items are
   "entries" in the README; "row" stays out of player-facing text (the game's word is still open: TODO.md). A
   History entry is "a save". The game's own names for groups, and a part with its group: "Trade Goods/Cloth".
   "Empty Space", never "gap" or "sink line". "Not set" lowercase in sentences.
@@ -141,7 +146,8 @@ Settled; don't re-propose without new information. The reasons are in HISTORY.md
 - Nothing moves while Ordering is open until Apply.
 - Players get 6 lanes, one swap per frame, for every kind of sort; no player setting for it (user, 2026-11-29:
   leave it out for now, keep it on the testing side).
-- Class bags are fill only; profession bags are filled, sorted and can be kept out of (user, 2026-12-01).
+- Class bags are fill only; profession bags are filled, sorted, and items can be held out of them (user,
+  2026-12-01).
 - The sort says nothing in chat; combat shows on the buttons (user, 2026-12-01).
 - Players never get debug code: it's a separate addon in a separate repo.
 - Considered and dropped (details in HISTORY.md, "Decided, built or dropped" and the benchmarks): a profession

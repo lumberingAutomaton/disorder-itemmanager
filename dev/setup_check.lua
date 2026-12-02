@@ -1,6 +1,6 @@
 -- Clicks through the settings against mocked frames (no game needed): the Order section (the first layout,
 -- Start Fresh, rows, outlines, moving rows and the Empty Space, unset items, x with Undo, Select Mode and widen,
--- drag and drop), History, Special bags, Debug > Files and the popup.
+-- drag and drop), History, Options (Profession Bags, Class Bags), Debug > Files and the popup.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
 
@@ -565,11 +565,41 @@ for _, e in ipairs(W.History()) do assert(e ~= victim, "closing the window didn'
 assert(StaticPopupDialogs.SEDIMENT_RESTORE_RULES == nil, "Restore previous rules is still there")
 print("history section OK")
 
--- Options > Special bags: the fill switch turns off and back on (it used to save "off" either way).
+-- Options: Profession Bags shows with a reagent or profession bag, or with anything held out (the rules are
+-- account-wide); Class Bags only with a class bag, right under Timing when Profession Bags is hidden.
+local function TextObj(text)
+	for _, t in ipairs(allTexts) do if t.text == text then return t end end
+end
+local realSpecialBags = ns.Bags.SpecialBags
+local function OptionsWith(bags, rules)
+	ns.Bags.SpecialBags = function() return bags end
+	ns.Bags.KeepOutRules = function() return rules end
+	S.Open("Options")
+	S.Refresh()
+end
+OptionsWith({}, {})
+local profHeading, classHeading = TextObj("Profession Bags"), TextObj("Class Bags")
+assert(profHeading and classHeading, "no Profession Bags or Class Bags heading")
+assert(not profHeading.shown and not classHeading.shown, "a bags section shows with no bags and nothing held out")
+OptionsWith({ { name = "Light Leather Reagent Bag", kind = "reagent" } }, {})
+assert(profHeading.shown and TextObj("Light Leather Reagent Bag") and TextObj("Light Leather Reagent Bag").shown,
+	"Profession Bags doesn't show the reagent bag")
+assert(not classHeading.shown, "Class Bags shows without a class bag")
+OptionsWith({ { name = "Quiver of the Night Watch", kind = "class" } }, {})
+assert(not profHeading.shown and classHeading.shown, "a quiver alone should show only Class Bags")
+OptionsWith({}, { { kind = "subclass", key = "7:5" } })
+assert(profHeading.shown and TextObj("None equipped.") and TextObj("None equipped.").shown,
+	"held-out rules without a profession bag should still show Profession Bags")
+OptionsWith({ { name = "Herb Pouch", kind = "family" } }, {})
+ns.Bags.SpecialBags = realSpecialBags
+ns.Bags.KeepOutRules = function() return {} end
+print("profession and class bags sections OK")
+
+-- Options > Profession Bags: the fill switch turns off and back on (it used to save "off" either way).
 S.Open("Options")
 local fill
 for _, f in ipairs(allFrames) do
-	if f.label and f.label.text == "Fill reagent and profession bags automatically" then fill = f end
+	if f.label and f.label.text == "Fill automatically" then fill = f end
 end
 assert(fill, "fill checkbox not found")
 local function Tick(on) fill.checked = on fill.scripts.OnClick(fill) end
@@ -579,7 +609,7 @@ Tick(true)
 assert(DisorderItemManagerDB.fillSpecialBags == nil, "ticking didn't turn filling back on")
 S.Refresh()
 assert(fill.checked, "the box shows unticked after turning filling on")
-print("special bags switch OK")
+print("fill switch OK")
 
 -- The Debug group exists only with the debug addon: without it, its sections fall back to Ordering.
 S.Open("Files")

@@ -36,9 +36,10 @@ ns.TEXT = {
 	UndoButton = "Undo",
 	ApplyButton = "Apply",         -- Order: sort the bags to the list (nothing moves while Ordering is open until then)
 
-	-- The rule that keeps items out of reagent and profession bags.
-	KeepOutRule = "Keep out of special bags",
-	KeepOutList = "Kept out of special bags",
+	-- The rule that keeps items out of profession bags (the reagent bag is one): the popup's heading, and Options'
+	-- list (user, 2026-12-01: "held out" replaces "kept out"; "special bags" is gone from player text).
+	KeepOutRule = "Hold out of Profession Bags",
+	KeepOutList = "Held out",
 }
 
 -- L: the word, plain. Noun / Btn: a noun or a button name in a sentence, coloured.

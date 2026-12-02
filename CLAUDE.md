@@ -11,6 +11,7 @@ The docs are in `docs/`; only this file and the README are at the root.
 
 - `docs/NOTES.md`: how it works now, the writing style, what the game does, decisions in force. Read it first.
 - `docs/TODO.md`: what's next, in order, and everything still open.
+- `docs/REDESIGN.md`: the agreed drag-and-drop redesign of the Ordering window, not built yet.
 - `docs/HISTORY.md`: lookup only. Old designs, the version log, benchmarks, dropped ideas in full. Most of it describes
   code that no longer exists. Don't read it through; search it when a question needs the past ("why didn't we...").
 - `README.md`: the player's guide, then a short developer section with the checks.

@@ -145,7 +145,7 @@ function Bags.SpecialBags()
 			local bagItem = inv and GetInventoryItemID("player", inv)
 			list[#list + 1] = {
 				bag = bag,
-				name = bagItem and C_Item.GetItemNameByID(bagItem) or "special bag",
+				name = bagItem and C_Item.GetItemNameByID(bagItem) or "bag",
 				slots = C_Container.GetContainerNumSlots(bag),
 				kind = info.kind,
 			}
