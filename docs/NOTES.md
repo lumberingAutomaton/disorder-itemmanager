@@ -76,6 +76,17 @@ in combat, with everything else Disorder opens. Where it was dragged is kept (`s
 - The popup (Popup.lua): Alt+right-click a bag item: "Sorted as <entry>", the levels that apply with the winner
   marked, Add on the levels above it, the Hold out of Profession Bags checkboxes, Settings.
 
+**Your Bags** (VirtualBag.lua; on the `redesign` branch, step 1 of the plan). A panel on the right of Ordering: the
+normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's own planner on the current bags,
+nothing moves; dev/sim.lua checks it matches what the sort then does). Each group is a tinted run of slots outlined
+on its outer edge: a colour per group (stepped around the colour wheel, kept per entry), grey for an entry of a
+single item, sand for the Empty Space and what isn't ordered yet. Dragging an item onto the list: entries are 18
+tall with 8-pixel gaps; on an entry adds to it, in a gap makes a new entry there; after 0.4 s a menu of zones opens
+beside the pointer, one per level that would move the item (more specific than what decides it now, not in the
+order yet), and releasing on one adds it (`Rules.CopyOrder` / `SetOrder`). Ordering gives the panel
+`Order.TargetAt`, `ShowTarget`, `Changed` and `HoverBagSlot`; its rows tell the panel which entry is hovered
+(`VirtualBag.SetHot`). The window is 1190x760 for it.
+
 **Start-up** (Core.lua). Events, `/dim`, the check that every file loaded (`ns.FILES`, `ns.loadedFiles`), and the
 one global for the debug addon, `DisorderItemManager` (the namespace).
 

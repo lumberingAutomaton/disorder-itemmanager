@@ -28,6 +28,8 @@ The whole explanation should be three lines:
   Consumable/Food & Drink, Consumable/Bandages, Consumable, BoE Gear, Weapon, Armor, Trade Goods, Recipe, Gray
   Quality (maybe Equipment Set, Miscellaneous). Good enough to start with; it doesn't have to be perfect.
 - **Use the space:** the window grows as needed.
+- **The look:** classic WoW where it can be (Blizzard's own textures and frames); custom art is fine where that
+  can't carry it (user, 2026-12-01; ForeverLevelingBiS ships its own panels, glows and buttons).
 
 ## Dragging
 

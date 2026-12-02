@@ -20,8 +20,11 @@ The Your Bags panel, dragging items onto the list, the zones menu at the pointer
 - Auto-sort is the only sort: no button sorts, no edit sorts; the swap-lane settings for those kinds of sort go.
 - The gear covers Blizzard's sort button, in its place. We still own the button's click so Blizzard's sort never
   runs; check whether Forever's bag menu has a "Clean Up Bags" entry that needs the same.
-- Removed: Select Mode and the outlines on the real bags, the "Sort X as" column, Apply, the Alt+right-click popup
-  (its Hold out checkboxes move in step 3), the long help paragraph (short instructions per pane instead).
+- Removed: Select Mode and the outlines on the real bags, the "Sort X as" column, Apply, the Alt+right-click popup,
+  the long help paragraph (short instructions per pane instead). With the popup gone, there's no way to hold
+  anything out until step 3 builds the Hold out section: fine (user, 2026-12-02).
+- The debug addon changes in step: with no edit or button sorts, Debug > Tools' swap lanes lose those two kinds
+  (`Sort.LANE_KINDS`), in the debug repo too.
 
 ### 3. The rest of the design
 
@@ -34,6 +37,8 @@ The Your Bags panel, dragging items onto the list, the zones menu at the pointer
 - The first run: the default order, or just the Empty Space.
 - Help: three short lines per pane; the Your Bags subtitle.
 - Profession bags in Your Bags, if wanted.
+- Your Bags in the click-through test (dev/setup_check.lua): today it isn't loaded there, so nothing checks it
+  automatically; the simulator only checks the preview.
 
 ### 4. Simplify
 
