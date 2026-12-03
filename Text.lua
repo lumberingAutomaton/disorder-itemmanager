@@ -22,6 +22,7 @@ ns.TEXT = {
 	OrderList = "Sort Order",      -- Ordering's left box: the list of entries, top to bottom the way the bags sort
 	VirtualBag = "Items",          -- Ordering's right box: your bags as the order sorts them, where items are dragged from
 	                               -- (user, 2026-12-02: "Your Bags" read as the real bags)
+	TypesStrip = "Types",          -- Items' chips of common kinds of item, each until it has an entry
 	LootGap = "Free Space",        -- where the free slots go, and new loot lands; the old "sink line" (user, 2026-11-25);
 	                               -- "Empty Space" until 2026-12-02 (user: free, as in making free space)
 	SaveInUse = "Active",          -- the save holding the rules in use

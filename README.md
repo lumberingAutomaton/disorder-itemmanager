@@ -193,8 +193,8 @@ otherwise. Run them from the addon folder:
 - `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,
   unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
 - `dev/setup_check.lua`: clicks through the settings against mocked frames: the window (opening closes the bags,
-  nothing sorts while it's open), **Ordering** (the first layout, `Start Fresh`, moves, the **Empty Space**, unset
-  items, x with `Undo`, hovering **Items**, drag and drop), **History**, Options, installing the debug addon
+  nothing sorts while it's open), **Ordering** (the first open, `Reset`, moves, **Free Space**, unset items,
+  x with `Undo`, hovering **Items**, drag and drop), **Items** (the Types chips, drag then the menu, cancelling), **History**, Options, installing the debug addon
   (its group joining the window, its data moving out of the Item Manager's save), Tools and Files.
 - `dev/autosort_check.lua`: auto-sort's rules: nothing sorts with nothing ordered, nothing new starts while the
   window is open, and closing it sorts at once or after the usual wait.

@@ -1,7 +1,7 @@
 -- Clicks through the settings against mocked frames (no game needed): the window (opening closes the bags, nothing
--- sorts while it's open, closing tells auto-sort), the Order section (the first layout, Start Fresh, rows, moving rows
--- and the Empty Space, unset items, x with Undo, hovering Your Bags), History, Options (Profession Bags, Class Bags)
--- and the debug addon's sections. Your Bags itself isn't loaded here (TODO.md, step 3).
+-- sorts while it's open, closing tells auto-sort), the Order section (the first open, Reset, rows, moving rows and
+-- Free Space, unset items, x with Undo, hovering Items), Items (Types chips, drag then the menu, cancelling),
+-- History, Options (Profession Bags, Class Bags) and the debug addon's sections.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
 
@@ -80,9 +80,11 @@ end
 UIParent, GameTooltip = NewObj(), NewObj()
 UISpecialFrames, StaticPopupDialogs = {}, {}
 for _, f in ipairs({ "GameTooltip_SetTitle", "GameTooltip_AddNormalLine", "GameTooltip_Hide", "StaticPopup_Show",
-	"hooksecurefunc", "PlaySound" }) do
+	"hooksecurefunc", "PlaySound", "GameTooltip_AddBlankLineToTooltip" }) do
 	_G[f] = function() end
 end
+local instructions = {} -- the tooltip's instruction lines (Items: "Drag onto Sort Order ...")
+GameTooltip_AddInstructionLine = function(_, line) instructions[#instructions + 1] = line end
 local bagsClosed = 0 -- the window closes the real bags when it opens
 CloseAllBags = function() bagsClosed = bagsClosed + 1 end
 tinsert, date, unpack = table.insert, os.date, table.unpack
@@ -157,6 +159,12 @@ ns.Bags = {
 -- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
 local sorts = 0
 ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.cancelled = true end,
+	-- Items' layout: the bags as they are (the sort's planner isn't loaded here).
+	Preview = function()
+		local out = {}
+		for i, slot in ipairs(ns.Bags.Read()) do out[i] = slot.item end -- with their bag and slot, as the real one
+		return out, #contents
+	end,
 	IsRunning = function() return false end,
 	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end,
 	LANE_KINDS = { "auto", "hurry" }, LANES = { auto = 6, hurry = 6 },
@@ -195,7 +203,7 @@ ContainerFrameCombinedBags = NewObj()
 ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(buttons) end
 ContainerFrameCombinedBags.UpdateItems = function() end
 
-for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "Options.lua",
+for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua",
 	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -218,9 +226,9 @@ local function AddOnTop(kind, key)
 end
 local function Weight(it) return (W.Resolve(it)) end
 
--- A new user clicks the gear: the settings open at Ordering and the real bags close; with nothing ordered yet the
--- default order is laid out by itself (no welcome screen): a Created entry, Combined Backpack on. Nothing sorts while
--- the window is open (the redesign, step 2).
+-- A new user clicks the gear: the settings open at Ordering and the real bags close; the list is just Free Space
+-- (2026-12-02: no default order any more), and Combined Backpack is turned on, with a notice. Nothing sorts while the
+-- window is open (the redesign, step 2).
 S.OpenDefault()
 RunTimers()
 local P = ns.Order.pane
@@ -228,8 +236,8 @@ assert(DisorderItemManagerSettings.shown and S.currentTab == "Order", "the gear 
 assert(bagsClosed == 1 and windowOpened == 1, "opening the window didn't close the bags, or didn't tell auto-sort")
 assert(DisorderItemManagerDB.laidOut, "the first open wasn't remembered")
 assert(sorts == 0, "the first layout sorted with the window open")
-assert(W.History()[1] and W.History()[1].kind == "created", "Start Fresh didn't add a Created entry")
-assert(cvars.combinedBags == "1", "Start Fresh didn't turn on Combined Backpack")
+assert(not W.HasEntries() and #W.History() == 0, "the first open laid out an order, or saved something")
+assert(cvars.combinedBags == "1", "the first open didn't turn on Combined Backpack")
 assert(Plain(P.notice.text):find("Combined Backpack"), "no notice on the page")
 assert(not ns.lastPrint, "a notice in chat: it belongs on the page (user, 2026-12-01)")
 -- The Sort Order box with its own short help (the layout pass, 2026-12-02); Select Mode, Apply and the "Sort X as"
@@ -237,9 +245,10 @@ assert(not ns.lastPrint, "a notice in chat: it belongs on the page (user, 2026-1
 assert(P.listBox and P.listBox.title.text == "Sort Order", "no Sort Order box")
 assert(Plain(P.help.text) == "Drag an entry up or down to move it.\nEntries above Free Space fill your bags from the "
 	.. "top.\nEntries below Free Space fill them from the bottom.", "help: " .. P.help.text)
--- Start Fresh sits in the header row, top right, above the page (2026-12-02), not under the list.
+-- Reset sits in the header row, top right, above the page (2026-12-02), not under the list.
+assert(P.fresh.text == "Reset", "the button isn't called Reset: " .. tostring(P.fresh.text))
 assert(P.fresh.lastPoint[1] == "BOTTOMRIGHT" and P.fresh.lastPoint[3] == "TOPRIGHT" and P.fresh.lastPoint[5] > 0,
-	"Start Fresh isn't in the header")
+	"Reset isn't in the header")
 assert(not P.unset, "the not-ordered-yet line is still there")
 assert(not P.pick and not P.apply and not P.widen and not P.widenLabel, "Select Mode, Apply or the Sort X as column is still there")
 local function OrderRows()
@@ -258,10 +267,121 @@ end
 local function RowById(id)
 	for _, r in ipairs(OrderRows()) do if r.id == id then return r end end
 end
--- Start Fresh's order: Hearthstone, Potions, Bandages, Consumable, Quest Items, BoE Gear, the Empty Space, Weapon,
--- Armor, Recipe, Trade Goods, Gray Quality; everything else isn't ordered yet.
-assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear gap class:2 class:4 class:9 class:7 flag:gray",
-	"fresh rows: " .. RowIds())
+assert(RowIds() == "gap", "a new player's list isn't just Free Space: " .. RowIds())
+
+-- Items' Types chips (2026-12-02): with nothing ordered, all 14, named like the entries they'd make.
+local VB = ns.VirtualBag
+local function Chips()
+	local out = {}
+	for _, c in ipairs(VB.chips) do if c.shown then out[#out + 1] = c end end
+	return out
+end
+local function ChipNames()
+	local names = {}
+	for _, c in ipairs(Chips()) do names[#names + 1] = c.label.text end
+	return table.concat(names, "|")
+end
+assert(ChipNames() == "item6948|Quest Items|Consumable/Potion|Consumable/Food & Drink|Consumable/Bandage|Consumable|"
+	.. "BoE Gear|Equipment Set|Weapon|Armor|Trade Goods|Recipe|Miscellaneous|Gray Quality", "Types: " .. ChipNames())
+-- A chip's tooltip: the instruction line.
+instructions = {}
+Chips()[9].scripts.OnEnter(Chips()[9])
+assert(instructions[1] == "Drag onto Sort Order to give it a place.", "type chip instruction: " .. tostring(instructions[1]))
+Chips()[9].scripts.OnLeave(Chips()[9])
+
+-- Drag, then the menu (2026-12-02): while dragging, Sort Order shows where it would land; letting go there opens the
+-- menu, even with one choice; a click on a choice adds it. A type dropped between entries goes straight in, no menu;
+-- onto an entry (combining) it still asks. y = 600 is above the first entry; y = 583 is on the first entry.
+local vbX, vbY, vbDown = 0, 0, false
+local function Landing() -- the line between entries, or the first entry lit (the one y = 583 is on)
+	return P.dropLine.shown or RowIds():match("^gap") == nil and RowById(RowIds():match("^%S+")).locked
+end
+local function DragOnto(handle, y, noMenu)
+	GetCursorPosition = function() return vbX, vbY end
+	IsMouseButtonDown = function() return vbDown end
+	vbX, vbY, vbDown = 0, 300, true
+	handle.scripts.OnMouseDown(handle, "LeftButton")
+	local update = VB.panel.scripts.OnUpdate
+	assert(update, "pressing didn't start a drag")
+	vbY = y -- over the list: y = 600 is above its first entry, a new entry at the top
+	update(VB.panel)
+	assert(Landing(), "no landing spot shown while dragging over the list")
+	assert(not (VB.menu and VB.menu.shown), "the menu opened before letting go")
+	vbDown = false
+	update(VB.panel) -- let go
+	assert(not VB.panel.scripts.OnUpdate, "the drag didn't end")
+	if noMenu then
+		assert(not (VB.menu and VB.menu.shown) and not P.dropLine.shown, "a type between entries asked, or left the line")
+		return
+	end
+	assert(VB.menu.shown and VB.catcher.shown, "no menu after letting go over the list")
+	assert(Landing(), "the landing spot went while the menu is open")
+end
+local function MenuChoices()
+	local out = {}
+	for _, b in ipairs(VB.menu.buttons) do if b.shown then out[#out + 1] = b end end
+	return out
+end
+local function TypeChip(kind, key)
+	for _, c in ipairs(Chips()) do
+		if c.type.rules[1].kind == kind and c.type.rules[1].key == key then return c end
+	end
+end
+DragOnto(TypeChip("class", 2), 600, true)
+assert(RowIds() == "class:2 gap", "Weapon dropped at the top: " .. RowIds())
+assert(not TypeChip("class", 2) and #Chips() == 13, "the Weapon chip didn't leave Types")
+assert(sorts == 0, "a drop sorted with the window open")
+-- Onto an entry, a type asks: one choice, itself. Cancelling adds nothing: a click outside the menu, right-click on a
+-- choice, or Escape (which stops there, so the window stays open).
+local before = RowIds()
+DragOnto(TypeChip("class", 4), 583)
+assert(VB.menu.head.text == "Add to this entry as:", "onto an entry, the menu's heading: " .. tostring(VB.menu.head.text))
+assert(#MenuChoices() == 1 and MenuChoices()[1].label.text == "Armor", "a type's menu isn't just itself")
+assert(RowIds() == before, "something was added before choosing")
+VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+assert(not VB.menu.shown and RowIds() == before and not Landing(), "a click outside the menu didn't cancel")
+DragOnto(TypeChip("class", 4), 583)
+MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "RightButton")
+assert(not VB.menu.shown and RowIds() == before, "right-click on a choice didn't cancel")
+DragOnto(TypeChip("class", 4), 583)
+VB.menu.scripts.OnKeyDown(VB.menu, "ESCAPE")
+assert(not VB.menu.shown and RowIds() == before and DisorderItemManagerSettings.shown, "Escape didn't cancel just the menu")
+-- Letting go off the list: no menu.
+GetCursorPosition = function() return 0, 300 end
+local offList = P.scroll.IsMouseOver
+P.scroll.IsMouseOver = function() return false end
+IsMouseButtonDown = function() return true end
+local chip = TypeChip("class", 4)
+chip.scripts.OnMouseDown(chip, "LeftButton")
+GetCursorPosition = function() return 50, 300 end
+VB.panel.scripts.OnUpdate(VB.panel)
+IsMouseButtonDown = function() return false end
+VB.panel.scripts.OnUpdate(VB.panel)
+assert(not VB.menu.shown and RowIds() == before, "letting go off the list opened the menu or added something")
+P.scroll.IsMouseOver = offList
+-- Quest Items adds the quest flag and the Quest group together, but not a rule the order already has: with the
+-- Quest group in its own entry, the chip adds just the quest flag (no rule in two entries).
+AddOnTop("class", 12)
+ns.Order.Refresh()
+DragOnto(TypeChip("flag", "quest"), 600, true)
+local questGroups = 0
+for _, e in ipairs(DisorderItemManagerDB.order) do
+	for _, r in ipairs(e.rules or {}) do if r.kind == "class" and r.key == 12 then questGroups = questGroups + 1 end end
+end
+assert(HasRule("flag", "quest") and questGroups == 1, "Quest Items put the Quest group in a second entry")
+assert(RowIds() == "flag:quest class:12 class:2 gap", "Quest Items at the top: " .. RowIds())
+-- An item from the grid: its menu offers every level that would move it, most specific first.
+local grid2589 = VB.panel -- (found below)
+for _, f in ipairs(allFrames) do
+	if f.item and f.item.itemID == 2589 and f.edges then grid2589 = f break end
+end
+DragOnto(grid2589, 600) -- an item between entries still asks
+local choices = {}
+for _, b in ipairs(MenuChoices()) do choices[#choices + 1] = b.label.text end
+assert(table.concat(choices, "|") == "item2589|Trade Goods/Cloth|Trade Goods", "Linen Cloth's menu: " .. table.concat(choices, "|"))
+MenuChoices()[2].scripts.OnClick(MenuChoices()[2], "LeftButton")
+assert(RowIds() == "subclass:7:5 flag:quest class:12 class:2 gap", "choosing Trade Goods/Cloth: " .. RowIds())
+print("items: types and the drop menu OK")
 -- A longer order for the rest of the walkthrough (Start Fresh's old ten groups), written directly.
 local function Rung(...)
 	local rules = {}
@@ -278,6 +398,12 @@ LongerOrder()
 local FRESH = "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear class:1 gap class:2 class:4 "
 	.. "class:7 class:15 flag:gray"
 assert(RowIds() == FRESH, "longer order rows: " .. RowIds())
+-- Types left with this order: Food & Drink, Equipment Set and Recipe (everything else has an entry).
+do
+	local left = {}
+	for _, c in ipairs(Chips()) do left[#left + 1] = c.type.rules[1].kind .. ":" .. tostring(c.type.rules[1].key) end
+	assert(table.concat(left, " ") == "subclass:0:5 flag:equipmentSet class:9", "Types left: " .. table.concat(left, " "))
+end
 -- Clicking an entry does nothing now (selection went with the outlines and the Sort X as column).
 assert(not RowById("class:7").scripts.OnClick, "entries still take clicks")
 
@@ -377,29 +503,31 @@ assert(RowIds():find("^" .. above:gsub("%p", "%%%0") .. " class:7 "), "Undo didn
 LongerOrder()
 assert(RowIds() == FRESH, "longer order again: " .. RowIds())
 
--- Start Fresh with rules (the bottom button asks first): saves them, keep-out included, clears, lays out again.
+-- Reset with rules (the header button asks first): saves them, keep-out included, and clears down to Free Space.
 AddOnTop("item", 2002)
 DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
 local nBefore = #W.History()
 ns.lastPrint = nil
 StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.OnAccept()
 RunTimers()
-assert(not HasRule("item", 2002) and DisorderItemManagerDB.keepOut == nil, "Start Fresh didn't clear")
+assert(not HasRule("item", 2002) and DisorderItemManagerDB.keepOut == nil, "Reset didn't clear")
 local h = W.History()
 assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" and h[2].keepOut.subclasses["7:5"],
-	"Start Fresh didn't save the rules first and add a Created entry")
-assert(RowIds() == "item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest flag:unboundGear gap class:2 class:4 class:9 class:7 flag:gray",
-	"fresh again: " .. RowIds())
+	"Reset didn't save the rules first and add a Created entry")
+assert(RowIds() == "gap", "Reset didn't leave just Free Space: " .. RowIds())
+assert(#Chips() == 14, "Types didn't come back after Reset: " .. #Chips())
+assert(Plain(StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text) == "Reset? Your rules are saved to History, then "
+	.. "cleared, the Held out list too, leaving just Free Space.", "confirmation: " .. StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text)
 assert(not (ns.lastPrint and Plain(ns.lastPrint):find("Combined")), "a notice although Combined Backpack was already on")
-assert(sorts == 0, "Start Fresh sorted with the window open")
+assert(sorts == 0, "Reset sorted with the window open")
 LongerOrder()
 
--- A list emptied on purpose stays empty: the automatic layout happens only on the very first open.
+-- An emptied list stays empty on reopening.
 local kept = W.CopyOrder()
 W.SetOrder({ { divider = true } })
 S.Open("Options")
 S.Open("Order")
-assert(not W.HasEntries(), "the default order came back on an emptied list")
+assert(not W.HasEntries(), "an order came back on an emptied list")
 W.SetOrder(kept)
 S.Open("Options")
 S.Open("Order")

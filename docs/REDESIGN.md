@@ -33,6 +33,11 @@ The whole explanation should be three lines:
 
 ## Dragging
 
+Built differently since (user, 2026-12-02): drag, then choose. While dragging, Sort Order only shows where the item
+would land; letting go there opens the menu of choices beside the pointer, even with one, and a click adds it. The
+zones below, opening mid-drag after a rest and held open while reached, were the earlier version; NOTES.md has how
+it works now.
+
 - **Drop zones.** Drag an item over the list and, where it's over, the spot opens into zones, one per way to add it:
   the item, its flags, its group/part, its group. Where you drop is how it's added. Only levels that would move the
   item are offered: more specific than the one that decides it now, and not in the list already (found in the

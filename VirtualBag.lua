@@ -1,9 +1,11 @@
 -- VirtualBag: the Ordering section's Items box (docs/REDESIGN.md; "Your Bags" until 2026-12-02). Your normal
 -- bags laid out the way the Ordering will sort them (Sort.Preview: the sort's own planner, nothing moves), each group a
--- tinted run of slots outlined on its outer edge: a colour per group, grey for an entry of a single item, sand for the
--- Empty Space and what isn't ordered yet, drawn a little inside its slots so it never touches the runs beside it. Drag an item onto the list: where the mouse rests a moment (a gap between
--- entries, or an entry), a small menu of zones opens right beside the pointer, one per way to add the item that would
--- move it, most specific first; release on one.
+-- tinted run of slots outlined on its outer edge: a colour per group, grey for an entry of a single item, sand for
+-- Free Space and what isn't ordered yet, drawn a little inside its slots so it never touches the runs beside it.
+-- Under the grid, Types: text chips for common kinds of item, each hidden once it has an entry (user, 2026-12-02).
+-- Drag an item or a chip onto Sort Order: while dragging, Sort Order shows where it would land; letting go there opens
+-- a menu beside the pointer of the ways to add it that would move it (a type: one, itself), most specific first, and a
+-- click on one adds it (user, 2026-12-02: drop, then choose; it replaced zones that opened after a rest mid-drag).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -13,22 +15,46 @@ ns.VirtualBag = VB
 local N, L = ns.Noun, ns.L
 
 local COLS, SLOT, GAP, PAD = 10, 36, 3, 10 -- 36: near WoW's own bag buttons (user, 2026-12-01: 30 was small)
-local ZONE_DELAY = 0.4 -- seconds the mouse rests on a spot before the zones open (user, 2026-12-01: 0.5 long, 0.3 short)
 local DRAG_START = 5   -- pixels the mouse moves, pressed on an item, before it drags
--- The zones menu: one zone per line (user, 2026-12-01: like a context menu at the pointer), as wide as its longest
--- choice needs (in game: "Trade Goods/Metal & Stone" was cut off at a fixed 250), within these.
-local ZONES_MIN, ZONES_MAX = 200, 460
-local ZONE_H = 24
+-- The menu after a drop: one choice per line (user, 2026-12-01: like a context menu at the pointer), as wide as its
+-- longest choice needs (in game: "Trade Goods/Metal & Stone" was cut off at a fixed 250), within these.
+local MENU_MIN, MENU_MAX = 200, 460
+local MENU_H = 24
 local REACH, INSET = 2, 1 -- the tint's reach into the gap past a slot; the Empty Space's inset (Refresh)
 local EDGE_W = 2         -- an outline's thickness
 local SAND = { 0.78, 0.66, 0.43 }
 local GREY = { 0.72, 0.72, 0.72 }
 local KIND = { item = "this item", flag = "flag", subclass = "group/part", class = "group" }
+local TYPES_GAP = 14 -- above the Types heading
+local CHIP_H, CHIP_PAD, CHIP_GAP = 22, 8, 6 -- a Types chip's height, its text's inset, the space between chips
+local GRIP_W = 10 -- the grip dots at a chip's left, with their space before the text
 
-local panel, grid, ghost, zones
+-- Types: common kinds of item, in the order a list usually starts with (REDESIGN.md's starter list, user 2026-12-02).
+-- Each is the rules one entry for it holds (Quest Items: the quest flag and the Quest group, as an entry made any
+-- other way would hold them); it shows as a chip named like that entry.
+local TYPES = {
+	{ rules = { { kind = "item", key = 6948 } } },                                -- Hearthstone
+	{ rules = { { kind = "flag", key = "quest" }, { kind = "class", key = 12 } } }, -- Quest Items
+	{ rules = { { kind = "subclass", key = "0:1" } } },                            -- Consumable/Potions
+	{ rules = { { kind = "subclass", key = "0:5" } } },                            -- Consumable/Food & Drink
+	{ rules = { { kind = "subclass", key = "0:7" } } },                            -- Consumable/Bandages
+	{ rules = { { kind = "class", key = 0 } } },                                   -- Consumable
+	{ rules = { { kind = "flag", key = "unboundGear" } } },                        -- BoE Gear
+	{ rules = { { kind = "flag", key = "equipmentSet" } } },                       -- Equipment Set
+	{ rules = { { kind = "class", key = 2 } } },                                   -- Weapon
+	{ rules = { { kind = "class", key = 4 } } },                                   -- Armor
+	{ rules = { { kind = "class", key = 7 } } },                                   -- Trade Goods
+	{ rules = { { kind = "class", key = 9 } } },                                   -- Recipe
+	{ rules = { { kind = "class", key = 15 } } },                                  -- Miscellaneous
+	{ rules = { { kind = "flag", key = "gray" } } },                               -- Gray Quality
+}
+
+local panel, grid, ghost, menu, catcher
 local slots = {}
+local typesHead, typesBox -- the Types heading and the frame its chips flow in
+local chips = {}
 local hot   -- the list entry under the mouse (its position): its run brightens
-local drag  -- an item being dragged: { item, opts, x, y, started, target, since, armed, hot }
+local drag  -- an item or a type being dragged: { item or type, opts, icon or label, what, x, y, started }
 
 local function Trace(...)
 	if ns.SortTrace then
@@ -118,18 +144,25 @@ local function Movers(item)
 	return out
 end
 
--- Adding a rule where it was dropped: a new entry between entries (after `at` entries), or into an entry.
-local function Add(target, rule, item)
+-- Adding a choice where it was dropped: a new entry between entries (after `at` entries), or into an entry. A choice is
+-- one rule, or for a type the rules its entry holds (`rules`).
+local function Add(target, choice, item)
 	local list = ns.Rules.CopyOrder()
+	local rules = {}
+	for _, r in ipairs(choice.rules or { choice }) do
+		rules[#rules + 1] = { kind = r.kind, key = r.key }
+	end
 	if target.type == "gap" then
-		table.insert(list, target.at + 1, { rules = { { kind = rule.kind, key = rule.key } } })
+		table.insert(list, target.at + 1, { rules = rules })
 	elseif list[target.pos] and list[target.pos].rules then
-		table.insert(list[target.pos].rules, { kind = rule.kind, key = rule.key })
+		for _, r in ipairs(rules) do
+			table.insert(list[target.pos].rules, r)
+		end
 	else
 		return
 	end
-	if rule.kind == "item" then
-		ns.Rules.RememberName(rule.key, item.name)
+	if choice.kind == "item" and item then
+		ns.Rules.RememberName(choice.key, item.name)
 	end
 	ns.Rules.SetOrder(list)
 	ns.Order.Changed()
@@ -139,12 +172,13 @@ end
 
 local SlotEnter, SlotLeave, SlotDown
 
-local function Slot(i)
-	local s = slots[i]
+-- Slot i of a grid of slots (the bags' grid, or a strip's), made the first time it's asked for.
+local function GridSlot(pool, parent, i)
+	local s = pool[i]
 	if s then
 		return s
 	end
-	s = CreateFrame("Button", nil, grid)
+	s = CreateFrame("Button", nil, parent)
 	s:SetSize(SLOT, SLOT)
 	local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
 	s:SetPoint("TOPLEFT", col * (SLOT + GAP), -row * (SLOT + GAP))
@@ -169,8 +203,102 @@ local function Slot(i)
 	s:SetScript("OnEnter", SlotEnter)
 	s:SetScript("OnLeave", SlotLeave)
 	s:SetScript("OnMouseDown", SlotDown)
-	slots[i] = s
+	pool[i] = s
 	return s
+end
+
+local function Slot(i)
+	return GridSlot(slots, grid, i)
+end
+
+-- Types ----------------------------------------------------------------------------------------------------
+-- Text chips under the grid (user, 2026-12-02: as icons they couldn't say what they were), one per type not in the
+-- order yet, flowing left to right and wrapping; drawn like a Sort Order entry, hovered and dragged like an item.
+
+-- A type's name, as its entry would be named in Sort Order (Quest Items for the quest flag and the Quest group).
+local function TypeLabel(t)
+	return (ns.Settings.RuleLabel(t.rules[1].kind, t.rules[1].key))
+end
+
+-- The rules a type would add: those not in the order already (Quest Items' Quest group may have an entry of its own).
+local function TypeChoice(t, byRule)
+	local rules = {}
+	for _, r in ipairs(t.rules) do
+		if not byRule[RuleKey(r.kind, r.key)] then
+			rules[#rules + 1] = { kind = r.kind, key = r.key }
+		end
+	end
+	return { kind = t.rules[1].kind, key = t.rules[1].key, rules = rules, label = TypeLabel(t) }
+end
+
+local CHIP_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 }
+
+-- A chip looks like an item slot, not a button (user, 2026-12-02): black, with a light rounded border; hovering
+-- only brightens the border.
+local TILE_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+	edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
+local CHIP_EDGE, CHIP_HOVER = { 0.7, 0.7, 0.7, 1 }, { 1, 1, 1, 1 }
+
+local function Chip(i)
+	local c = chips[i]
+	if c then
+		return c
+	end
+	c = CreateFrame("Button", nil, typesBox, "BackdropTemplate")
+	c:SetHeight(CHIP_H)
+	c:SetBackdrop(TILE_BACKDROP)
+	c:SetBackdropColor(0, 0, 0, 1)
+	c:SetBackdropBorderColor(unpack(CHIP_EDGE))
+	for col = 0, 1 do -- the grip: two columns of three dots, the usual sign that something can be dragged
+		for row = -1, 1 do
+			local dot = c:CreateTexture(nil, "ARTWORK")
+			dot:SetColorTexture(0.6, 0.6, 0.6, 1)
+			dot:SetSize(2, 2)
+			dot:SetPoint("CENTER", c, "LEFT", CHIP_PAD - 1 + col * 4, row * 4)
+		end
+	end
+	c.label = c:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	c.label:SetPoint("LEFT", CHIP_PAD + GRIP_W, 0)
+	c:SetScript("OnEnter", function(self)
+		self:SetBackdropBorderColor(unpack(CHIP_HOVER))
+		SlotEnter(self)
+	end)
+	c:SetScript("OnLeave", function(self)
+		self:SetBackdropBorderColor(unpack(CHIP_EDGE))
+		SlotLeave(self)
+	end)
+	c:SetScript("OnMouseDown", SlotDown)
+	chips[i] = c
+	return c
+end
+
+-- The chips for the types not in the order yet; with none, the heading hides too.
+local function RefreshTypes(byRule)
+	local x, y, n, maxW = 0, 0, 0, typesBox:GetWidth()
+	for _, t in ipairs(TYPES) do
+		if not byRule[RuleKey(t.rules[1].kind, t.rules[1].key)] then
+			n = n + 1
+			local c = Chip(n)
+			c.type = t
+			c.label:SetText(TypeLabel(t))
+			local w = math.ceil(c.label:GetStringWidth()) + CHIP_PAD * 2 + GRIP_W
+			if x > 0 and x + w > maxW then
+				x, y = 0, y + CHIP_H + CHIP_GAP
+			end
+			c:SetWidth(w)
+			c:ClearAllPoints()
+			c:SetPoint("TOPLEFT", x, -y)
+			c:Show()
+			x = x + w + CHIP_GAP
+		end
+	end
+	for i = n + 1, #chips do
+		chips[i]:Hide()
+		chips[i].type = nil
+	end
+	typesHead:SetShown(n > 0)
+	typesBox:SetShown(n > 0)
+	typesBox:SetHeight(y + CHIP_H)
 end
 
 function VB.Refresh()
@@ -258,6 +386,7 @@ function VB.Refresh()
 		slots[p].item = nil
 	end
 	grid:SetHeight(math.max(1, math.ceil(n / COLS)) * (SLOT + GAP))
+	RefreshTypes(byRule)
 end
 
 -- The list's entry under the mouse (its position, or nil): its run brightens.
@@ -273,6 +402,12 @@ function SlotEnter(self)
 		return
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if self.type then
+		GameTooltip_SetTitle(GameTooltip, TypeLabel(self.type))
+		GameTooltip_AddInstructionLine(GameTooltip, "Drag onto " .. L("OrderList") .. " to give it a place.")
+		GameTooltip:Show()
+		return
+	end
 	local item = self.item
 	if not item then
 		GameTooltip_SetTitle(GameTooltip, L("LootGap"))
@@ -294,7 +429,7 @@ function SlotEnter(self)
 		GameTooltip_AddNormalLine(GameTooltip, "Sorted by " .. ns.Order.RowLabel(w.kind, w.key) .. ".")
 	end
 	if #Movers(item) > 0 then
-		GameTooltip_AddInstructionLine(GameTooltip, "Drag it onto the list to give it a place.")
+		GameTooltip_AddInstructionLine(GameTooltip, "Drag onto " .. L("OrderList") .. " to give it a place.")
 	elseif w.kind == "item" then
 		GameTooltip_AddInstructionLine(GameTooltip, "It has its own entry: move that in the list.")
 	end
@@ -310,26 +445,49 @@ function SlotLeave()
 	ns.Order.HoverBagSlot(nil)
 end
 
--- Dragging -----------------------------------------------------------------------------------------------
+-- Dragging and the menu -----------------------------------------------------------------------------------
+-- While dragging, Sort Order shows where it would land (Order.ShowTarget: a line between entries, or the entry lit).
+-- Letting go there keeps that shown and opens the menu at the pointer, even with one choice: the last chance to back
+-- out (user, 2026-12-02). A click on a choice adds it; a click anywhere else (a screen-wide catcher under the menu),
+-- right-click, or Escape cancels. Letting go off the list does nothing.
 
 local function Ghost()
 	if not ghost then
-		ghost = CreateFrame("Frame", nil, UIParent)
-		ghost:SetSize(30, 30)
+		ghost = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
 		ghost:SetFrameStrata("TOOLTIP")
 		ghost.icon = ghost:CreateTexture(nil, "ARTWORK")
 		ghost.icon:SetAllPoints()
+		ghost.label = ghost:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		ghost.label:SetPoint("CENTER")
 		ghost:Hide()
 	end
 	return ghost
 end
 
-local function ZoneButton(i)
-	local b = zones.buttons[i]
+local function CloseMenu()
+	if menu then
+		menu:Hide()
+		menu.pending = nil
+	end
+	if catcher then
+		catcher:Hide()
+	end
+	ns.Order.ShowTarget(nil)
+end
+VB.CloseMenu = CloseMenu -- the section or the window closing (Ordering.lua)
+
+local function Cancel()
+	Trace("menu cancelled")
+	CloseMenu()
+end
+
+local function MenuButton(i)
+	local b = menu.buttons[i]
 	if b then
 		return b
 	end
-	b = CreateFrame("Button", nil, zones)
+	b = CreateFrame("Button", nil, menu)
+	b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	b.bg = b:CreateTexture(nil, "BACKGROUND")
 	b.bg:SetAllPoints()
 	b.bg:SetColorTexture(0.24, 0.2, 0.08, 1)
@@ -342,61 +500,91 @@ local function ZoneButton(i)
 	b.label:SetPoint("RIGHT", b.kind, "LEFT", -6, 0)
 	b.label:SetJustifyH("LEFT")
 	b.label:SetWordWrap(false)
-	zones.buttons[i] = b
+	b:SetScript("OnClick", function(self, button)
+		local pending = menu.pending
+		if button ~= "LeftButton" or not pending then
+			Cancel()
+			return
+		end
+		CloseMenu()
+		Trace("added", RuleKey(self.rule.kind, self.rule.key), pending.target.type, pending.target.at or pending.target.pos)
+		Add(pending.target, self.rule, pending.item)
+	end)
+	menu.buttons[i] = b
 	return b
 end
 
-local function ShowZones(t)
-	if not zones then
-		zones = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-		zones:SetFrameStrata("DIALOG")
-		zones:SetClampedToScreen(true)
-		zones:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		zones:SetBackdropColor(0.09, 0.08, 0.05, 1)
-		zones:SetBackdropBorderColor(1, 0.82, 0, 1)
-		zones.head = zones:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		zones.head:SetPoint("TOPLEFT", 10, -8)
-		zones.buttons = {}
+local function BuildMenu()
+	-- Under the menu, over everything else: a click anywhere but the menu cancels.
+	catcher = CreateFrame("Button", nil, UIParent)
+	catcher:SetAllPoints(UIParent)
+	catcher:SetFrameStrata("DIALOG")
+	catcher:RegisterForClicks("AnyUp")
+	catcher:SetScript("OnClick", Cancel)
+	catcher:Hide()
+	menu = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	menu:SetFrameStrata("DIALOG")
+	menu:SetFrameLevel(catcher:GetFrameLevel() + 10)
+	menu:SetClampedToScreen(true)
+	menu:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	menu:SetBackdropColor(0.09, 0.08, 0.05, 1)
+	menu:SetBackdropBorderColor(1, 0.82, 0, 1)
+	menu.head = menu:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	menu.head:SetPoint("TOPLEFT", 10, -8)
+	menu.buttons = {}
+	-- Escape closes the menu only: the key stops here, so WoW's own Escape doesn't close the Disorder window too.
+	menu:EnableKeyboard(true)
+	menu:SetScript("OnKeyDown", function(self, key)
+		if key == "ESCAPE" then
+			self:SetPropagateKeyboardInput(false)
+			Cancel()
+		else
+			self:SetPropagateKeyboardInput(true)
+		end
+	end)
+	menu:Hide()
+	VB.menu, VB.catcher = menu, catcher -- for dev/setup_check.lua
+end
+
+-- The menu for a drop on target `t`: its choices, beside the pointer, the first level with it.
+local function ShowMenu(t, opts, item)
+	if not menu then
+		BuildMenu()
 	end
-	local opts = drag.opts
-	zones.head:SetText(t.type == "onto" and "Add to this entry as:" or "New entry here, as:")
-	local y, need = -24, ZONES_MIN
+	menu.head:SetText(t.type == "onto" and "Add to this entry as:" or "New entry here, as:")
+	local y, need = -24, MENU_MIN
 	for k, rule in ipairs(opts) do
-		local b = ZoneButton(k)
+		local b = MenuButton(k)
 		b.rule = rule
-		b.label:SetText(ns.Settings.RuleLabel(rule.kind, rule.key))
+		b.label:SetText(rule.label or ns.Settings.RuleLabel(rule.kind, rule.key))
 		b.kind:SetText(KIND[rule.kind] or "")
 		need = math.max(need, b.label:GetStringWidth() + b.kind:GetStringWidth() + 40)
 		b:ClearAllPoints()
 		b:SetPoint("TOPLEFT", 6, y)
-		b:UnlockHighlight()
 		b:Show()
-		y = y - ZONE_H - 2
+		y = y - MENU_H - 2
 	end
-	local w = math.min(ZONES_MAX, math.ceil(need))
+	local w = math.min(MENU_MAX, math.ceil(need))
 	for k = 1, #opts do
-		zones.buttons[k]:SetSize(w - 12, ZONE_H)
+		menu.buttons[k]:SetSize(w - 12, MENU_H)
 	end
-	for m = #opts + 1, #zones.buttons do
-		zones.buttons[m]:Hide()
+	for m = #opts + 1, #menu.buttons do
+		menu.buttons[m]:Hide()
 	end
-	zones:SetSize(w, -y + 4)
-	-- Right beside the pointer, the first zone level with it: the most specific choice is one small move away.
+	menu:SetSize(w, -y + 4)
 	local x, cy = GetCursorPosition()
 	local scale = UIParent:GetEffectiveScale()
-	zones:ClearAllPoints()
-	zones:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 6, cy / scale + 32)
-	zones:Show()
+	menu:ClearAllPoints()
+	menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 6, cy / scale + 32)
+	menu.pending = { target = t, item = item }
+	catcher:Show()
+	menu:Show()
 	local names = {}
 	for _, o in ipairs(opts) do
 		names[#names + 1] = RuleKey(o.kind, o.key)
 	end
-	Trace("zones open", t.type, t.at or t.pos, table.concat(names, " "))
-end
-
-local function SameTarget(a, b)
-	return a ~= nil and b ~= nil and a.type == b.type and a.at == b.at and a.pos == b.pos
+	Trace("menu open", t.type, t.at or t.pos, table.concat(names, " "))
 end
 
 local Drop
@@ -414,46 +602,27 @@ local function DragUpdate()
 		drag.started = true
 		GameTooltip_Hide()
 		local g = Ghost()
-		g.icon:SetTexture(C_Item.GetItemIconByID(drag.item.itemID))
+		if drag.label then -- a type: a chip with its name
+			g.icon:Hide()
+			g.label:SetText(drag.label)
+			g:SetSize(math.ceil(g.label:GetStringWidth()) + CHIP_PAD * 2, CHIP_H)
+			g:SetBackdrop(CHIP_BACKDROP)
+			g:SetBackdropColor(0.11, 0.11, 0.13, 0.9)
+			g:SetBackdropBorderColor(1, 0.82, 0, 1)
+		else
+			g:SetBackdrop(nil)
+			g.label:SetText("")
+			g.icon:Show()
+			g.icon:SetTexture(drag.icon)
+			g:SetSize(30, 30)
+		end
 		g:Show()
-		Trace("drag", drag.item.link or drag.item.itemID)
+		Trace("drag", drag.what)
 	end
 	local scale = UIParent:GetEffectiveScale()
 	ghost:ClearAllPoints()
-	ghost:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / scale + 18, y / scale - 18)
-	-- Open zones stay while the mouse is on them, on the entry they belong to, or in the gap between: on the way down
-	-- to them the mouse crosses the entry's lower part, which would otherwise count as between entries (in game,
-	-- 2026-12-01). The zone under the mouse lights up.
-	local open = zones and zones:IsShown()
-	-- Only the menu itself: the pointer starts just left of it, so moving down the list moves on to the next spot.
-	local onZones = open and zones:IsMouseOver(2, -2, 0, 2)
-	local onEntry = open and drag.target and drag.target.type == "onto" and drag.target.row:IsMouseOver()
-	if onZones or onEntry then
-		drag.hot = nil
-		for _, b in ipairs(zones.buttons) do
-			if b:IsShown() and b:IsMouseOver() then
-				drag.hot = b.rule
-				b:LockHighlight()
-			else
-				b:UnlockHighlight()
-			end
-		end
-		return
-	end
-	drag.hot = nil
-	local t = ns.Order.TargetAt()
-	if not SameTarget(t, drag.target) then
-		drag.target, drag.since, drag.armed = t, GetTime(), false
-		if zones then
-			zones:Hide()
-		end
-	end
-	local filled = t and math.min(1, (GetTime() - drag.since) / ZONE_DELAY) or 0
-	ns.Order.ShowTarget(t, filled)
-	if t and not drag.armed and filled >= 1 then
-		drag.armed = true
-		ShowZones(t)
-	end
+	ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 18)
+	ns.Order.ShowTarget(ns.Order.TargetAt())
 end
 
 function Drop()
@@ -463,31 +632,49 @@ function Drop()
 	if ghost then
 		ghost:Hide()
 	end
-	if zones then
-		zones:Hide()
-	end
-	ns.Order.ShowTarget(nil)
 	if not d.started then
+		ns.Order.ShowTarget(nil)
 		return
 	end
-	if d.hot and d.target then
-		Trace("added", RuleKey(d.hot.kind, d.hot.key), d.target.type, d.target.at or d.target.pos)
-		Add(d.target, d.hot, d.item)
-	else
-		Trace(d.armed and "dropped: no zone chosen" or "dropped before the zones opened")
+	local t = ns.Order.TargetAt()
+	if not t then
+		ns.Order.ShowTarget(nil)
+		Trace("dropped off the list")
+		return
 	end
+	if d.isType and t.type == "gap" then
+		-- A type between entries goes straight in: its one choice needs no asking (user, 2026-12-02). Onto an entry,
+		-- combining, it still asks.
+		ns.Order.ShowTarget(nil)
+		Trace("type added", t.at)
+		Add(t, d.opts[1])
+		return
+	end
+	ns.Order.ShowTarget(t) -- stays shown while the menu is open
+	ShowMenu(t, d.opts, d.item)
 end
 
 function SlotDown(self, button)
-	if button ~= "LeftButton" or not self.item or drag or InCombatLockdown() then
+	if button ~= "LeftButton" or not (self.item or self.type) or drag or InCombatLockdown() then
 		return
 	end
-	local opts = Movers(self.item)
-	if #opts == 0 then
-		return -- nothing to add would move it
+	if menu and menu:IsShown() then
+		return
 	end
 	local x, y = GetCursorPosition()
-	drag = { item = self.item, opts = opts, x = x, y = y }
+	if self.type then
+		-- A type: one choice, itself (user, 2026-12-02: the same gesture as an item, for consistency).
+		local _, byRule = Groups()
+		drag = { isType = true, opts = { TypeChoice(self.type, byRule) }, label = TypeLabel(self.type),
+			what = "type " .. TypeLabel(self.type), x = x, y = y }
+	else
+		local opts = Movers(self.item)
+		if #opts == 0 then
+			return -- nothing to add would move it
+		end
+		drag = { item = self.item, opts = opts, icon = C_Item.GetItemIconByID(self.item.itemID),
+			what = self.item.link or self.item.itemID, x = x, y = y }
+	end
 	panel:SetScript("OnUpdate", DragUpdate)
 end
 
@@ -511,5 +698,13 @@ function VB.Build(page, x, width)
 	grid = CreateFrame("Frame", nil, panel)
 	grid:SetPoint("TOPLEFT", help, "BOTTOMLEFT", 2, -12)
 	grid:SetSize(COLS * (SLOT + GAP), SLOT)
+	-- Types, under the grid: its heading, and the frame its chips flow in (RefreshTypes).
+	typesHead = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	typesHead:SetPoint("TOPLEFT", grid, "BOTTOMLEFT", 0, -TYPES_GAP)
+	typesHead:SetText(L("TypesStrip"))
+	typesBox = CreateFrame("Frame", nil, panel)
+	typesBox:SetPoint("TOPLEFT", typesHead, "BOTTOMLEFT", 0, -6)
+	typesBox:SetWidth(width - PAD * 2 - 4)
+	VB.panel, VB.chips = panel, chips -- for dev/setup_check.lua
 	panel:SetScript("OnShow", VB.Refresh)
 end

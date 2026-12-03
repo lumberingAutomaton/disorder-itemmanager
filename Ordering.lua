@@ -9,10 +9,10 @@
 -- the Empty Space (Rules.PinDefault). x removes an entry: it stays greyed in place with Undo until the section
 -- closes. Nothing in the bags moves while the window is open; closing it lets auto-sort sort (AutoSort.lua).
 --
--- Start Fresh (the bottom button; it asks first): save the rules to History, lay out the default order
--- (Rules.DefaultOrder), add a Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon
--- sorts in its order). The first time the section opens with nothing ordered, it does that by itself (user,
--- 2026-11-27: no welcome screen).
+-- Reset (the header button; it asks first): save the rules to History, clear them down to just Free Space, add a
+-- Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon sorts in its order). The first open
+-- with nothing saved only turns the Combined Backpack on: a new player starts with just Free Space and builds the
+-- list from Items and its Types strip (user, 2026-12-02; until then both laid out a default order).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -47,7 +47,7 @@ local ghostCount = 0  -- for ghost ids
 local bagHover        -- the row lit up for the Your Bags item under the mouse
 local press           -- a press on a row that may become a drag: { row, x, y }
 local dragging        -- the row being dragged: its position among the shown rows
-local notice          -- a one-off line beside Start Fresh ("turned on Combined Backpack")
+local notice          -- a one-off line beside Reset ("turned on Combined Backpack")
 local lastDraw = 0    -- clicks right after the rows changed are ignored (they may have moved)
 
 local function RuleId(kind, key)
@@ -373,31 +373,28 @@ local function OnHover(bag, slot)
 	end
 end
 
--- Start Fresh ------------------------------------------------------------------------------------------
+-- Reset ------------------------------------------------------------------------------------------------
 
--- Disorder's top-to-bottom order is the Combined Backpack's, so Start Fresh turns Blizzard's Combined Backpack
--- on if it's off (user, 2026-11-25: when they start, never at login): the call Blizzard's own bag menu makes.
+-- Disorder's top-to-bottom order is the Combined Backpack's, so Reset and the first open turn Blizzard's Combined
+-- Backpack on if it's off (user, 2026-11-25: when they start, never at login): the call Blizzard's own bag menu
+-- makes. The notice beside Reset says so.
 local function EnsureCombinedBackpack()
 	if GetCVar("combinedBags") ~= nil and not GetCVarBool("combinedBags") then
 		SetCVar("combinedBags", 1)
-		return true
+		notice = N("AddonName") .. " turned on Blizzard's Combined Backpack: it sorts in that window's order."
 	end
-	return false
 end
 
--- Save the rules to History (if not saved), clear them (the order and keep-out rules), lay out the default order,
--- and add a Created entry to History.
-function Order.StartFresh()
+-- Save the rules to History (if not saved), clear them (the order and keep-out rules) down to just Free Space, and
+-- add a Created entry to History.
+function Order.Reset()
 	if InCombatLockdown() then
 		return
 	end
 	ns.Rules.ClearAll()
-	ns.Rules.DefaultOrder()
 	ns.Rules.Created()
 	ghosts = {}
-	if EnsureCombinedBackpack() then
-		notice = N("AddonName") .. " turned on Blizzard's Combined Backpack: it sorts in that window's order."
-	end
+	EnsureCombinedBackpack()
 	if ns.Options.RefreshSpecialList then
 		ns.Options.RefreshSpecialList() -- keep-out rules were cleared
 	end
@@ -514,17 +511,12 @@ function Order.Build(page, width)
 	pane.dropLine:SetHeight(3)
 	pane.dropLine:SetColorTexture(1, 0.9, 0.3, 1)
 	pane.dropLine:Hide()
-	-- A drag from Your Bags: the gold that fills along the line (or under an entry) while the zones get ready.
-	pane.armBar = child:CreateTexture(nil, "OVERLAY", nil, 7)
-	pane.armBar:SetHeight(3)
-	pane.armBar:SetColorTexture(1, 0.82, 0, 1)
-	pane.armBar:Hide()
 	pane.gapBand = child:CreateTexture(nil, "BACKGROUND") -- the gap under the mouse, lit: a new entry goes here
 	pane.gapBand:SetHeight(ROW_GAP)
 	pane.gapBand:SetColorTexture(1, 0.82, 0, 0.18)
 	pane.gapBand:Hide()
 
-	-- Start Fresh (asks first: it replaces your rules) in the header row, top right, level with the section's title
+	-- Reset (asks first: it replaces your rules) in the header row, top right, level with the section's title
 	-- above the page (user, 2026-12-02: more room for the list); the one-off notice left of it.
 	pane.fresh = Button(pane, L("ClearAllButton"), 130)
 	pane.fresh:SetHeight(24)
@@ -683,15 +675,14 @@ function Order.TargetAt()
 	return { type = "gap", at = RealSlot(slot), visual = slot }
 end
 
--- Show where a drag would land (nil hides it): a faint line between entries, or the entry lit; `filled` (0 to 1) is
--- how far the gold has filled toward the zones opening.
-function Order.ShowTarget(t, filled)
+-- Show where a drag from Items would land, and keep it shown while its menu is open (nil hides it): a faint line and a
+-- lit band between entries, or the entry lit.
+function Order.ShowTarget(t)
 	if not pane then
 		return
 	end
 	pane.dropLine:Hide()
 	pane.dropLine:SetAlpha(1)
-	pane.armBar:Hide()
 	pane.gapBand:Hide()
 	for _, row in ipairs(rows) do
 		row:UnlockHighlight()
@@ -700,24 +691,19 @@ function Order.ShowTarget(t, filled)
 		ShowBagHover()
 		return
 	end
-	pane.armBar:ClearAllPoints()
 	if t.type == "gap" then
 		pane.dropLine:ClearAllPoints()
 		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(t.visual) + 1)
 		pane.dropLine:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(t.visual) + 1)
 		pane.dropLine:SetAlpha(0.35)
 		pane.dropLine:Show()
-		pane.armBar:SetPoint("TOPLEFT", pane.dropLine, "TOPLEFT")
 		pane.gapBand:ClearAllPoints()
 		pane.gapBand:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(t.visual) + ROW_GAP / 2)
 		pane.gapBand:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(t.visual) + ROW_GAP / 2)
 		pane.gapBand:Show()
 	else
 		t.row:LockHighlight()
-		pane.armBar:SetPoint("BOTTOMLEFT", t.row, "BOTTOMLEFT")
 	end
-	pane.armBar:SetWidth(math.max(1, listW * (filled or 0)))
-	pane.armBar:Show()
 end
 
 -- The order changed from Your Bags: as for any edit here.
@@ -731,18 +717,21 @@ function Order.HoverBagSlot(bag, slot)
 	OnHover(bag, slot)
 end
 
--- The section shows: the first open with nothing ordered lays out the default order (nothing to lose yet). Only
--- once, so a list emptied on purpose stays empty.
+-- The section shows: the first open ever (`laidOut`, named for when it laid out a default order) turns the Combined
+-- Backpack on; the list stays as it is, just Free Space for a new player.
 function Order.OnShow()
-	if not InCombatLockdown() and not ns.Rules.HasEntries() and not DisorderItemManagerDB.laidOut then
-		Order.StartFresh()
+	if not InCombatLockdown() and not DisorderItemManagerDB.laidOut then
+		EnsureCombinedBackpack()
+		DisorderItemManagerDB.laidOut = true
 	end
-	DisorderItemManagerDB.laidOut = true
 	Order.Refresh()
 end
 
--- The section or the window closes: removed rows are final.
+-- The section or the window closes: removed rows are final, and an open drop menu closes (nothing added).
 function Order.OnHide()
+	if ns.VirtualBag and ns.VirtualBag.CloseMenu then
+		ns.VirtualBag.CloseMenu()
+	end
 	ghosts, notice, dragging, press, bagHover = {}, nil, nil, nil, nil
 	pane:SetScript("OnUpdate", nil)
 	pane.dropLine:Hide()
@@ -767,14 +756,14 @@ function Order.OnBagUpdate()
 	end
 end
 
--- Start Fresh from the bottom button: it asks first.
+-- Reset from the header button: it asks first.
 StaticPopupDialogs["DISORDER_ITEMMANAGER_START_FRESH"] = {
 	text = B("ClearAllButton") .. "? Your rules are saved to " .. N("SavedRules") .. ", then cleared, the "
-		.. L("KeepOutList") .. " list too, and replaced by a common order to start from.",
+		.. L("KeepOutList") .. " list too, leaving just " .. N("LootGap") .. ".",
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function()
-		ns.Order.StartFresh()
+		ns.Order.Reset()
 	end,
 	timeout = 0,
 	whileDead = true,

@@ -13,10 +13,12 @@ class; Quest Items holds the quest flag and the Quest class), and one divider, t
 Quality > BoE Gear, stored as `unboundGear`: equippable, not soulbound) > group/part (subclass) > group (class) >
 not ordered yet. Items not ordered yet attach to the Free Space (PinDefault). Entries above the Free Space pack
 from the top of the bags, entries below it from the bottom, free space stays between. `Resolve` is the fast lookup
-the sort uses; `Explain` lists every level, for Items (its tooltip and drag zones). Item names are
+the sort uses; `Explain` lists every level, for Items (its tooltip and drop menu). Item names are
 remembered (`itemNames`) so an entry never shows as "item 6218". Rules are account-wide. Reset ("Start Fresh"
-until 2026-12-02), and the first time Ordering opens empty (`laidOut`), lay out `DefaultOrder` and turn on
-Blizzard's Combined Backpack.
+until 2026-12-02) saves the rules to History and clears them down to just Free Space; it and the first open of
+Ordering ever (`laidOut`) turn on Blizzard's Combined Backpack, with a notice beside Reset. A new player starts with
+just Free Space and builds the list from Items (user, 2026-12-02; until then both laid out `DefaultOrder`, now
+unused).
 
 **History** (Rules.lua, History.lua). Saves of the rules (the order and keep-out; no settings) in `orderHistory`,
 newest first. Created (Reset) or Snapshot (at logout, before Load and Reset, and a login safety net),
@@ -91,12 +93,31 @@ nothing moves; dev/sim.lua checks it matches what the sort then does); with noth
 it's the bags as they are, gaps included. Each group is a tinted run of slots outlined
 on its outer edge: a colour per group (stepped around the colour wheel, kept per entry), grey for an entry of a
 single item, sand for the Free Space and what isn't ordered yet; the sand run is held 1 px inside its slots where
-it meets another group, so it never touches a coloured run (user, 2026-12-02). Dragging an item onto the list: entries are 18
-tall with 8-pixel gaps; on an entry adds to it, in a gap makes a new entry there; after 0.4 s a menu of zones opens
-beside the pointer, one per level that would move the item (more specific than what decides it now, not in the
-order yet), and releasing on one adds it (`Rules.CopyOrder` / `SetOrder`). Ordering gives the panel
+it meets another group, so it never touches a coloured run (user, 2026-12-02). Dragging an item onto
+the list (user, 2026-12-02: drag, then choose): entries are 18 tall with 8-pixel gaps; on an entry adds to it, in a
+gap makes a new entry there. While dragging, Sort Order shows where it would land (`Order.ShowTarget`: a faint line
+and band in a gap, or the entry lit), at once. Letting go there keeps it shown and opens a menu beside the pointer,
+one choice per level that would move the item (more specific than what decides it now, not in the order yet), even
+when there's only one: the last chance to back out. A click on a choice adds it (`Rules.CopyOrder` / `SetOrder`); a
+click anywhere else (a screen-wide catcher under the menu), right-click, or Escape cancels. The menu takes Escape
+itself (`SetPropagateKeyboardInput(false)`), so WoW's Escape doesn't close the Disorder window too. Letting go off
+the list does nothing. This replaced menus ("zones") that opened mid-drag after a 0.4 s rest. Ordering gives the panel
 `Order.TargetAt`, `ShowTarget`, `Changed` and `HoverBagSlot`; its rows tell the panel which entry is hovered
 (`VirtualBag.SetHot`). The window is 1190x760 for it.
+- **Types**, under the grid (user, 2026-12-02): text chips, one per common kind of item (`TYPES` in VirtualBag.lua:
+  Hearthstone, Quest Items, Potions, Food & Drink, Bandages, Consumable, BoE Gear, Equipment Set, Weapon, Armor,
+  Trade Goods, Recipe, Miscellaneous, Gray Quality), named like the entry each would make, drawn like a Sort Order
+  entry, flowing and wrapping across the box; each hides once its first rule has an entry, and with none left the
+  heading hides too. Each chip looks like an item slot, with grip dots at its left (user, 2026-12-02: the
+  plain chips looked like buttons, not draggable): black, a light rounded border (the tooltip edge), and hover only
+  brightens the border. Tried and dropped the same day: the move cursor (looked like a compass), the bright
+  quest-title hover glow, and a raised brown tile. A chip drags like an item, but dropped between entries it goes straight in, no menu
+  (user, 2026-12-02: one choice needs no asking); dropped onto an entry, combining, the menu still opens with its one
+  choice, itself. It adds the rules its entry holds
+  (Quest Items: the quest flag and the Quest group) except any the order already has, so no rule ends up in two
+  entries. Tooltips: "Drag onto Sort Order to give it a place." Tried and dropped the same day: icons for the types
+  (they couldn't say what they were), and a strip of the items not ordered yet (it looked like the bag twice; the
+  grid stays the place to drag from, ordered items included).
 
 **Start-up** (Core.lua). Events, `/dim`, the check that every file loaded (`ns.FILES`, `ns.loadedFiles`), and the
 one global for the debug addon, `DisorderItemManager` (the namespace).
@@ -120,7 +141,7 @@ repo is beside this one.
   buttons), `N(key)` a noun in a sentence (sand, `c8a96e`, like the chat prefix), `B(key)` a button name in a
   sentence (gold, `ffd100`). README: nouns **bold**, button names `code style`. No quotation marks.
 - The nouns: **Disorder**, **Ordering** (the section; its id in code is still "Order"), its boxes
-  **Sort Order** and **Items**,
+  **Sort Order** and **Items**, Items' **Types**,
   **History**, **Pinned**, **Free Space**, and History's tags Active, Previous, Created, Snapshot. Buttons in
   Title Case (Reset, Load, Pin).
 - Bags (user, 2026-12-01): **Profession Bags** (the reagent bag counts as one) and **Class Bags** (quiver, ammo

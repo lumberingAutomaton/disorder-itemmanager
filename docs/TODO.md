@@ -39,10 +39,18 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   its title, naming the panes rather than "the list" (a new player's list is only the Empty Space). The Empty
   Space's sand run gets 2-3 px of margin so it never touches the runs beside it. The "N items aren't ordered yet"
   line goes (unhelpful, user).
-- **Two strips in the Items pane, under the grid,** tiles the size of item slots, dragged like items: "Not ordered
-  yet", each unordered kind once; and "Not in your bags", common types (REDESIGN.md's starter list), each hidden
-  once it has an entry. Quality types (White to Orange) considered and set aside: where a quality ranks against
-  groups makes it complicated (user).
+- **Types under the Items grid, and drag then choose** (built 2026-12-02, to try in game; NOTES.md has how they
+  work): text chips for 14 common kinds, each hidden once it has an entry; an item's drop opens the menu, even with one
+  choice, and a click adds; a type goes straight in between entries and asks only onto an entry; click outside, right-click or Escape cancels. Tried and dropped the same day: type icons,
+  a strip of the items not ordered yet. Quality types (White to Orange) set aside: where a quality ranks against
+  groups makes it complicated (user). Not handled yet: very full bags may not leave room under the grid; the Items
+  box would scroll (agreed, when needed).
+- **To discuss next** (user, 2026-12-02, end of day; the Types and drag-then-choose build felt smooth in game):
+  combining entries in Sort Order (drag an entry onto another); splitting a combined entry (into separate entries in
+  the same spot?); the Items grid at full 1:1 size with the bags. Also: commit the work since 606f49d, and whether
+  the dragged chip should match the chips' new item-slot look.
+- **Previewing a choice** (REDESIGN.md): hovering a menu choice lights the items it would cover. Not yet (user,
+  2026-12-02).
 - **Removing by dragging** an entry onto the Items pane (it lights up while held over it); dropping elsewhere off
   the list does nothing. x goes entirely. Dragging one part out of a combined entry waits: the entry would need its
   parts as rows.
@@ -55,10 +63,10 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   then nothing adds a Hold out rule: Options' hint under Held out is empty, and its text key went.
 - **Locked items** in the Items pane: a red tint and a tooltip, for everyone. The debug addon's overlay on the real
   bags goes.
-- **The first run and Reset** clear to just the Free Space (the confirmation then says so), once the type tiles exist (user); the Combined
-  Backpack still turns on. `Rules.DefaultOrder` is then unused (a preset, later, if anything).
-- **The click-through test** (dev/setup_check.lua) loads VirtualBag.lua, so dragging and the zones are checked
-  without the game; with whichever step next changes that pane.
+- **The first run and Reset** clear to just Free Space (built 2026-12-02 with the strips); the Combined Backpack still
+  turns on. `Rules.DefaultOrder` is unused now (a preset, later, if anything; step 4).
+- **The click-through test** (dev/setup_check.lua) loads VirtualBag.lua (done 2026-12-02): the Types chips, drag then the
+  menu, each way to cancel, a grid item's choices, Reset.
 - Later, not now: profession bags in the Items pane.
 
 ### 4. Simplify
@@ -71,6 +79,8 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
   half of `Rules.lua`), and code for problems that are gone: the clearing of long-retired saved values (`lastMove`
   in Core.lua, the `bagIcon*` values in SortButton.lua), `Rules.lua`'s fallback for a missing `Text.lua`, and whether
   the per-file load marks and the login check still earn their place (a /reload does load new files on Forever).
+- Left by step 3: `Rules.DefaultOrder` (Reset and the first run no longer lay it out; dev/ranking_check.lua and
+  the click-through still use it, or its rows, as test data).
 - Left by step 2: `Rules.AddRuleAbove` and `Rules.ReplaceRule` (Select Mode's pick, the popup's Add, widening)
   have no callers outside dev/ranking_check.lua; `OpenAllBags` in check_globals' list; dev/sim.lua's full-speed
   `Run(false)` sorts, which stand in for the scramble's path.
@@ -90,7 +100,9 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
 
 ### 6. Merge into main
 
-When the user is happy in game: `redesign` merges into `main`, and testers get it.
+When the user is happy in game: `redesign` merges into `main`, and testers get it. The debug repo has a `redesign`
+branch too (2026-12-02: its step 2 changes need the redesigned Item Manager); it merges into its `main` at the same
+time.
 
 ## To confirm in game
 
