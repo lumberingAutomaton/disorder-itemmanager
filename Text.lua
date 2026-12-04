@@ -37,6 +37,7 @@ ns.TEXT = {
 	UnkeepSaveButton = "Unpin",
 	UndoButton = "Undo",
 	RedoButton = "Redo",
+	SplitEntry = "Split",
 
 	-- The items kept out of profession bags (the reagent bag is one): Options' list (user, 2026-12-01: "held out"
 	-- replaces "kept out"; "special bags" is gone from player text).

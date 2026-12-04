@@ -557,6 +557,11 @@ local function MenuButton(i)
 			return
 		end
 		CloseMenu()
+		if self.rule.run then -- an action on an entry (its right-click menu), not something to add
+			Trace("chose", self.rule.label)
+			self.rule.run()
+			return
+		end
 		Trace("added", RuleKey(self.rule.kind, self.rule.key), pending.target.type, pending.target.at or pending.target.pos)
 		Add(pending.target, self.rule, pending.item)
 	end)
@@ -602,7 +607,7 @@ local function ShowMenu(t, opts, item)
 	if not menu then
 		BuildMenu()
 	end
-	menu.head:SetText(t.type == "onto" and "Add to this entry as:" or "New entry here, as:")
+	menu.head:SetText(t.head or (t.type == "onto" and "Add to this entry as:" or "New entry here, as:"))
 	local y, need = -24, MENU_MIN
 	for k, rule in ipairs(opts) do
 		local b = MenuButton(k)
@@ -756,6 +761,20 @@ end
 -- combining can still be backed out of (user, 2026-12-03).
 function VB.OfferCombine(t, rules, label)
 	ShowMenu(t, { { kind = "entry", rules = rules, label = label, moves = true } })
+end
+
+-- An entry's right-click menu (Ordering.lua): the same menu, its choices actions ({ label, run }), headed by the
+-- entry's name; the entry stays lit while it's open.
+function VB.ShowActions(row, head, actions)
+	if menu and menu.pending then
+		return
+	end
+	local t = { type = "onto", row = row, pos = row.position, head = head }
+	for _, a in ipairs(actions) do
+		a.kind = "action" -- for the menu's trace; no kind label shows
+	end
+	ns.Order.ShowTarget(t)
+	ShowMenu(t, actions)
 end
 
 -- Building -----------------------------------------------------------------------------------------------

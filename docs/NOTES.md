@@ -86,7 +86,17 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   after the menu (user, 2026-12-03: as a type onto an entry): the entry is lit while held there, the menu's one choice
   is the dragged entry, and choosing moves its rules in, one step for Undo (`VirtualBag.OfferCombine`, Add's `moves`).
   Between entries it moves, now only in the gaps, as items land; Free Space still moves to the nearest gap from
-  anywhere, having nothing to combine; on itself nothing happens. Let go over Items, it's removed at once
+  anywhere, having nothing to combine; on itself nothing happens. Right-click a
+  combined entry for its menu (the drop menu, headed by the entry's name, the entry lit): Split gives each rule an
+  entry of its own in its place, in the order they were added, one step for Undo (user, 2026-12-03).
+  Inside a combined entry the rules keep their order in the bags too (user, 2026-12-03): the first rule's items sit
+  nearest the edge that side fills from, the top above Free Space, the bottom below it, so a combined entry sorts as
+  its rules would one after another, and moving it across Free Space mirrors it. `Rules` Index gives each rule a
+  sub-place (0.001 steps) inside its entry's place. The planner's group rotations (stableFill2) still run inside each
+  rule's run, not across a combined entry's rules. Measured with dev/sim.lua bench, 20 seeds: about 1-9% more moves
+  per everyday event (loot + use 3.04 -> 3.23 on the fixture order, 3.01 -> 3.07 on the user's), up to 22% on a
+  weight edit with the user's order (2.78 -> 3.40). A single entry
+  has no right-click menu yet; Custom's Edit will join it. Let go over Items, it's removed at once
   (user, 2026-12-03: dragging in adds, dragging out removes): Items lights up while it's held there (a gold border and
   wash, `VirtualBag.ShowRemoveTarget`), the line goes, and Free Space can't be taken out. Let go anywhere else off the
   list and nothing happens. No x on entries any more.

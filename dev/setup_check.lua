@@ -620,6 +620,28 @@ assert(EntryRules("class:2") == "class:2 class:4" and RowIds() == Without(orderB
 	"Armor didn't join Weapon: " .. tostring(EntryRules("class:2")) .. " / " .. RowIds())
 Click(P.undo)
 assert(RowIds() == orderBefore and EntryRules("class:4") == "class:4", "one Undo didn't split the combine back")
+-- Splitting (2026-12-03): right-click a combined entry, Split; its rules become entries of their own in its place,
+-- in the order they were added, one step for Undo. A single entry has no menu; cancelling changes nothing.
+RowById("class:2").scripts.OnMouseDown(RowById("class:2"), "RightButton")
+assert(not VB.menu.shown, "a single entry opened a menu on right-click")
+DragOnRow("class:4", "class:2")
+MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
+local combined = RowIds()
+local weapon = RowById("class:2")
+weapon.scripts.OnMouseDown(weapon, "RightButton")
+assert(VB.menu.shown and #MenuChoices() == 1 and MenuChoices()[1].label.text == "Split" and weapon.locked,
+	"no Split menu on the combined entry, or it isn't lit")
+VB.menu.scripts.OnKeyDown(VB.menu, "ESCAPE")
+assert(not VB.menu.shown and RowIds() == combined and not weapon.locked, "cancelling Split changed something")
+weapon.scripts.OnMouseDown(weapon, "RightButton")
+MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
+local split = combined:gsub("class:2", "class:2 class:4")
+assert(RowIds() == split and EntryRules("class:2") == "class:2" and EntryRules("class:4") == "class:4",
+	"Split didn't put Weapon and Armor in its place: " .. RowIds())
+Click(P.undo)
+assert(RowIds() == combined and EntryRules("class:2") == "class:2 class:4", "one Undo didn't join them again")
+Click(P.undo)
+assert(RowIds() == orderBefore, "Undo didn't undo the combine: " .. RowIds())
 -- On itself: nothing. Free Space let go on an entry moves to the nearest gap, as before (it has nothing to combine).
 assert(not DragOnRow("class:4", "class:4") and not VB.menu.shown and RowIds() == orderBefore, "an entry dropped on itself did something")
 DragOnRow("gap", "class:2")

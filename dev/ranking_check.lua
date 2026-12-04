@@ -132,9 +132,26 @@ W.WriteRankingList({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass",
 	{ divider = true }, Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
 Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear class:1 class:9 default | "
 	.. "class:2 class:4 class:7 class:15 flag:gray", "a longer order")
+-- One entry, and inside it the first rule nearest the edge (2026-12-03): above Free Space, the quest flag's items
+-- before the Quest group's.
 local quest = Item(10, 12)
 quest.isQuestItem = true
-assert(Wt(quest) == Wt(Item(11, 12)), "the quest rules aren't one entry")
+local questGroup = Item(11, 12)
+assert(math.floor(Wt(quest)) == math.floor(Wt(questGroup)), "the quest rules aren't one entry")
+assert(Wt(quest) < Wt(questGroup), "above Free Space, the entry's first rule isn't nearest the top")
+-- Below Free Space it mirrors: the first rule nearest the bottom, so its place is the larger. Still one entry, and
+-- still between its neighbours.
+W.WriteRankingList({ Rung("item", HS), { divider = true }, Rung("class", 7), Rung("class", 2, "class", 4),
+	Rung("flag", "gray") })
+local weapon, armor, goods = Item(20, 2), Item(21, 4), Item(22, 7)
+local gray = Item(23, 15)
+gray.quality = 0
+assert(math.floor(Wt(weapon)) == math.floor(Wt(armor)) and Wt(weapon) > Wt(armor),
+	"below Free Space, the entry's first rule isn't nearest the bottom")
+assert(Wt(goods) < Wt(armor) and Wt(weapon) < Wt(gray) and Wt(armor) > W.EmptySpace(), "sub-places leaked out of the entry")
+W.WriteRankingList({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass", "0:7"), Rung("class", 0),
+	Rung("flag", "quest", "class", 12), Rung("flag", "unboundGear"), Rung("class", 1), Rung("class", 9),
+	{ divider = true }, Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
 
 -- MoveRow (drag and drop): positions among the shown rows (unset items not counted); the Empty Space too.
 -- Shown rows now: 1 Hearthstone ... 8 class:9, 9 Empty Space, 10 Weapon ... 14 Gray.

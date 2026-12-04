@@ -288,6 +288,43 @@ local function Press(row)
 	pane:SetScript("OnUpdate", PressUpdate)
 end
 
+-- Splitting -------------------------------------------------------------------------------------------------
+
+-- A combined entry's rules each become an entry of their own, in its place, in the order they were added (user,
+-- 2026-12-03: a right-click, then Split). One change, so one Undo joins them again.
+local function Split(id)
+	local i = id and IndexOf(id)
+	local e = i and orderList[i]
+	if not e or not e.rules or #e.rules < 2 then
+		return
+	end
+	local list, out = ns.Rules.CopyOrder(), {}
+	for _, x in ipairs(list) do
+		if x.rules and RowId(x) == id then
+			for _, r in ipairs(x.rules) do
+				out[#out + 1] = { rules = { { kind = r.kind, key = r.key } } }
+			end
+		else
+			out[#out + 1] = x
+		end
+	end
+	ns.Rules.SetOrder(out)
+	Order.Refresh()
+end
+
+-- Right-click on an entry: its menu. For now only a combined entry has one, with Split.
+local function EntryMenu(row)
+	local i = row.id and row.id ~= GAP_ID and IndexOf(row.id)
+	local e = i and orderList[i]
+	if not e or not e.rules or #e.rules < 2 or dragging or not ns.VirtualBag then
+		return
+	end
+	local id = row.id
+	ns.VirtualBag.ShowActions(row, (RungLabel(e)), { { label = L("SplitEntry"), run = function()
+		Split(id)
+	end } })
+end
+
 -- Undo and Redo, in the header: the rules as they were before the last change, and back again.
 local function StepUndo(redo)
 	if InCombatLockdown() then
@@ -406,6 +443,8 @@ local function Row(i)
 	row:SetScript("OnMouseDown", function(self, button)
 		if button == "LeftButton" then
 			Press(self)
+		elseif button == "RightButton" then
+			EntryMenu(self)
 		end
 	end)
 	row:SetScript("OnMouseUp", function()

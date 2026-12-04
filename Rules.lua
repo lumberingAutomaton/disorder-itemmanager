@@ -1,6 +1,7 @@
 -- Rules: the Ordering, a list of entries top to bottom, and what decides each item's place.
 -- An item's place is the position of the entry that decides it, most specific match first:
 --   item > flags (Equipment Set > Quest Items > Gray Quality > BoE Gear) > group/part > group > not ordered yet
+-- Inside a combined entry, the first rule's items sit nearest the edge that side fills from (Index).
 -- The Empty Space is an entry too: entries above it pack from the top, entries below it from the bottom, and
 -- items not ordered yet stay next to it (PinDefault). Rules are account-wide.
 --
@@ -526,21 +527,30 @@ function Rules.PinDefault(list)
 	return list
 end
 
+local SUB_PLACE = 0.001 -- a rule's step inside its entry: entries hold far fewer than 1000 rules
+
 local function Index()
 	if index then
 		return index
 	end
 	local list = Rules.PinDefault(DeepCopy(DisorderItemManagerDB.order))
 	index = { item = {}, flag = {}, subclass = {}, class = {} }
+	local below = false
 	for pos, e in ipairs(list) do
 		if e.divider then
 			index.emptySpace = pos
+			below = true
 		else
-			for _, r in ipairs(e.rules) do
+			-- Inside a combined entry, its first rule's items sit nearest the edge that side fills from (user,
+			-- 2026-12-03: "Hearthstone, Cozy Sleeping Bag" keeps the Hearthstone in the corner): a sub-place per rule,
+			-- mirrored below the Empty Space, since the last place there is the bottom slot.
+			local n = #e.rules
+			for k, r in ipairs(e.rules) do
+				local place = pos + (below and n - k or k - 1) * SUB_PLACE
 				if r.kind == "default" then
-					index.default = pos
+					index.default = place
 				else
-					index[r.kind][r.key] = pos
+					index[r.kind][r.key] = place
 				end
 			end
 		end

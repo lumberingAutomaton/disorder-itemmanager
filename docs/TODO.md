@@ -46,8 +46,8 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   groups makes it complicated (user). Not handled yet: very full bags may not leave room under the grid; the Items
   box would scroll (agreed, when needed).
 - **To discuss next** (user, 2026-12-02, end of day; the Types and drag-then-choose build felt smooth in game):
-  combining entries in Sort Order (drag an entry onto another; built 2026-12-03, to try in game); splitting a combined entry (into separate entries in
-  the same spot?); the Items grid at full 1:1 size with the bags. Also: commit the work since 606f49d, and whether
+  combining entries in Sort Order (drag an entry onto another; built 2026-12-03, to try in game); splitting a combined entry (right-click, Split; built 2026-12-03, to
+  try in game); the Items grid at full 1:1 size with the bags. Also: commit the work since 606f49d, and whether
   the dragged chip should match the chips' new item-slot look.
   Answers (user, 2026-12-03): combining an entry onto another opens the menu, as a type onto an entry does;
   dragging any entry out onto Items removes it, combined or not (its items fall back to the next broader rule that
