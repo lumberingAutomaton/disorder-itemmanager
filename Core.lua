@@ -14,7 +14,7 @@ local Print = ns.Print
 -- Every file the addon expects, in .toc order. Each marks itself in ns.loadedFiles as it loads; the login
 -- check and the Debug > Files section compare the two (dev/files_check.lua keeps this list equal to the .toc).
 ns.FILES = { "Text.lua", "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua",
-	"Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua",
+	"Ordering.lua", "VirtualBag.lua", "HoldOut.lua", "Options.lua", "History.lua", "SortButton.lua",
 	"Core.lua" }
 ns.ADDON = ADDON
 
@@ -90,5 +90,6 @@ frame:SetScript("OnEvent", function(self, event, arg1)
 		ns.Sort.OnBagUpdateDelayed()
 		ns.AutoSort.OnBagUpdateDelayed()
 		ns.Order.OnBagUpdate()
+		ns.HoldOut.OnBagUpdate()
 	end
 end)

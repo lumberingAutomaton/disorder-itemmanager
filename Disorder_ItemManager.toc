@@ -13,6 +13,7 @@ AutoSort.lua
 Settings.lua
 Ordering.lua
 VirtualBag.lua
+HoldOut.lua
 Options.lua
 History.lua
 SortButton.lua

@@ -398,9 +398,6 @@ function Order.Reset()
 	ns.Rules.ClearAll()
 	ns.Rules.Created()
 	EnsureCombinedBackpack()
-	if ns.Options.RefreshSpecialList then
-		ns.Options.RefreshSpecialList() -- keep-out rules were cleared
-	end
 	Order.Refresh()
 end
 

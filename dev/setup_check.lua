@@ -135,7 +135,8 @@ local function Item(itemID, classID, subclassID, extra)
 end
 local contents = {
 	Item(HS, 15, 0),
-	Item(2589, 7, 5), Item(2589, 7, 5), Item(2592, 7, 5), Item(2770, 7, 7),
+	Item(2589, 7, 5, { isCraftingReagent = true }), Item(2589, 7, 5, { isCraftingReagent = true }),
+	Item(2592, 7, 5, { isCraftingReagent = true }), Item(2770, 7, 7, { isCraftingReagent = true }),
 	Item(118, 0, 1), Item(858, 0, 1), Item(4540, 0, 5), Item(4541, 0, 5), Item(117, 0, 5), Item(1251, 0, 7),
 	Item(3300, 15, 0, { quality = 0 }), Item(3301, 4, 1, { quality = 0 }),
 	Item(2000, 4, 2, { isBound = false, equipLoc = "INVTYPE_CHEST" }),
@@ -146,20 +147,37 @@ local contents = {
 	Item(4496, 1, 0, { isBound = false, equipLoc = "INVTYPE_BAG" }),
 	false, false, false,
 }
+-- A reagent bag (bag 5), when the test equips one: its slots come after the backpack's, as Bags.Read puts them.
+local reagentBag = nil
+local REAGENT_INFO = { zone = "reagent", kind = "reagent" }
 local ns = {}
 ns.Print = function(msg) ns.lastPrint = msg end
 ns.Bags = {
 	Read = function()
 		local slots = {}
 		for i, it in ipairs(contents) do
-			slots[i] = { bag = 0, slot = i, zone = "main", item = it or nil }
+			slots[i] = { bag = 0, slot = i, zone = "main", info = { zone = "main" }, item = it or nil }
 			if it then it.bag, it.slot = 0, i end
+		end
+		for i, it in ipairs(reagentBag or {}) do
+			slots[#slots + 1] = { bag = 5, slot = i, zone = "reagent", info = REAGENT_INFO, item = it or nil }
+			if it then it.bag, it.slot = 5, i end
 		end
 		return slots
 	end,
+	Fits = function(item, info) return info.kind ~= "reagent" or item.isCraftingReagent == true end,
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
 	Icon = function(bag) return "bag icon " .. bag end,
-	SpecialBags = function() return {} end, KeepOutRules = function() return {} end, FillSpecialBags = function() return true end,
+	SpecialBags = function()
+		return reagentBag and { { bag = 5, name = "Reagent Bag", kind = "reagent" } } or {}
+	end,
+	KeepOutRules = function()
+		local ko, list = DisorderItemManagerDB.keepOut or {}, {}
+		for key in pairs(ko.subclasses or {}) do list[#list + 1] = { kind = "subclass", key = key } end
+		for key in pairs(ko.items or {}) do list[#list + 1] = { kind = "item", key = key } end
+		return list
+	end,
+	FillSpecialBags = function() return DisorderItemManagerDB.fillSpecialBags ~= false end,
 	-- Held out, as Bags.lua keeps it: a change is a step for Undo.
 	SetKeepOut = function(kind, key, on)
 		local db = DisorderItemManagerDB
@@ -178,7 +196,9 @@ ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.can
 	-- Items' layout: the bags as they are (the sort's planner isn't loaded here).
 	Preview = function()
 		local out = {}
-		for i, slot in ipairs(ns.Bags.Read()) do out[i] = slot.item end -- with their bag and slot, as the real one
+		for i, slot in ipairs(ns.Bags.Read()) do
+			if slot.zone == "main" then out[i] = slot.item end -- with their bag and slot, as the real one
+		end
 		return out, #contents, ns.Bags.Read()
 	end,
 	IsRunning = function() return false end,
@@ -219,7 +239,7 @@ ContainerFrameCombinedBags = NewObj()
 ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(buttons) end
 ContainerFrameCombinedBags.UpdateItems = function() end
 
-for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua",
+for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "HoldOut.lua", "Options.lua",
 	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -807,51 +827,197 @@ for _, e in ipairs(W.History()) do assert(e ~= victim, "closing the window didn'
 assert(StaticPopupDialogs.SEDIMENT_RESTORE_RULES == nil, "Restore previous rules is still there")
 print("history section OK")
 
--- Options: Profession Bags shows with a reagent or profession bag, or with anything held out (the rules are
--- account-wide); Class Bags only with a class bag, right under Timing when Profession Bags is hidden.
+-- Options: Timing, and Class Bags only with a class bag. Profession Bags is a section of its own now (2026-12-04):
+-- nothing of it is left in Options.
 local function TextObj(text)
-	for _, t in ipairs(allTexts) do if t.text == text then return t end end
+	for _, t in ipairs(allTexts) do if t.text == text and t.shown then return t end end
 end
 local realSpecialBags = ns.Bags.SpecialBags
-local function OptionsWith(bags, rules)
+local function OptionsWith(bags)
 	ns.Bags.SpecialBags = function() return bags end
-	ns.Bags.KeepOutRules = function() return rules end
 	S.Open("Options")
 	S.Refresh()
 end
-OptionsWith({}, {})
-local profHeading, classHeading = TextObj("Profession Bags"), TextObj("Class Bags")
-assert(profHeading and classHeading, "no Profession Bags or Class Bags heading")
-assert(not profHeading.shown and not classHeading.shown, "a bags section shows with no bags and nothing held out")
-OptionsWith({ { name = "Light Leather Reagent Bag", kind = "reagent" } }, {})
-assert(profHeading.shown and TextObj("Light Leather Reagent Bag") and TextObj("Light Leather Reagent Bag").shown,
-	"Profession Bags doesn't show the reagent bag")
-assert(not classHeading.shown, "Class Bags shows without a class bag")
-OptionsWith({ { name = "Quiver of the Night Watch", kind = "class" } }, {})
-assert(not profHeading.shown and classHeading.shown, "a quiver alone should show only Class Bags")
-OptionsWith({}, { { kind = "subclass", key = "7:5" } })
-assert(profHeading.shown and TextObj("None equipped.") and TextObj("None equipped.").shown,
-	"held-out rules without a profession bag should still show Profession Bags")
-OptionsWith({ { name = "Herb Pouch", kind = "family" } }, {})
-ns.Bags.SpecialBags = realSpecialBags
-ns.Bags.KeepOutRules = function() return {} end
-print("profession and class bags sections OK")
-
--- Options > Profession Bags: the fill switch turns off and back on (it used to save "off" either way).
-S.Open("Options")
-local fill
+OptionsWith({})
+assert(not TextObj("Class Bags"), "Class Bags shows with no class bag")
+OptionsWith({ { name = "Quiver of the Night Watch", kind = "class" } })
+assert(TextObj("Class Bags") and TextObj("Quiver of the Night Watch"), "Class Bags doesn't show the quiver")
 for _, f in ipairs(allFrames) do
-	if f.label and f.label.text == "Fill automatically" then fill = f end
+	assert(not (f.label and f.label.text == "Fill automatically"), "Options still has the fill switch")
 end
-assert(fill, "fill checkbox not found")
-local function Tick(on) fill.checked = on fill.scripts.OnClick(fill) end
-Tick(false)
+ns.Bags.SpecialBags = realSpecialBags
+print("options section OK")
+
+-- Profession Bags (2026-12-04): what's held out of profession bags, worked like Ordering. Held out on the left,
+-- everything a profession bag would take on the right; drag an item onto Held out to hold it out (a menu: the item,
+-- or its group/part), an entry onto Items to let it go.
+local H = ns.HoldOut
+local HP = H.pane
+local function NavEntry(label)
+	for _, f in ipairs(allFrames) do if f.selected and f.text and f.text.text == label then return f end end
+end
+-- Greyed out with no profession bag and nothing held out; it can't be opened then.
+DisorderItemManagerDB.keepOut = nil
+S.Open("Order")
+local navEntry = NavEntry("Profession Bags")
+assert(navEntry, "no Profession Bags in the section list")
+assert(not navEntry.enabled, "Profession Bags isn't greyed out with no profession bag")
+S.Open("HoldOut")
+assert(S.currentTab == "Order", "a greyed-out section opened")
+-- A class bag alone doesn't count: nothing is held out of one.
+ns.Bags.SpecialBags = function() return { { name = "Quiver", kind = "class" } } end
+S.Refresh()
+assert(not navEntry.enabled, "a quiver made Profession Bags pickable")
+ns.Bags.SpecialBags = realSpecialBags
+-- Something held out, with no profession bag: it opens, so it can be let go.
+DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:7"] = true } }
+S.Refresh()
+assert(navEntry.enabled, "held-out rules without a profession bag left the section greyed out")
+DisorderItemManagerDB.keepOut = nil
+-- With a reagent bag (a herb in it): it opens.
+reagentBag = { Item(2450, 7, 9, { isCraftingReagent = true }), false }
+S.Refresh()
+assert(navEntry.enabled, "a reagent bag didn't make Profession Bags pickable")
+Click(navEntry)
+assert(S.currentTab == "HoldOut" and HP.shown, "Profession Bags didn't open")
+assert(HP.listBox.title.text == "Held out" and HP.itemsBox.title.text == "Items", "the boxes' titles")
+assert(HP.none.shown, "an empty Held out list doesn't say so")
+-- The grid: everything the reagent bag would take, wherever it is (the cloth and ore in the backpack, the herb in the
+-- bag); nothing else.
+local function HoldSlots()
+	local out = {}
+	for _, f in ipairs(allFrames) do
+		if f.edges and f.shown and f.item and f.parent and f.parent.parent == HP.itemsBox then out[#out + 1] = f end
+	end
+	table.sort(out, function(a, b)
+		local ay, by = a.lastPoint[3], b.lastPoint[3]
+		if ay ~= by then return ay > by end
+		return a.lastPoint[2] < b.lastPoint[2]
+	end)
+	return out
+end
+local function HoldIds()
+	local ids = {}
+	for _, f in ipairs(HoldSlots()) do ids[#ids + 1] = f.item.itemID end
+	return table.concat(ids, " ")
+end
+assert(HoldIds() == "2450 2589 2589 2592 2770", "the grid: " .. HoldIds()) -- by name
+assert(HoldSlots()[1].lastPoint[2] == 0 and HoldSlots()[1].lastPoint[3] == 0, "the grid doesn't start top left")
+assert(HoldSlots()[1].tint.color[1] == VB.SAND[1], "an item that isn't held out isn't sand")
+-- Dragging an item onto Held out: the box lights while it's held there, the menu opens on letting go, with the item
+-- and its group/part; the box stays lit until it closes.
+local overList, overHoldItems = false, false
+HP.listBox.IsMouseOver = function() return overList end
+HP.itemsBox.IsMouseOver = function() return overHoldItems end
+local hx, hy, hDown = 0, 0, false
+local function HoldDrag(handle, onto)
+	GetCursorPosition = function() return hx, hy end
+	IsMouseButtonDown = function() return hDown end
+	hx, hy, hDown = 0, 300, true
+	overList, overHoldItems = false, false
+	handle.scripts.OnMouseDown(handle, "LeftButton")
+	local update = HP.scripts.OnUpdate
+	if not update then return false end
+	hx = 40
+	overList, overHoldItems = onto == "list", onto == "items"
+	update(HP)
+	if onto == "list" then assert(HP.listBox.lit and not HP.itemsBox.lit, "Held out didn't light while held over it") end
+	if onto == "items" then assert(HP.itemsBox.lit and not HP.listBox.lit, "Items didn't light while held over it") end
+	hDown = false
+	update(HP)
+	assert(not HP.scripts.OnUpdate, "the drag didn't end")
+	return true
+end
+local function HoldSlot(itemID)
+	for _, f in ipairs(HoldSlots()) do if f.item.itemID == itemID then return f end end
+end
+assert(HoldDrag(HoldSlot(2589), "list"), "pressing an item didn't start a drag")
+assert(VB.menu.shown and VB.menu.head.text == "Hold out:", "no Hold out menu after letting go over Held out")
+choices = {}
+for _, b in ipairs(MenuChoices()) do choices[#choices + 1] = b.label.text .. "=" .. b.kind.text end
+assert(table.concat(choices, "|") == "item2589=this item|Trade Goods/Cloth=group/part", "the menu: " .. table.concat(choices, "|"))
+assert(HP.listBox.lit, "Held out went dark while the menu is open")
+assert(not ns.Bags.KeepOutRule("subclass", "7:5"), "held out before choosing")
+-- Escape cancels: nothing held out, the box dark again.
+VB.menu.scripts.OnKeyDown(VB.menu, "ESCAPE")
+assert(not VB.menu.shown and not HP.listBox.lit and not DisorderItemManagerDB.keepOut, "Escape didn't cancel")
+-- Choosing the group/part holds it out: one entry, its items first in the grid, in its colour; one Undo step.
+HoldDrag(HoldSlot(2589), "list")
+MenuChoices()[2].scripts.OnClick(MenuChoices()[2], "LeftButton")
+assert(ns.Bags.KeepOutRule("subclass", "7:5") and not VB.menu.shown and not HP.listBox.lit, "choosing didn't hold it out")
+local function HoldRows()
+	local out = {}
+	for _, f in ipairs(allFrames) do if f.rule and f.shown and f.label and f.parent and f.parent.parent and f.parent.parent.parent == HP.listBox then out[#out + 1] = f end end
+	table.sort(out, function(a, b) return a.y < b.y end)
+	return out
+end
+local function HoldLabels()
+	local out = {}
+	for _, r in ipairs(HoldRows()) do out[#out + 1] = r.label.text end
+	return table.concat(out, "|")
+end
+assert(HoldLabels() == "Trade Goods/Cloth" and not HP.none.shown, "Held out: " .. HoldLabels())
+assert(HoldIds() == "2589 2589 2592 2450 2770", "held-out cloth isn't first: " .. HoldIds())
+assert(HoldSlots()[1].tint.color[1] ~= VB.SAND[1] and HoldSlots()[4].tint.color[1] == VB.SAND[1],
+	"the held-out run isn't coloured, or the rest isn't sand")
+assert(W.CanUndo() and HP.undo.enabled, "holding out wasn't a step for Undo")
+-- Its tooltip says so; a cloth item has nothing left to choose, so it doesn't drag.
+instructions = {}
+local tipLines = {}
+local realNormal = GameTooltip_AddNormalLine
+GameTooltip_AddNormalLine = function(_, line) tipLines[#tipLines + 1] = line end
+HoldSlot(2592).scripts.OnEnter(HoldSlot(2592))
+GameTooltip_AddNormalLine = realNormal
+assert(tipLines[1] == "Held out by Trade Goods/Cloth: it stays in your normal bags.", "tooltip: " .. tostring(tipLines[1]))
+assert(#instructions == 0, "a held-out item still says to drag it")
+assert(HoldRows()[1].locked, "hovering a held-out item didn't light its entry")
+HoldSlot(2592).scripts.OnLeave(HoldSlot(2592))
+assert(not HoldDrag(HoldSlot(2592), "list"), "an item with nothing to choose started a drag")
+-- The ore: just the item, as an entry of its own (grey, a single item).
+HoldDrag(HoldSlot(2770), "list")
+MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
+assert(HoldLabels() == "Trade Goods/Cloth|item2770", "groups/parts first, then items: " .. HoldLabels())
+assert(HoldSlots()[4].item.itemID == 2770 and HoldSlots()[4].tint.color[1] == VB.GREY[1], "a held-out item isn't grey")
+-- Hovering an entry brightens its run.
+local cloth = HoldRows()[1]
+local dim = HoldSlots()[1].tint.color[4]
+cloth.scripts.OnEnter(cloth)
+assert(HoldSlots()[1].tint.color[4] > dim, "hovering an entry didn't brighten its run")
+cloth.scripts.OnLeave(cloth)
+-- Dragging an entry: let go off Items does nothing; onto Items lets it go.
+HoldDrag(cloth, "nowhere")
+assert(ns.Bags.KeepOutRule("subclass", "7:5"), "letting go off Items let it go")
+HoldDrag(HoldRows()[1], "items")
+assert(not ns.Bags.KeepOutRule("subclass", "7:5") and HoldLabels() == "item2770", "dropping onto Items didn't let it go")
+assert(not HP.itemsBox.lit, "Items stayed lit")
+-- Undo, from this section's header, brings it back.
+Click(HP.undo)
+assert(ns.Bags.KeepOutRule("subclass", "7:5") and HoldLabels() == "Trade Goods/Cloth|item2770", "Undo didn't bring it back")
+-- History names them as the entries are: no "all".
+DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
+assert(Plain(select(1, ns.Settings.UI.KeepOutLabel({ kind = "subclass", key = "7:5" }))) == "Trade Goods/Cloth", "the held-out name")
+-- A locked item is red here too, once the game says so.
+reagentBag[1].isLocked = true
+VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 5, 1)
+RunTimers()
+assert(HoldSlot(2450).lock.shown, "a locked item in Profession Bags isn't red")
+reagentBag[1].isLocked = nil
+-- Fill Profession Bags, in the header: off and back on (it used to save "off" either way).
+assert(Plain(HP.fill.label.text) == "Fill Profession Bags" and HP.fill.checked, "the fill switch")
+HP.fill.checked = false
+HP.fill.scripts.OnClick(HP.fill)
 assert(DisorderItemManagerDB.fillSpecialBags == false, "unticking didn't turn filling off")
-Tick(true)
+HP.fill.checked = true
+HP.fill.scripts.OnClick(HP.fill)
 assert(DisorderItemManagerDB.fillSpecialBags == nil, "ticking didn't turn filling back on")
 S.Refresh()
-assert(fill.checked, "the box shows unticked after turning filling on")
-print("fill switch OK")
+assert(HP.fill.checked, "the box shows unticked after turning filling on")
+-- Leaving the section ends a drag and closes the menu.
+HoldDrag(HoldSlot(2770) or HoldSlot(2450), "list")
+S.Open("Order")
+assert(not VB.menu.shown and not HP.listBox.lit, "leaving Profession Bags left its menu open")
+DisorderItemManagerDB.keepOut, reagentBag = nil, nil
+print("profession bags section OK")
 
 -- The Debug group exists only with the debug addon: without it, its sections fall back to Ordering.
 S.Open("Files")

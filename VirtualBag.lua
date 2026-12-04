@@ -106,6 +106,12 @@ local function RuleKey(kind, key)
 	return kind .. ":" .. tostring(key)
 end
 
+-- How strong a run's tint is: faint for sand and grey, stronger for a group's colour.
+local function TintAlpha(c)
+	return c == SAND and 0.10 or c == GREY and 0.08 or 0.24
+end
+VB.ColourFor, VB.TintAlpha, VB.SAND, VB.GREY = ColourFor, TintAlpha, SAND, GREY -- for Profession Bags (HoldOut.lua)
+
 -- Groups -------------------------------------------------------------------------------------------------
 
 -- The order's entries, and the entry (its position) holding each rule.
@@ -203,8 +209,9 @@ end
 
 local SlotEnter, SlotLeave, SlotDown
 
--- Slot i of a grid of slots (the bags' grid, or a strip's), made the first time it's asked for.
-local function GridSlot(pool, parent, i)
+-- Slot i of a grid of slots (Items', or Profession Bags' in HoldOut.lua with its own handlers), made the first time
+-- it's asked for.
+local function GridSlot(pool, parent, i, enter, leave, down)
 	local s = pool[i]
 	if s then
 		return s
@@ -235,9 +242,9 @@ local function GridSlot(pool, parent, i)
 	s.edges[2]:SetWidth(EDGE_W)
 	s.edges[3]:SetHeight(EDGE_W)
 	s.edges[4]:SetWidth(EDGE_W)
-	s:SetScript("OnEnter", SlotEnter)
-	s:SetScript("OnLeave", SlotLeave)
-	s:SetScript("OnMouseDown", SlotDown)
+	s:SetScript("OnEnter", enter or SlotEnter)
+	s:SetScript("OnLeave", leave or SlotLeave)
+	s:SetScript("OnMouseDown", down or SlotDown)
 	pool[i] = s
 	return s
 end
@@ -245,6 +252,94 @@ end
 local function Slot(i)
 	return GridSlot(slots, grid, i)
 end
+VB.NewSlot = GridSlot
+VB.SLOT, VB.GAP, VB.COLS = SLOT, GAP, COLS
+
+-- Lay out and draw slots 1..n of a grid, COLS across, after `lead` empty cells. cells[p]: { item, group (a run is
+-- neighbours with the same group), colour, alpha (its tint's), bright (its run lit), bagIcon (an empty slot's art) }.
+-- slotOf(p) gives slot p. Shared with Profession Bags (HoldOut.lua).
+local function Paint(slotOf, n, cells, lead)
+	for p = 1, n do
+		local s, d = slotOf(p), cells[p]
+		local item, grp, c, bright = d.item, d.group, d.colour, d.bright
+		local cell = p + lead - 1
+		s:ClearAllPoints()
+		s:SetPoint("TOPLEFT", (cell % COLS) * (SLOT + GAP), -math.floor(cell / COLS) * (SLOT + GAP))
+		s.item = item
+		local bagIcon = d.bagIcon
+		s.base:SetTexture(bagIcon or EMPTY_SLOT)
+		s.base:SetDesaturated(bagIcon ~= nil)
+		if bagIcon then
+			s.base:SetVertexColor(unpack(EMPTY_COLOUR))
+		else
+			s.base:SetVertexColor(1, 1, 1, 1)
+		end
+		s.base:SetAlpha(bagIcon and EMPTY_ALPHA or 1)
+		s:Show()
+		s.icon:SetShown(item ~= nil)
+		s.lock:SetShown(item ~= nil and item.isLocked == true)
+		s.count:SetText("")
+		if item then
+			s.icon:SetTexture(C_Item.GetItemIconByID(item.itemID))
+			if item.count and item.count > 1 then
+				s.count:SetText(item.count)
+			end
+		end
+		s.tint:SetColorTexture(c[1], c[2], c[3], bright and d.alpha * 2.2 or d.alpha)
+		local col = cell % COLS
+		local function Same(q)
+			return q >= 1 and q <= n and cells[q].group == grp
+		end
+		local edge = { not Same(p - COLS), col == COLS - 1 or not Same(p + 1), not Same(p + COLS), col == 0 or not Same(p - 1) }
+		-- How far the tint reaches past the slot on each side: into the gap toward its own group (REACH), or toward
+		-- another group just the outline's width (EDGE_W).
+		local out = {}
+		for k = 1, 4 do
+			out[k] = edge[k] and EDGE_W or REACH
+		end
+		local top, right, bottom, left = out[1], out[2], out[3], out[4]
+		s.tint:ClearAllPoints()
+		s.tint:SetPoint("TOPLEFT", -left, top)
+		s.tint:SetPoint("BOTTOMRIGHT", right, -bottom)
+		-- Where each outline piece ends. The tint's reach on that side, except at an inner corner: there the run carries
+		-- on along the edge and turns (the slot beside is the same group, and so is the one diagonally beyond it), so the
+		-- piece runs on across the gap to meet the turned piece (in game, 2026-12-02 and 12-03: broken corners).
+		local function SameAt(dr, dc)
+			local c2 = col + dc
+			return c2 >= 0 and c2 < COLS and Same(p + dr * COLS + dc)
+		end
+		local function End(reach, dr, dc)
+			if SameAt(0, dc) and SameAt(dr, 0) == false and SameAt(dr, dc) then
+				return GAP -- an inner corner, sideways (dc) or up and down (dr)
+			end
+			return reach
+		end
+		local function EndV(reach, dr, dc)
+			if SameAt(dr, 0) and SameAt(0, dc) == false and SameAt(dr, dc) then
+				return GAP
+			end
+			return reach
+		end
+		local e = s.edges
+		e[1]:ClearAllPoints() -- top: its ends are left and right
+		e[1]:SetPoint("TOPLEFT", -End(left, -1, -1), top)
+		e[1]:SetPoint("TOPRIGHT", End(right, -1, 1), top)
+		e[2]:ClearAllPoints() -- right: its ends are top and bottom
+		e[2]:SetPoint("TOPRIGHT", right, EndV(top, -1, 1))
+		e[2]:SetPoint("BOTTOMRIGHT", right, -EndV(bottom, 1, 1))
+		e[3]:ClearAllPoints() -- bottom
+		e[3]:SetPoint("BOTTOMLEFT", -End(left, 1, -1), -bottom)
+		e[3]:SetPoint("BOTTOMRIGHT", End(right, 1, 1), -bottom)
+		e[4]:ClearAllPoints() -- left
+		e[4]:SetPoint("TOPLEFT", -left, EndV(top, -1, -1))
+		e[4]:SetPoint("BOTTOMLEFT", -left, -EndV(bottom, 1, -1))
+		for k = 1, 4 do
+			e[k]:SetColorTexture(c[1], c[2], c[3], bright and 1 or 0.8)
+			e[k]:SetShown(edge[k])
+		end
+	end
+end
+VB.Paint = Paint
 
 -- Types ----------------------------------------------------------------------------------------------------
 -- Text chips under the grid (user, 2026-12-02: as icons they couldn't say what they were), one per type not in the
@@ -355,89 +450,15 @@ function VB.Refresh()
 		g[p] = layout[p] and GroupOf(layout[p], byRule) or "gap"
 	end
 	local hotGroup = hot and (entries[hot] and entries[hot].divider and "gap" or hot)
-	-- Laid out as the Combined Backpack is (user, 2026-12-03): filled from the bottom right, so the last row is full
-	-- and the short one is at the top, against the right. `lead` empty cells come before the first slot.
-	local lead = (COLS - n % COLS) % COLS
+	local cells = {}
 	for p = 1, n do
-		local s, item, grp = Slot(p), layout[p], g[p]
-		local cell = p + lead - 1
-		s:ClearAllPoints()
-		s:SetPoint("TOPLEFT", (cell % COLS) * (SLOT + GAP), -math.floor(cell / COLS) * (SLOT + GAP))
-		s.item = item
-		local bagIcon = BagIcon(p)
-		s.base:SetTexture(bagIcon or EMPTY_SLOT)
-		s.base:SetDesaturated(bagIcon ~= nil)
-		if bagIcon then
-			s.base:SetVertexColor(unpack(EMPTY_COLOUR))
-		else
-			s.base:SetVertexColor(1, 1, 1, 1)
-		end
-		s.base:SetAlpha(bagIcon and EMPTY_ALPHA or 1)
-		s:Show()
-		s.icon:SetShown(item ~= nil)
-		s.lock:SetShown(item ~= nil and item.isLocked == true)
-		s.count:SetText("")
-		if item then
-			s.icon:SetTexture(C_Item.GetItemIconByID(item.itemID))
-			if item.count and item.count > 1 then
-				s.count:SetText(item.count)
-			end
-		end
-		local c, bright = Colour(grp, entries), hotGroup ~= nil and grp == hotGroup
-		local a = grp == "gap" and 0.10 or c == GREY and 0.08 or 0.24
-		s.tint:SetColorTexture(c[1], c[2], c[3], bright and a * 2.2 or a)
-		local col = cell % COLS
-		local function Same(q)
-			return q >= 1 and q <= n and g[q] == grp
-		end
-		local edge = { not Same(p - COLS), col == COLS - 1 or not Same(p + 1), not Same(p + COLS), col == 0 or not Same(p - 1) }
-		-- How far the tint reaches past the slot on each side: into the gap toward its own group (REACH), or toward
-		-- another group just the outline's width (EDGE_W).
-		local out = {}
-		for k = 1, 4 do
-			out[k] = edge[k] and EDGE_W or REACH
-		end
-		local top, right, bottom, left = out[1], out[2], out[3], out[4]
-		s.tint:ClearAllPoints()
-		s.tint:SetPoint("TOPLEFT", -left, top)
-		s.tint:SetPoint("BOTTOMRIGHT", right, -bottom)
-		-- Where each outline piece ends. The tint's reach on that side, except at an inner corner: there the run carries
-		-- on along the edge and turns (the slot beside is the same group, and so is the one diagonally beyond it), so the
-		-- piece runs on across the gap to meet the turned piece (in game, 2026-12-02 and 12-03: broken corners).
-		local function SameAt(dr, dc)
-			local c2 = col + dc
-			return c2 >= 0 and c2 < COLS and Same(p + dr * COLS + dc)
-		end
-		local function End(reach, dr, dc)
-			if SameAt(0, dc) and SameAt(dr, 0) == false and SameAt(dr, dc) then
-				return GAP -- an inner corner, sideways (dc) or up and down (dr)
-			end
-			return reach
-		end
-		local function EndV(reach, dr, dc)
-			if SameAt(dr, 0) and SameAt(0, dc) == false and SameAt(dr, dc) then
-				return GAP
-			end
-			return reach
-		end
-		local e = s.edges
-		e[1]:ClearAllPoints() -- top: its ends are left and right
-		e[1]:SetPoint("TOPLEFT", -End(left, -1, -1), top)
-		e[1]:SetPoint("TOPRIGHT", End(right, -1, 1), top)
-		e[2]:ClearAllPoints() -- right: its ends are top and bottom
-		e[2]:SetPoint("TOPRIGHT", right, EndV(top, -1, 1))
-		e[2]:SetPoint("BOTTOMRIGHT", right, -EndV(bottom, 1, 1))
-		e[3]:ClearAllPoints() -- bottom
-		e[3]:SetPoint("BOTTOMLEFT", -End(left, 1, -1), -bottom)
-		e[3]:SetPoint("BOTTOMRIGHT", End(right, 1, 1), -bottom)
-		e[4]:ClearAllPoints() -- left
-		e[4]:SetPoint("TOPLEFT", -left, EndV(top, -1, -1))
-		e[4]:SetPoint("BOTTOMLEFT", -left, -EndV(bottom, 1, -1))
-		for k = 1, 4 do
-			e[k]:SetColorTexture(c[1], c[2], c[3], bright and 1 or 0.8)
-			e[k]:SetShown(edge[k])
-		end
+		local c = Colour(g[p], entries)
+		cells[p] = { item = layout[p], group = g[p], colour = c, bagIcon = BagIcon(p), alpha = TintAlpha(c),
+			bright = hotGroup ~= nil and g[p] == hotGroup }
 	end
+	-- Laid out as the Combined Backpack is (user, 2026-12-03): filled from the bottom right, so the last row is full
+	-- and the short one is at the top, against the right.
+	Paint(Slot, n, cells, (COLS - n % COLS) % COLS)
 	for p = n + 1, #slots do
 		slots[p]:Hide()
 		slots[p].item = nil
@@ -524,10 +545,48 @@ local function Ghost()
 	return ghost
 end
 
+-- What follows the pointer while dragging: an item's icon, or a chip with a name (a type, or a Held out entry).
+local function GhostShow(icon, label)
+	local g = Ghost()
+	if label then
+		g.icon:Hide()
+		g.label:SetText(label)
+		g:SetSize(math.ceil(g.label:GetStringWidth()) + CHIP_PAD * 2, CHIP_H)
+		g:SetBackdrop(CHIP_BACKDROP)
+		g:SetBackdropColor(0.11, 0.11, 0.13, 0.9)
+		g:SetBackdropBorderColor(1, 0.82, 0, 1)
+	else
+		g:SetBackdrop(nil)
+		g.label:SetText("")
+		g.icon:Show()
+		g.icon:SetTexture(icon)
+		g:SetSize(30, 30)
+	end
+	g:Show()
+end
+
+local function GhostMove()
+	local x, y = GetCursorPosition()
+	local scale = UIParent:GetEffectiveScale()
+	ghost:ClearAllPoints()
+	ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 18)
+end
+
+local function GhostHide()
+	if ghost then
+		ghost:Hide()
+	end
+end
+VB.GhostShow, VB.GhostMove, VB.GhostHide = GhostShow, GhostMove, GhostHide -- for Profession Bags (HoldOut.lua)
+
 local function CloseMenu()
 	if menu then
+		local onClose = menu.pending and menu.pending.target.onClose
 		menu:Hide()
 		menu.pending = nil
+		if onClose then
+			onClose()
+		end
 	end
 	if catcher then
 		catcher:Hide()
@@ -666,27 +725,10 @@ local function DragUpdate()
 		end
 		drag.started = true
 		GameTooltip_Hide()
-		local g = Ghost()
-		if drag.label then -- a type: a chip with its name
-			g.icon:Hide()
-			g.label:SetText(drag.label)
-			g:SetSize(math.ceil(g.label:GetStringWidth()) + CHIP_PAD * 2, CHIP_H)
-			g:SetBackdrop(CHIP_BACKDROP)
-			g:SetBackdropColor(0.11, 0.11, 0.13, 0.9)
-			g:SetBackdropBorderColor(1, 0.82, 0, 1)
-		else
-			g:SetBackdrop(nil)
-			g.label:SetText("")
-			g.icon:Show()
-			g.icon:SetTexture(drag.icon)
-			g:SetSize(30, 30)
-		end
-		g:Show()
+		GhostShow(drag.icon, drag.label) -- a type: a chip with its name
 		Trace("drag", drag.what)
 	end
-	local scale = UIParent:GetEffectiveScale()
-	ghost:ClearAllPoints()
-	ghost:SetPoint("LEFT", UIParent, "BOTTOMLEFT", x / scale + 14, y / scale - 18)
+	GhostMove()
 	ns.Order.ShowTarget(ns.Order.TargetAt())
 end
 
@@ -694,9 +736,7 @@ function Drop()
 	panel:SetScript("OnUpdate", nil)
 	local d = drag
 	drag = nil
-	if ghost then
-		ghost:Hide()
-	end
+	GhostHide()
 	if not d.started then
 		ns.Order.ShowTarget(nil)
 		return
@@ -750,20 +790,8 @@ function VB.OverItems()
 end
 
 function VB.ShowRemoveTarget(on)
-	if not panel then
-		return
-	end
-	if not panel.wash then
-		panel.wash = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
-		panel.wash:SetPoint("TOPLEFT", 3, -3)
-		panel.wash:SetPoint("BOTTOMRIGHT", -3, 3)
-		panel.wash:SetColorTexture(1, 0.82, 0, 0.08)
-	end
-	panel.wash:SetShown(on and true or false)
-	if on then
-		panel:SetBackdropBorderColor(1, 0.82, 0, 1)
-	else
-		panel:SetBackdropBorderColor(0.4, 0.36, 0.3, 1) -- the box's own (Settings.UI.Box)
+	if panel then
+		ns.Settings.UI.LightBox(panel, on)
 	end
 end
 
@@ -787,6 +815,15 @@ function VB.ShowActions(row, head, actions)
 	ShowMenu(t, actions)
 end
 
+-- Choices for something dropped elsewhere (Profession Bags' Held out, HoldOut.lua): the same menu at the pointer,
+-- headed `head`, its choices { kind, key, label, run }; onClose runs when it closes, chosen or cancelled.
+function VB.ShowChoices(head, choices, onClose)
+	if menu and menu.pending then
+		return
+	end
+	ShowMenu({ type = "choices", head = head, onClose = onClose }, choices)
+end
+
 -- The game reports every lock and unlock: redraw Items on the next frame (once, however many arrive), while it shows.
 local lockWatch = CreateFrame("Frame")
 lockWatch:RegisterEvent("ITEM_LOCK_CHANGED")
@@ -799,6 +836,9 @@ lockWatch:SetScript("OnEvent", function()
 	C_Timer.After(0, function()
 		lockRedraw = false
 		VB.Refresh()
+		if ns.HoldOut then
+			ns.HoldOut.RefreshGrid() -- Profession Bags' grid shows locks too
+		end
 	end)
 end)
 VB.lockWatch = lockWatch -- for dev/setup_check.lua

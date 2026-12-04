@@ -51,9 +51,6 @@ end
 
 local function HistoryChanged()
 	Changed()
-	if Settings.RefreshSpecialList then
-		Settings.RefreshSpecialList() -- keep-out rules may have come back
-	end
 end
 
 -- Load: no "are you sure?" (user, 2026-11-25): it saves the rules in use first, and Previous marks the way back.

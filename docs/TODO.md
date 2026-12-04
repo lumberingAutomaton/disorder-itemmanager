@@ -87,17 +87,13 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
     pass over full bags takes.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
-- **Hold out as its own tab** (agreed with the user, 2026-12-04; not built). A Profession Bags tab laid out like
-  Ordering, and it works the same way. Left, **Held out**: a list like Sort Order, one entry per rule, with no Free
-  Space and no order. Right: a grid of everything the profession bags you have would take, wherever it is now.
-  Dragging an item from the grid onto the list holds it out, with the same menu for how specific (the item or its
-  group/part only: a whole group would nearly switch a reagent bag off). Dragging an entry onto the grid releases
-  it. Held-out items are coloured and outlined by their entry, the rest are sand. The grid doesn't show where
-  items end up, so `Sort.Preview()` is unchanged. The Fill Profession Bags switch moves into the tab's header.
-  Options keeps Timing and the Class Bags line, and its Held out list goes. With no profession bag the tab shows
-  greyed out (user); if held-out rules remain, it still opens so they can be released. The Ordering page's spare
-  width is then no longer kept for profession bags. Until it's built, nothing adds a Hold out rule: Options' hint
-  under Held out is empty, and its text key went.
+- **Hold out as its own tab** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has
+  how it works): a Profession Bags section laid out and worked like Ordering, Held out on the left, a grid of
+  everything the profession bags would take on the right; the Fill switch in its header; Options keeps Timing and
+  Class Bags. Greyed out with no profession bag (user), still open with held-out rules left. Open: the grid doesn't
+  scroll (a full reagent bag plus reagents in the normal bags could outgrow the box); the README still describes
+  the old Options list and the Alt+right-click popup (help text and README at the end, user). The Ordering page's
+  spare width is no longer kept for profession bags.
 - **Locked items** in the Items pane (built 2026-12-03, to try in game): a red tint and a tooltip line, for
   everyone; the debug addon's overlay on the real bags is gone.
 - **The first run and Reset** clear to just Free Space (built 2026-12-02 with the strips); the Combined Backpack still
@@ -162,7 +158,8 @@ time.
 
 - **Hold out names.** The Held out list says "all Other" for Consumable/Other, a part without its group (seen on
   Waylaid Crate: Earthly Expert Herbs, 2026-11-26), and "all Cloth". Name them like the entries:
-  "Consumable/Other", no "all". (The popup had the same; it's gone.) Likely settled by step 3's Hold out section.
+  "Consumable/Other", no "all". (The popup had the same; it's gone.) Done 2026-12-04 with the Profession Bags
+  section (History's lines too); to drop from this list once seen in game.
 - **No "row" in player-facing text** (user, 2026-11-26: "users won't know what a row is"). The popup and the
   Ordering help paragraph that said it are gone (step 2); the README still says "entry" until the game's word is
   decided.
@@ -185,6 +182,16 @@ time.
   spell (details below). Also (user, 2026-11-26): rules matched by name, e.g. name contains "Waylaid" for the
   Waylaid Crates the game files under Consumable/Other. Open: how a pattern rule is made and named in Ordering, and
   where it sits in the cascade (with the flags?).
+- **Signalling profession bag changes** (talked over 2026-12-04, parked by the user: may not feel needed later).
+  Two cases: a new kind of item starts going into a profession bag (it vanishes from the normal bags, the moment
+  you'd hold it out), and an item can't go in (the bag is full, or the game refused it). Ideas: a "new" mark on the
+  Profession Bags entry and a glow on the slot, cleared when seen (seen items kept by item ID, everything carried
+  at the start counting as seen); a lasting mark and tooltip line for "can't go in" while it lasts; a dot on the
+  bag's gear for "can't go in" only, if at all. The user's idea: a gear on the profession bag itself that opens
+  the Profession Bags section. Seen in the user's screenshots (2026-12-03): with the Combined Backpack on, the
+  reagent bag has a frame of its own beside it (title, close button, 4 wide; the title already cut short), so a
+  gear could sit over its portrait, top left. A profession bag (herb, mining...) in a normal bag slot likely shows
+  inside the Combined Backpack, where its gear already is: to confirm with one.
 - **A filter for Items** (user, 2026-12-03): type "cloth", "silk" or "bind" and Items shows only what matches (names,
   groups, binding). Not right now.
 - **Rules export / import.** Copy the rules (the Ordering and what's held out) as a text string to share or back up;

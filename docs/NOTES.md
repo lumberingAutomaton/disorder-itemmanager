@@ -74,9 +74,9 @@ guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefiel
 **The settings window** (Settings.lua). `/dim` or the gear; always opens at Ordering. Opening it closes the real
 bags; the player may open them again, and nothing new sorts until it closes (AutoSort.lua).
 In combat it doesn't open; only `/dim` says so, in chat, where it was typed.
-A section list on the left: Ordering, Options (Timing, then Profession Bags and Class Bags, each shown only when it
-has something to show), History. Sections register with
-`Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
+A section list on the left: Ordering, Profession Bags, Options (Timing, then Class Bags, shown only with one),
+History. A section can be greyed out in the list (`enabled` in its AddPage; it can't be picked then). Sections
+register with `Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
 in combat. Where it was dragged is kept (`settingsPos`), else it opens in the middle of the screen.
 - Ordering (Ordering.lua): two boxes of the same kind (`Settings.UI.Box`, user 2026-12-02): **Sort Order** on the
   left, 380 wide, its short help and the list; **Items** on the right, taking the rest of the width to grow into.
@@ -105,11 +105,25 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   closes; every change between (Rules' `Changed`, `Bags.SetKeepOut`) puts the rules from before it on the Undo stack,
   compared by VersionKey, so a no-op isn't a step. A new change clears Redo; both grey out when empty; up to 200
   steps. A step is one write, so a removed combined entry comes back whole. Undoing back to no entries means nothing
-  sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone; Options' Held out rows
-  keep theirs until Hold out replaces that list. History's own x with Undo is about History entries, not rules.
+  sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone, Options' Held out rows'
+  too (the list moved to Profession Bags, which has Undo and Redo in its header). History's own x with Undo is about
+  History entries, not rules.
   Entries take no clicks. Gone in step 2: Select Mode, the outlines on the real bags, selecting an entry and its
-  "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua). Nothing adds a Hold out rule until
-  step 3; Options' Held out list can still release one.
+  "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua).
+- **Profession Bags** (HoldOut.lua, user 2026-12-04): Hold out, worked like Ordering. **Held out** on the left
+  (`Settings.UI.Box`, 380 wide): one entry per rule, in no order (groups/parts first, then items, by name), named
+  as entries are ("Trade Goods/Cloth", no "all": `UI.KeepOutLabel`). **Items** on the right: every item a
+  profession bag you have would take (`Bags.Fits` against each reagent or profession bag; class bags take no part),
+  wherever it is, from the top left; held-out items first, in their entries' order, coloured by entry (grey for an
+  item), the rest sand; within a run by name. It doesn't show where items end up, so `Sort.Preview` is untouched.
+  Dragging an item onto Held out lights the box (`UI.LightBox`, shared with Items' remove target) and opens the
+  same menu as Ordering (`VirtualBag.ShowChoices`), headed "Hold out:", offering what would change something: the
+  item unless its group/part holds it out already, and its group/part; an item with neither doesn't drag. Dragging
+  an entry onto Items lets it go; anywhere else, nothing. Hovering an entry brightens its run; hovering an item
+  lights its entry. Locked items are red here too. The header: Fill Profession Bags (was in Options; tooltip
+  explains off), Undo, Redo. Greyed out in the section list with no reagent or profession bag and nothing held
+  out (user); with something held out it opens, so it can be let go. Slots, painting, the drag ghost and the menu
+  are VirtualBag's (`NewSlot`, `Paint`, `GhostShow`/`GhostMove`/`GhostHide`, `ShowChoices`).
 
 **Items** (VirtualBag.lua; "Your Bags" until 2026-12-02: it read as the real bags). Ordering's right box: the
 normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's own planner on the current bags,
