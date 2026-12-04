@@ -162,19 +162,35 @@ local function OverItems()
 	return dragging ~= nil and draggingId ~= GAP_ID and ns.VirtualBag ~= nil and ns.VirtualBag.OverItems()
 end
 
-local function DragUpdate()
-	local out = OverItems()
-	if ns.VirtualBag then
-		ns.VirtualBag.ShowRemoveTarget(out)
+-- Where a dragged entry would go: "out" over Items (removed), onto another entry (combined, after the menu), or a
+-- gap (moved there), as for items from Items (Order.TargetAt). Free Space only moves: anywhere along the list picks
+-- the nearest gap, as before. nil: nowhere (off the list, or on the entry itself).
+local function EntryTarget()
+	if OverItems() then
+		return "out"
 	end
-	local slot = not out and DropSlot()
-	if slot then
-		pane.dropLine:ClearAllPoints()
-		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(slot) + 1)
-		pane.dropLine:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(slot) + 1)
-		pane.dropLine:Show()
-	else
-		pane.dropLine:Hide()
+	if draggingId == GAP_ID then
+		local slot = DropSlot()
+		return slot and { type = "gap", at = slot, visual = slot }
+	end
+	local t = Order.TargetAt()
+	if t and t.type == "onto" and t.row.id == draggingId then
+		return nil
+	end
+	return t
+end
+
+local function DragUpdate()
+	local t = EntryTarget()
+	if ns.VirtualBag then
+		ns.VirtualBag.ShowRemoveTarget(t == "out")
+	end
+	Order.ShowTarget(t ~= "out" and t or nil)
+	for _, row in ipairs(rows) do -- the hover glow stays off while dragging, except on the entry it would join
+		local glow = row:GetHighlightTexture()
+		if glow then
+			glow:SetAlpha(t ~= "out" and t and t.type == "onto" and t.row == row and 1 or 0)
+		end
 	end
 	local _, y = GetCursorPosition()
 	y = y / pane.scroll:GetEffectiveScale()
@@ -206,23 +222,34 @@ local function DragStop()
 		return
 	end
 	DragLook(false)
-	local out = OverItems()
-	local from, id, slot = dragging, draggingId, not out and DropSlot()
+	local t = EntryTarget()
+	local from, id = dragging, draggingId
 	dragging, draggingId = nil, nil
-	pane.dropLine:Hide()
+	Order.ShowTarget(nil)
 	if ns.VirtualBag then
 		ns.VirtualBag.ShowRemoveTarget(false)
 	end
-	if out then
+	if t == "out" then
 		Remove(id)
-	elseif slot then
-		-- A slot just above or just below the row itself leaves it where it is.
+	elseif t and t.type == "gap" then
+		-- A gap just above or just below the row itself leaves it where it is.
+		local slot = t.at
 		local to = slot < from - 1 and slot + 1 or slot > from and slot or nil
 		if to then
 			ns.Rules.MoveRow(from, to)
 		end
 	end
 	Order.Refresh()
+	if t and t ~= "out" and t.type == "onto" and ns.VirtualBag then
+		-- Onto another entry: the menu, its one choice this entry; the target stays lit while it's open.
+		local e = orderList[IndexOf(id)]
+		local rules = {}
+		for _, r in ipairs(e.rules) do
+			rules[#rules + 1] = { kind = r.kind, key = r.key }
+		end
+		Order.ShowTarget(t)
+		ns.VirtualBag.OfferCombine(t, rules, (RungLabel(e)))
+	end
 end
 
 local function StartDrag(row)

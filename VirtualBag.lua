@@ -154,21 +154,43 @@ local function Movers(item)
 end
 
 -- Adding a choice where it was dropped: a new entry between entries (after `at` entries), or into an entry. A choice is
--- one rule, or for a type the rules its entry holds (`rules`).
+-- one rule, or for a type the rules its entry holds (`rules`). A choice that `moves` is an entry dragged onto another
+-- (combining, user 2026-12-03): its rules leave their own entry, in the same change.
 local function Add(target, choice, item)
 	local list = ns.Rules.CopyOrder()
 	local rules = {}
 	for _, r in ipairs(choice.rules or { choice }) do
 		rules[#rules + 1] = { kind = r.kind, key = r.key }
 	end
-	if target.type == "gap" then
-		table.insert(list, target.at + 1, { rules = rules })
-	elseif list[target.pos] and list[target.pos].rules then
+	local into = target.type == "onto" and list[target.pos]
+	if target.type ~= "gap" and not (into and into.rules) then
+		return
+	end
+	if choice.moves then
+		local moving = {}
 		for _, r in ipairs(rules) do
-			table.insert(list[target.pos].rules, r)
+			moving[RuleKey(r.kind, r.key)] = true
+		end
+		for n = #list, 1, -1 do
+			local e = list[n]
+			if e ~= into and e.rules then
+				for k = #e.rules, 1, -1 do
+					if moving[RuleKey(e.rules[k].kind, e.rules[k].key)] then
+						table.remove(e.rules, k)
+					end
+				end
+				if #e.rules == 0 then
+					table.remove(list, n)
+				end
+			end
+		end
+	end
+	if into then
+		for _, r in ipairs(rules) do
+			table.insert(into.rules, r)
 		end
 	else
-		return
+		table.insert(list, target.at + 1, { rules = rules })
 	end
 	if choice.kind == "item" and item then
 		ns.Rules.RememberName(choice.key, item.name)
@@ -728,6 +750,12 @@ function VB.ShowRemoveTarget(on)
 	else
 		panel:SetBackdropBorderColor(0.4, 0.36, 0.3, 1) -- the box's own (Settings.UI.Box)
 	end
+end
+
+-- An entry from Sort Order let go onto another (Ordering.lua): the menu, its one choice the entry itself, so
+-- combining can still be backed out of (user, 2026-12-03).
+function VB.OfferCombine(t, rules, label)
+	ShowMenu(t, { { kind = "entry", rules = rules, label = label, moves = true } })
 end
 
 -- Building -----------------------------------------------------------------------------------------------

@@ -581,6 +581,51 @@ DragOut("flag:quest")
 assert(not HasRule("flag", "quest") and not HasRule("class", 12), "dragging out Quest Items left a rule")
 Click(P.undo)
 assert(RowIds() == orderBefore and HasRule("flag", "quest") and HasRule("class", 12), "one Undo didn't bring Quest Items back whole")
+-- Combining (2026-12-03): an entry let go onto another lights it while held there, then the menu opens with one
+-- choice, the entry itself; choosing moves its rules into that entry, in one step. Cancelling changes nothing.
+local function DragOnRow(id, ontoId)
+	local row, onto = RowById(id), RowById(ontoId)
+	cursorY = 600 - row.y - 16 -- near the entry's bottom, so even a drop on itself is a real drag (13 px)
+	mouseDown = true
+	row.scripts.OnMouseDown(row, "LeftButton")
+	P.scripts.OnUpdate(P)
+	cursorY = 600 - onto.y - 3 -- inside the other entry, near its top
+	P.scripts.OnUpdate(P)
+	P.scripts.OnUpdate(P)
+	local lit = onto.locked and onto:GetHighlightTexture().alpha == 1 and not P.dropLine.shown
+	mouseDown = false
+	P.scripts.OnUpdate(P)
+	return lit
+end
+local function EntryRules(id)
+	for _, e in ipairs(DisorderItemManagerDB.order) do
+		for _, r in ipairs(e.rules or {}) do
+			if (r.kind .. ":" .. tostring(r.key)) == id then
+				local keys = {}
+				for _, x in ipairs(e.rules) do keys[#keys + 1] = x.kind .. ":" .. tostring(x.key) end
+				return table.concat(keys, " ")
+			end
+		end
+	end
+end
+assert(DragOnRow("class:4", "class:2"), "Weapon didn't light up (or the line showed) with Armor held on it")
+assert(VB.menu.shown and #MenuChoices() == 1 and MenuChoices()[1].label.text == "Armor"
+	and VB.menu.head.text == "Add to this entry as:", "no menu with just Armor after letting go on Weapon")
+assert(RowIds() == orderBefore, "something changed before choosing")
+VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+assert(not VB.menu.shown and RowIds() == orderBefore and not RowById("class:2").locked, "cancelling combining changed something")
+DragOnRow("class:4", "class:2")
+MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
+assert(EntryRules("class:2") == "class:2 class:4" and RowIds() == Without(orderBefore, "class:4"),
+	"Armor didn't join Weapon: " .. tostring(EntryRules("class:2")) .. " / " .. RowIds())
+Click(P.undo)
+assert(RowIds() == orderBefore and EntryRules("class:4") == "class:4", "one Undo didn't split the combine back")
+-- On itself: nothing. Free Space let go on an entry moves to the nearest gap, as before (it has nothing to combine).
+assert(not DragOnRow("class:4", "class:4") and not VB.menu.shown and RowIds() == orderBefore, "an entry dropped on itself did something")
+DragOnRow("gap", "class:2")
+assert(not VB.menu.shown and RowIds() ~= orderBefore and RowIds():find("gap", 1, true), "Free Space on an entry opened a menu or didn't move")
+Click(P.undo)
+assert(RowIds() == orderBefore, "Undo didn't put Free Space back")
 -- Held out changes are steps too.
 ns.Bags.SetKeepOut("subclass", "7:5", true)
 assert(ns.Bags.KeepOutRule("subclass", "7:5"), "held out didn't take")

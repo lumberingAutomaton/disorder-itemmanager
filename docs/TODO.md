@@ -46,7 +46,7 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   groups makes it complicated (user). Not handled yet: very full bags may not leave room under the grid; the Items
   box would scroll (agreed, when needed).
 - **To discuss next** (user, 2026-12-02, end of day; the Types and drag-then-choose build felt smooth in game):
-  combining entries in Sort Order (drag an entry onto another); splitting a combined entry (into separate entries in
+  combining entries in Sort Order (drag an entry onto another; built 2026-12-03, to try in game); splitting a combined entry (into separate entries in
   the same spot?); the Items grid at full 1:1 size with the bags. Also: commit the work since 606f49d, and whether
   the dragged chip should match the chips' new item-slot look.
   Answers (user, 2026-12-03): combining an entry onto another opens the menu, as a type onto an entry does;
@@ -61,6 +61,32 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   waits: the entry would need its parts as rows.
 - **Undo and Redo** for the whole window (built 2026-12-03, to try in game; NOTES.md has how it works): Undo and
   Redo in the header, cleared when the window closes.
+- **Custom: text rules** (planned with the user, 2026-12-03; not built). Replaces the name-pattern idea and the Buff
+  food / Drink flags below.
+  - A **Custom** chip in Types. Dragged into Sort Order (between entries or onto one), it opens a small editor beside
+    the pointer instead of the one-choice menu: "Look in [x] Name [ ] Tooltip", then **starts with**, **contains**,
+    **ends with** (one box each), "N items match", Add. Escape, right-click or a click outside cancel, as the menu.
+  - Matching: case-insensitive plain text, no syntax for players. Every box filled in must match (so "starts with
+    Heavy" + "ends with Leather" narrows). Name and Tooltip both ticked: either may match. Tooltip means every line
+    under the name (Use:, Equip:, flavour text, requirements); starts/ends apply per line, a match on any line counts.
+  - "Or" comes from combining: two Customs in one entry (`^thing|other$` is "starts with thing" combined with "ends
+    with other"). `*` isn't offered; "contains" + "ends with" covers most of it. A raw pattern box (`^a|b$`, `*`) only
+    as a debug-addon tool, if the editor turns out to miss something.
+  - While typing, Items lights up what matches. The entry is named from the boxes (`Heavy…Leather`, `…Potion`,
+    `…well fed…`). Right-click an entry, Edit, reopens the editor (the same right-click menu as Split).
+  - Ready-made Customs in Types, as examples: **Well Fed** (tooltip contains "well fed"), **Food** (tooltip contains
+    "while eating"), **Drink** (tooltip contains "while drinking"). English only; a player's own Customs work in any
+    language, since they type what their tooltips say. Check the wording against Forever's real food and drink.
+  - Rank (proposed, to confirm): just under single items, above the flags; when two Customs match one item, the
+    higher entry in Sort Order wins.
+  - Tooltips are read by item ID (not bag slot, so durability, cooldowns and Soulbound don't vary between copies),
+    once, the first time a bag scan sees the item; the text is kept for the session only, in memory. An item whose
+    data hasn't loaded counts as not matching until it arrives, then Items redraws. Each Custom's answer per item is
+    remembered, so sorting checks it as cheaply as a group.
+  - First, a probe in game: does Forever have C_TooltipInfo, or do we read through a hidden tooltip; and how long a
+    pass over full bags takes.
+  - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
+    combining handle it like any rule.
 - **Hold out as its own section,** replacing Options' Held out list: a view of everything a profession bag would
   take, wherever it is; drag onto Held out to hold it out, drag back to release. Levels: item and group/part only
   (user: a whole group would nearly switch a reagent bag off). Options keeps Timing and the Class Bags line. Until
@@ -146,7 +172,8 @@ time.
   group, group/part and flag, without needing the items in the bags; today Ordering only knows what's in the bags
   or already has an entry. Also the nicer way to build an order from scratch. Liked, but a lot of work; with the
   Ordering stored as a list, the browser is a second list next to it.
-- **Buff food and Drink flags, and name patterns.** Buff food from the tooltip's "well fed", Drink from the use
+- **Buff food and Drink flags, and name patterns** (superseded 2026-12-03 by Custom, above; kept for the
+  history). Buff food from the tooltip's "well fed", Drink from the use
   spell (details below). Also (user, 2026-11-26): rules matched by name, e.g. name contains "Waylaid" for the
   Waylaid Crates the game files under Consumable/Other. Open: how a pattern rule is made and named in Ordering, and
   where it sits in the cascade (with the flags?).

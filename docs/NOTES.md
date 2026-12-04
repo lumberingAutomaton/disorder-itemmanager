@@ -82,7 +82,11 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   left, 380 wide, its short help and the list; **Items** on the right, taking the rest of the width to grow into.
   Both run the page's full height. Each has three lines of help in the same pattern. Reset is in the header row,
   top right, level with the section title; Undo and Redo sit left of it, and the one-off notice (Combined Backpack turned on) left of those. Drag an entry (a press
-  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); let go over Items, it's removed at once
+  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); let go on another entry, the two combine
+  after the menu (user, 2026-12-03: as a type onto an entry): the entry is lit while held there, the menu's one choice
+  is the dragged entry, and choosing moves its rules in, one step for Undo (`VirtualBag.OfferCombine`, Add's `moves`).
+  Between entries it moves, now only in the gaps, as items land; Free Space still moves to the nearest gap from
+  anywhere, having nothing to combine; on itself nothing happens. Let go over Items, it's removed at once
   (user, 2026-12-03: dragging in adds, dragging out removes): Items lights up while it's held there (a gold border and
   wash, `VirtualBag.ShowRemoveTarget`), the line goes, and Free Space can't be taken out. Let go anywhere else off the
   list and nothing happens. No x on entries any more.
