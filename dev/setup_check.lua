@@ -1105,27 +1105,44 @@ if debugToc then
 	assert(not D.lockWatch and not D.RefreshLockMarks, "the debug addon still has its red overlay")
 	print("files section OK")
 	-- Debug > Tools > Tooltip probe (2026-12-04, for Custom rules): every item ID in the bags once, both ways, timed,
-	-- with the lines; a second pass 2 seconds later; all in the debug save.
+	-- with the lines; again at 2 and 10 seconds. An item with a use spell whose "Use:" line hasn't loaded gets its
+	-- spell's data asked for, and arrives by the third pass here.
 	GetBuildInfo = function() return "1.16.1", "123", "Dec 1 2026", 11601 end
 	debugprofilestop = debugprofilestop or function() return os.clock() * 1000 end
+	local spellLoaded, requested = false, {}
 	C_TooltipInfo = { GetItemByID = function(id)
-		return { lines = { { leftText = "item" .. id }, { leftText = "Use: Restores 61 health", rightText = "" } } }
+		local lines = { { leftText = "item" .. id } }
+		if id ~= HS or spellLoaded then
+			lines[2] = { leftText = "Use: Restores 61 health", rightText = "" }
+		end
+		return { lines = lines }
 	end }
+	C_Item.GetItemSpell = function(id) if id == HS then return "Hearthstone", 8690 end end
+	C_Spell = { GetSpellDescription = function() return spellLoaded and "Returns you home." or "" end,
+		IsSpellDataCached = function() return spellLoaded end,
+		RequestLoadSpellData = function(spellID) requested[#requested + 1] = spellID end }
 	D.TooltipProbe()
 	local probe = DDB.tooltipProbe
 	local distinct = {}
 	for _, it in ipairs(contents) do if it then distinct[it.itemID] = true end end
 	local nDistinct = 0
 	for _ in pairs(distinct) do nDistinct = nDistinct + 1 end
-	assert(probe and probe.hasTooltipInfo and probe.build == "1.16.1" and probe.count == nDistinct,
-		"the probe's summary: " .. tostring(probe and probe.count))
-	local first = probe.first.items[1]
+	assert(probe and probe.hasTooltipInfo and probe.build == "1.16.1" and probe.count == nDistinct
+		and probe.hasItemSpell and probe.hasRequestSpell, "the probe's summary: " .. tostring(probe and probe.count))
+	local first
+	for _, row in ipairs(probe.first.items) do
+		if row.id ~= HS then first = first or row end
+	end
 	assert(first.info[2] == "Use: Restores 61 health" and first.name and type(first.tip) == "table" and first.infoMs,
 		"the probe's first item")
+	assert(probe.first.noUse == 1 and #probe.requested == 1 and requested[1] == 8690, "the missing Use line not asked for")
 	assert(not probe.second, "the second pass ran at once")
+	spellLoaded = true
 	RunTimers()
-	assert(probe.second and #probe.second.items == nDistinct and not probe.second.items[1].info, "no second pass")
-	C_TooltipInfo = nil
+	assert(probe.second and #probe.second.items == nDistinct and probe.second.items[1].info
+		and not probe.second.items[1].tip, "the second pass's lines")
+	assert(probe.third and probe.third.noUse == 0, "no third pass, or the Use line still missing")
+	C_TooltipInfo, C_Spell, C_Item.GetItemSpell = nil, nil, nil
 	print("tooltip probe OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")

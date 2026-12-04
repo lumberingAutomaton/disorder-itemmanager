@@ -93,9 +93,16 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
     seated while drinking.", "Must remain seated while eating.", "you will become well fed". Found: some items
     (Frog Leg Stew, Skin of Dwarven Stout, Greater Mana Potion, Student Fodder) came back with no "Use:" line
     either way, yet the game's tooltip shows it on hover (user's screenshot): the spell text loads later than the
-    item. So a Custom must read again once it arrives. Next: the probe keeps the second pass's lines, records
-    `C_Item.GetItemSpell` and whether the spell's text can be requested, and adds a third pass after about 10 s;
-    run it after a fresh login without hovering those items.
+    item. So a Custom must read again once it arrives.
+    Second run (2026-12-04, after a fresh login, 40 items): which items lack their "Use:" line changes from login
+    to login (this time Empty Bait Cage and Volatile Rum). `C_Item.GetItemSpell` gives the use spell;
+    `C_Spell.IsSpellDataCached` says no for exactly those; `C_Spell.RequestLoadSpellData` brings
+    SPELL_DATA_LOAD_RESULT about 13 ms later, and the next read has the line. So: read once, ask for the spell's
+    data when it isn't cached, read that item again on the event. The ready-made Customs' wording misses some
+    items: Student Fodder says "Eat a handful..." (spell "Trail Snack"), alcohol says "A typical alcoholic
+    beverage." (spells "Standard Alcohol", "Strong Alcohol"); the user's call whether those count, later. The
+    probe is done; Custom is next, the matching first (agreed with the user, 2026-12-04), then the editor, then
+    the chips.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
 - **Hold out as its own tab** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has
