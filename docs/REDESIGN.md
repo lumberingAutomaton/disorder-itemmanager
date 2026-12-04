@@ -91,9 +91,10 @@ debug addon's red overlay on the real bags isn't needed then.
 
 ## Hold out
 
-Its own section in the window, the same gesture: a virtual bag of everything a profession bag would take,
-wherever it is now (in a profession bag, or in the normal bags because it's held out or the bag is full). Drag an
-item onto Held out to hold it out; drag it back to release it. Options keeps Timing and the Class Bags line.
+Its own tab (user, 2026-12-04), laid out and worked like Ordering: Held out on the left, a list of rules with no
+order; on the right, a grid of everything the profession bags would take, wherever it is now. Drag an item onto
+Held out to hold it out (the menu picks the item or its group/part); drag an entry onto the grid to release it.
+Greyed out with no profession bag. Options keeps Timing and the Class Bags line.
 
 ## What goes
 

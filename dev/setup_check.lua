@@ -87,6 +87,8 @@ for _, f in ipairs({ "GameTooltip_SetTitle", "GameTooltip_AddNormalLine", "GameT
 end
 local instructions = {} -- the tooltip's instruction lines (Items: "Drag onto Sort Order ...")
 GameTooltip_AddInstructionLine = function(_, line) instructions[#instructions + 1] = line end
+local errorLines = {} -- the tooltip's red lines (Items: a locked item)
+GameTooltip_AddErrorLine = function(_, line) errorLines[#errorLines + 1] = line end
 local bagsClosed = 0 -- the window closes the real bags when it opens
 CloseAllBags = function() bagsClosed = bagsClosed + 1 end
 tinsert, date, unpack = table.insert, os.date, table.unpack
@@ -407,6 +409,28 @@ do
 	local first, last = grid[1].lastPoint, grid[n].lastPoint
 	assert(first[2] == lead * step and first[3] == 0, ("the first slot isn't top right of a short top row: %s, %s"):format(first[2], first[3]))
 	assert(last[2] == 9 * step and last[3] == -math.floor((n + lead - 1) / 10) * step, "the last slot isn't bottom right")
+end
+-- A locked item is red in Items at once, its tooltip says so, and the red goes when it unlocks (2026-12-03).
+do
+	local function SlotOf(itemID)
+		for _, f in ipairs(allFrames) do if f.edges and f.shown and f.item and f.item.itemID == itemID then return f end end
+	end
+	contents[2].isLocked = true
+	VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
+	RunTimers()
+	local locked = SlotOf(contents[2].itemID)
+	assert(locked and locked.lock.shown, "a locked item isn't red in Items")
+	for _, f in ipairs(allFrames) do
+		if f.edges and f.shown and f.lock and f.lock.shown then assert(f == locked, "an unlocked item is red in Items") end
+	end
+	errorLines = {}
+	locked.scripts.OnEnter(locked)
+	assert(errorLines[1] == "Locked right now: it moves once the game lets go of it.", "no locked line in the tooltip")
+	locked.scripts.OnLeave(locked)
+	contents[2].isLocked = nil
+	VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
+	RunTimers()
+	assert(not SlotOf(contents[2].itemID).lock.shown, "the red stayed after the item unlocked")
 end
 -- An empty slot shows its bag's icon, dimmed, as the real bag does (2026-12-03).
 do
@@ -911,18 +935,9 @@ if debugToc then
 	assert(Has("^Version in the %.toc: 0%.17%.1$"), "no version line")
 	assert(Has("^1 of 5 files missing%.$"), "no missing summary")
 	assert(Has("^Missing%.lua   missing$") and Has("^Ordering%.lua   loaded$"), "file lines wrong")
-	-- Debug: an item the game has locked shows red at once, and the red goes when it unlocks.
-	contents[2].isLocked = true
-	D.lockWatch.scripts.OnEvent(D.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
-	RunTimers()
-	assert(buttons[2].DisorderLockMark and buttons[2].DisorderLockMark.shown, "a locked item isn't red")
-	assert(not (buttons[3].DisorderLockMark and buttons[3].DisorderLockMark.shown), "an unlocked item is red")
-	contents[2].isLocked = nil
-	D.lockWatch.scripts.OnEvent(D.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
-	RunTimers()
-	assert(not buttons[2].DisorderLockMark.shown, "the red stayed after the item unlocked")
+	-- The debug addon's red overlay on the real bags is gone (2026-12-03): Items shows locked items for everyone.
+	assert(not D.lockWatch and not D.RefreshLockMarks, "the debug addon still has its red overlay")
 	print("files section OK")
-	print("red overlay on locked items OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
 	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",

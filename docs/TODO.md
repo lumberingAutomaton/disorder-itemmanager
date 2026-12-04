@@ -24,7 +24,7 @@ Built 2026-12-02, not committed; how it works is in NOTES.md. To try in game:
 - With no entries (Reset, or drag everything onto Items), Items shows the bags exactly as they are, and
   closing the window sorts nothing.
 - The bag menu's Clean Up Bags: Blizzard's sort runs; auto-sort puts the order back once the bags close.
-- The debug addon: Swap lanes lists two kinds; the red overlay on locked items still works.
+- The debug addon: Swap lanes lists two kinds. (Its red overlay on locked items went in step 3: Items shows them.)
 
 ### 3. The rest of the design
 
@@ -87,12 +87,19 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
     pass over full bags takes.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
-- **Hold out as its own section,** replacing Options' Held out list: a view of everything a profession bag would
-  take, wherever it is; drag onto Held out to hold it out, drag back to release. Levels: item and group/part only
-  (user: a whole group would nearly switch a reagent bag off). Options keeps Timing and the Class Bags line. Until
-  then nothing adds a Hold out rule: Options' hint under Held out is empty, and its text key went.
-- **Locked items** in the Items pane: a red tint and a tooltip, for everyone. The debug addon's overlay on the real
-  bags goes.
+- **Hold out as its own tab** (agreed with the user, 2026-12-04; not built). A Profession Bags tab laid out like
+  Ordering, and it works the same way. Left, **Held out**: a list like Sort Order, one entry per rule, with no Free
+  Space and no order. Right: a grid of everything the profession bags you have would take, wherever it is now.
+  Dragging an item from the grid onto the list holds it out, with the same menu for how specific (the item or its
+  group/part only: a whole group would nearly switch a reagent bag off). Dragging an entry onto the grid releases
+  it. Held-out items are coloured and outlined by their entry, the rest are sand. The grid doesn't show where
+  items end up, so `Sort.Preview()` is unchanged. The Fill Profession Bags switch moves into the tab's header.
+  Options keeps Timing and the Class Bags line, and its Held out list goes. With no profession bag the tab shows
+  greyed out (user); if held-out rules remain, it still opens so they can be released. The Ordering page's spare
+  width is then no longer kept for profession bags. Until it's built, nothing adds a Hold out rule: Options' hint
+  under Held out is empty, and its text key went.
+- **Locked items** in the Items pane (built 2026-12-03, to try in game): a red tint and a tooltip line, for
+  everyone; the debug addon's overlay on the real bags is gone.
 - **The first run and Reset** clear to just Free Space (built 2026-12-02 with the strips); the Combined Backpack still
   turns on. `Rules.DefaultOrder` is unused now (a preset, later, if anything; step 4).
 - **The click-through test** (dev/setup_check.lua) loads VirtualBag.lua (done 2026-12-02): the Types chips, drag then the
@@ -142,7 +149,8 @@ time.
   arrows still moved in; a spare quiver never sent to the equipped one; no "only arrows" error.
 - **Starting from scratch:** with no saved file, the first open of Ordering lays out the default order and turns
   on the Combined Backpack (the CVar call Blizzard's bag menu makes; never seen in game).
-- **Without the debug addon:** no Debug group, no status line, no red overlay, no debug data in the save.
+- **Without the debug addon:** no Debug group, no status line, no debug data in the save; Items still shows locked
+  items red.
 - **Combat and chat** (2026-12-01): the gear turns red in combat and back after; an auto-sort cut short by combat
   finishes afterwards; nothing from Disorder in chat apart from `/dim` in combat.
 - **Class bags fill only** (2026-12-01): arrows move into the quiver even with the fill switch off; Options

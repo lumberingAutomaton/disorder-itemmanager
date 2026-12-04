@@ -128,6 +128,10 @@ itself (`SetPropagateKeyboardInput(false)`), so WoW's Escape doesn't close the D
 the list does nothing. This replaced menus ("zones") that opened mid-drag after a 0.4 s rest. Ordering gives the panel
 `Order.TargetAt`, `ShowTarget`, `Changed` and `HoverBagSlot`; its rows tell the panel which entry is hovered
 (`VirtualBag.SetHot`). The window is 1190x760 for it.
+- **Locked items** (user, 2026-12-03, for everyone): an item the game has locked (in use, being moved, held by a trade
+  or the mail) is red in Items, and its tooltip says "Locked right now: it moves once the game lets go of it."
+  ITEM_LOCK_CHANGED redraws Items on the next frame while it shows. Replaces the debug addon's red overlay on the real
+  bags (removed from Debug.lua). Items shows where it will go; the sort leaves it where it is until it unlocks.
 - **The Items grid matches the Combined Backpack** (user, 2026-12-03): 37-pixel slots 5 apart, 10 across, filled
   from the bottom right, so the last row is full and the short row is at the top, against the right. Icons fill
   the slot and counts use NumberFontNormal at the bottom right, as the real buttons. A group's tint reaches 3 px into

@@ -220,6 +220,12 @@ local function GridSlot(pool, parent, i)
 	s.icon:SetAllPoints()
 	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 	s.count:SetPoint("BOTTOMRIGHT", -5, 2)
+	-- An item the game has locked (in use, being moved, held by a trade or the mail): red over the slot (user, 2026-12-03,
+	-- for everyone; it was the debug addon's, on the real bags).
+	s.lock = s:CreateTexture(nil, "OVERLAY", nil, 2)
+	s.lock:SetAllPoints()
+	s.lock:SetColorTexture(1, 0.1, 0.1, 0.45)
+	s.lock:Hide()
 	-- The outline: top, right, bottom, left, at the tint's edge; shown where the next slot is another group (Refresh).
 	s.edges = {}
 	for k = 1, 4 do
@@ -369,6 +375,7 @@ function VB.Refresh()
 		s.base:SetAlpha(bagIcon and EMPTY_ALPHA or 1)
 		s:Show()
 		s.icon:SetShown(item ~= nil)
+		s.lock:SetShown(item ~= nil and item.isLocked == true)
 		s.count:SetText("")
 		if item then
 			s.icon:SetTexture(C_Item.GetItemIconByID(item.itemID))
@@ -473,6 +480,9 @@ function SlotEnter(self)
 	local levels, winner = ns.Rules.Explain(item)
 	local w = levels[winner]
 	GameTooltip_AddBlankLineToTooltip(GameTooltip)
+	if item.isLocked then
+		GameTooltip_AddErrorLine(GameTooltip, "Locked right now: it moves once the game lets go of it.")
+	end
 	if w.kind == "default" then
 		GameTooltip_AddNormalLine(GameTooltip, "Not ordered yet: it sits in the " .. L("LootGap") .. ".")
 	else
@@ -776,6 +786,22 @@ function VB.ShowActions(row, head, actions)
 	ns.Order.ShowTarget(t)
 	ShowMenu(t, actions)
 end
+
+-- The game reports every lock and unlock: redraw Items on the next frame (once, however many arrive), while it shows.
+local lockWatch = CreateFrame("Frame")
+lockWatch:RegisterEvent("ITEM_LOCK_CHANGED")
+local lockRedraw = false
+lockWatch:SetScript("OnEvent", function()
+	if lockRedraw then
+		return
+	end
+	lockRedraw = true
+	C_Timer.After(0, function()
+		lockRedraw = false
+		VB.Refresh()
+	end)
+end)
+VB.lockWatch = lockWatch -- for dev/setup_check.lua
 
 -- Building -----------------------------------------------------------------------------------------------
 
