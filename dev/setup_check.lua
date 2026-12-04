@@ -1104,6 +1104,29 @@ if debugToc then
 	-- The debug addon's red overlay on the real bags is gone (2026-12-03): Items shows locked items for everyone.
 	assert(not D.lockWatch and not D.RefreshLockMarks, "the debug addon still has its red overlay")
 	print("files section OK")
+	-- Debug > Tools > Tooltip probe (2026-12-04, for Custom rules): every item ID in the bags once, both ways, timed,
+	-- with the lines; a second pass 2 seconds later; all in the debug save.
+	GetBuildInfo = function() return "1.16.1", "123", "Dec 1 2026", 11601 end
+	debugprofilestop = debugprofilestop or function() return os.clock() * 1000 end
+	C_TooltipInfo = { GetItemByID = function(id)
+		return { lines = { { leftText = "item" .. id }, { leftText = "Use: Restores 61 health", rightText = "" } } }
+	end }
+	D.TooltipProbe()
+	local probe = DDB.tooltipProbe
+	local distinct = {}
+	for _, it in ipairs(contents) do if it then distinct[it.itemID] = true end end
+	local nDistinct = 0
+	for _ in pairs(distinct) do nDistinct = nDistinct + 1 end
+	assert(probe and probe.hasTooltipInfo and probe.build == "1.16.1" and probe.count == nDistinct,
+		"the probe's summary: " .. tostring(probe and probe.count))
+	local first = probe.first.items[1]
+	assert(first.info[2] == "Use: Restores 61 health" and first.name and type(first.tip) == "table" and first.infoMs,
+		"the probe's first item")
+	assert(not probe.second, "the second pass ran at once")
+	RunTimers()
+	assert(probe.second and #probe.second.items == nDistinct and not probe.second.items[1].info, "no second pass")
+	C_TooltipInfo = nil
+	print("tooltip probe OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
 	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",

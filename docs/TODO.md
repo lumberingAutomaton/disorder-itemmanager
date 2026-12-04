@@ -77,14 +77,25 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   - Ready-made Customs in Types, as examples: **Well Fed** (tooltip contains "well fed"), **Food** (tooltip contains
     "while eating"), **Drink** (tooltip contains "while drinking"). English only; a player's own Customs work in any
     language, since they type what their tooltips say. Check the wording against Forever's real food and drink.
-  - Rank (proposed, to confirm): just under single items, above the flags; when two Customs match one item, the
-    higher entry in Sort Order wins.
+  - Rank (agreed with the user, 2026-12-04): just under single items, above the flags (less specific than one item,
+    likely more than any other designation); when two Customs match one item, the higher entry in Sort Order wins.
   - Tooltips are read by item ID (not bag slot, so durability, cooldowns and Soulbound don't vary between copies),
     once, the first time a bag scan sees the item; the text is kept for the session only, in memory. An item whose
     data hasn't loaded counts as not matching until it arrives, then Items redraws. Each Custom's answer per item is
     remembered, so sorting checks it as cheaply as a group.
   - First, a probe in game: does Forever have C_TooltipInfo, or do we read through a hidden tooltip; and how long a
-    pass over full bags takes.
+    pass over full bags takes. Built 2026-12-04 in the debug addon (Debug > Tools > Tooltip probe; results in its
+    save's `tooltipProbe` after a /reload), to run with a food, a drink and a buff food in the bags.
+    First run (2026-12-04, 34 items, all cached): Forever has C_TooltipInfo; use it. 2.7 ms for all 34 on the
+    first pass, 1.65 ms on the second, 0.73 ms the slowest item; the hidden tooltip took about 7.5 ms and carries
+    other addons' lines (Sell Price, Disenchant results), which a Custom must not match. C_TooltipInfo ends with a
+    blank line and can leave grammar codes in the text (`1 |4Sec:Sec; Cooldown`). Forever's wording: "Must remain
+    seated while drinking.", "Must remain seated while eating.", "you will become well fed". Found: some items
+    (Frog Leg Stew, Skin of Dwarven Stout, Greater Mana Potion, Student Fodder) came back with no "Use:" line
+    either way, yet the game's tooltip shows it on hover (user's screenshot): the spell text loads later than the
+    item. So a Custom must read again once it arrives. Next: the probe keeps the second pass's lines, records
+    `C_Item.GetItemSpell` and whether the spell's text can be requested, and adds a third pass after about 10 s;
+    run it after a fresh login without hovering those items.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
 - **Hold out as its own tab** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has
