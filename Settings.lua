@@ -423,6 +423,7 @@ local function Build()
 	-- The real bags close when the window opens (the redesign: Your Bags shows them, sorted); the player may open
 	-- them again. Nothing new sorts until the window closes.
 	frame:SetScript("OnShow", function()
+		ns.Rules.UndoStart() -- Undo and Redo last as long as the window is open
 		ns.AutoSort.WindowOpened()
 		if CloseAllBags then
 			CloseAllBags()
@@ -438,6 +439,7 @@ local function Build()
 				end
 			end
 		end
+		ns.Rules.UndoStop()
 		ns.AutoSort.WindowClosed()
 	end)
 	ShowTab("Order")

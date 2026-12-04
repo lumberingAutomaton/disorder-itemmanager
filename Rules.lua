@@ -84,9 +84,11 @@ end
 -- Where each rule sits: position in the list with the unordered items attached (PinDefault), built once per
 -- change. Resolve runs for every item on every planning pass, so it only looks things up here.
 local index
+local NoteChange -- Undo and Redo, below: every change while the window is open is a step
 
 local function Changed()
 	index = nil
+	NoteChange()
 end
 
 function Rules.Init()
@@ -405,6 +407,76 @@ function Rules.ClearAll()
 	DisorderItemManagerDB.keepOut = nil
 	Changed()
 	Rules.NoteActive()
+end
+
+-- Undo and Redo ---------------------------------------------------------------------------------
+-- For everything in the window (user, 2026-12-03): the order and what's held out. Each change while the window is
+-- open puts the rules from before it on the Undo stack; Undo and Redo step back and forth; a new change clears
+-- Redo. Both stacks go when the window closes. A step is the whole set of rules, compared by VersionKey, so an
+-- edit that changes nothing isn't one.
+local UNDO_KEEP = 200
+local back, ahead, now -- the Undo stack, the Redo stack, the rules as they are (nil: the window is closed)
+
+local function State()
+	local db = DisorderItemManagerDB
+	return { order = Clean(db.order), keepOut = db.keepOut and DeepCopy(db.keepOut) or nil, key = CurrentKey() }
+end
+
+NoteChange = function()
+	if not now then
+		return
+	end
+	local s = State()
+	if s.key == now.key then
+		return
+	end
+	back[#back + 1] = now
+	if #back > UNDO_KEEP then
+		table.remove(back, 1)
+	end
+	ahead, now = {}, s
+end
+Rules.NoteChange = NoteChange -- for changes made outside this file (Bags.SetKeepOut)
+
+local function Restore(s)
+	now = s -- first, so the write below isn't a step of its own
+	DisorderItemManagerDB.order = Clean(s.order)
+	DisorderItemManagerDB.keepOut = s.keepOut and DeepCopy(s.keepOut) or nil
+	Changed()
+	Rules.NoteActive()
+end
+
+-- The window opens: a fresh start, nothing to undo. It closes: both stacks go.
+function Rules.UndoStart()
+	back, ahead, now = {}, {}, State()
+end
+
+function Rules.UndoStop()
+	back, ahead, now = nil, nil, nil
+end
+
+function Rules.CanUndo()
+	return back ~= nil and #back > 0
+end
+
+function Rules.CanRedo()
+	return ahead ~= nil and #ahead > 0
+end
+
+function Rules.Undo()
+	if Rules.CanUndo() then
+		ahead[#ahead + 1] = now
+		Restore(table.remove(back))
+		return true
+	end
+end
+
+function Rules.Redo()
+	if Rules.CanRedo() then
+		back[#back + 1] = now
+		Restore(table.remove(ahead))
+		return true
+	end
 end
 
 -- Rule positions -----------------------------------------------------------------------------

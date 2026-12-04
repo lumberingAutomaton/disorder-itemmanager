@@ -6,8 +6,8 @@
 -- sorts them, where items are dragged onto the list from. Items gets the larger share, to grow into later.
 -- Drag an entry to move it: press anywhere on it and move the mouse a little; Disorder watches the press itself
 -- rather than WoW's drag start, which was hard to trigger (user, 2026-11-25). Items not ordered yet stay attached to
--- the Empty Space (Rules.PinDefault). x removes an entry: it stays greyed in place with Undo until the section
--- closes. Nothing in the bags moves while the window is open; closing it lets auto-sort sort (AutoSort.lua).
+-- the Empty Space (Rules.PinDefault). x removes an entry at once; Undo and Redo, in the header, step through every
+-- change since the window opened (Rules.Undo). Nothing in the bags moves while the window is open; closing it lets auto-sort sort (AutoSort.lua).
 --
 -- Reset (the header button; it asks first): save the rules to History, clear them down to just Free Space, add a
 -- Created entry, and turn on Blizzard's Combined Backpack if it's off (the addon sorts in its order). The first open
@@ -42,8 +42,6 @@ local pane            -- the Settings page this was built into
 local listW           -- the list's width
 local orderList       -- the ranking list as last drawn
 local rows, child = {}, nil
-local ghosts = {}     -- rows removed with x, shown greyed with Undo until the section closes (see Remove)
-local ghostCount = 0  -- for ghost ids
 local bagHover        -- the row lit up for the Your Bags item under the mouse
 local press           -- a press on a row that may become a drag: { row, x, y }
 local dragging        -- the row being dragged: its position among the shown rows
@@ -130,12 +128,7 @@ local function DropSlot()
 		return nil
 	end
 	local slot = math.floor((top - y - ROW_GAP / 2) / ROW_STEP + 0.5)
-	return math.max(0, math.min(pane.visualCount or 0, slot))
-end
-
--- A drop line below this many visual rows (removed rows included) = below this many real rows.
-local function RealSlot(visual)
-	return pane.realBefore and pane.realBefore[visual] or visual
+	return math.max(0, math.min(pane.rowCount or 0, slot))
 end
 
 local function DragUpdate()
@@ -180,7 +173,6 @@ local function DragStop()
 	dragging = nil
 	pane.dropLine:Hide()
 	if slot then
-		slot = RealSlot(slot)
 		-- A slot just above or just below the row itself leaves it where it is.
 		local to = slot < from - 1 and slot + 1 or slot > from and slot or nil
 		if to and ns.Rules.MoveRow(from, to) then
@@ -226,109 +218,46 @@ local function Press(row)
 	pane:SetScript("OnUpdate", PressUpdate)
 end
 
--- Removing (x) and Undo --------------------------------------------------------------------------------
+-- Removing (x) -----------------------------------------------------------------------------------------
 
--- A removed row stays greyed with Undo until the section closes (user, 2026-11-27: Undo shouldn't vanish when
--- the list changes), directly below the row that was above it (its anchor), wherever that row moves. Undo puts
--- its rules back as a row right there.
+-- x takes the entry out at once, all its rules in one change, so one Undo brings it back.
 local function Remove(row)
+	local list = ns.Rules.CopyOrder()
 	local i = row.id and IndexOf(row.id)
 	local e = i and orderList[i]
 	if not e or not e.rules or GetTime() - lastDraw < CLICK_GUARD then
 		return
 	end
-	ghostCount = ghostCount + 1
-	local ghost = { id = "ghost:" .. ghostCount, anchor = row.above, position = row.visual, rules = {} }
-	ghost.label, ghost.icon = RungLabel(e)
+	local gone = {}
 	for _, r in ipairs(e.rules) do
-		ghost.rules[#ghost.rules + 1] = { kind = r.kind, key = r.key }
-		ns.Rules.RemoveRule(r.kind, r.key)
+		gone[RuleId(r.kind, r.key)] = true
 	end
-	for _, g in ipairs(ghosts) do
-		if g.anchor == row.id then
-			g.anchor = ghost.id -- removed rows under this one now sit under its ghost
+	local keep = {}
+	for _, x in ipairs(list) do
+		local rules = {}
+		for _, r in ipairs(x.rules or {}) do
+			if not gone[RuleId(r.kind, r.key)] then
+				rules[#rules + 1] = r
+			end
+		end
+		if x.divider or #rules > 0 then
+			keep[#keep + 1] = x.divider and x or { rules = rules }
 		end
 	end
-	ghosts[#ghosts + 1] = ghost
+	ns.Rules.SetOrder(keep)
 	AfterChange()
 	Order.Refresh()
 end
 
--- The real row a ghost sits under: its anchor, or if that's another removed row, that one's anchor, and so on
--- (nil = the top).
-local function AnchorRow(ghost)
-	local anchor, seen = ghost.anchor, {}
-	while anchor and anchor:find("^ghost:") and not seen[anchor] do
-		seen[anchor] = true
-		local next
-		for _, g in ipairs(ghosts) do
-			if g.id == anchor then
-				next = g.anchor
-			end
-		end
-		anchor = next
+-- Undo and Redo, in the header: the rules as they were before the last change, and back again.
+local function StepUndo(redo)
+	if InCombatLockdown() then
+		return
 	end
-	return anchor
-end
-
-local function Undo(ghost)
-	local list = ns.Rules.RankingList()
-	-- Rules already back in the list (re-added since) aren't added twice.
-	local present = {}
-	for _, e in ipairs(list) do
-		for _, r in ipairs(e.rules or {}) do
-			present[RuleId(r.kind, r.key)] = true
-		end
+	if (redo and ns.Rules.Redo() or not redo and ns.Rules.Undo()) then
+		AfterChange()
+		ns.Settings.Refresh() -- whatever shows the rules: this list, Items, History's Active entry
 	end
-	local rules = {}
-	for _, r in ipairs(ghost.rules) do
-		if not present[RuleId(r.kind, r.key)] then
-			rules[#rules + 1] = { kind = r.kind, key = r.key }
-		end
-	end
-	if #rules > 0 then
-		-- Without the unset items' rule: the write puts them back next to the Empty Space.
-		local clean = {}
-		for _, e in ipairs(list) do
-			if e.divider then
-				clean[#clean + 1] = e
-			else
-				local keep = {}
-				for _, r in ipairs(e.rules) do
-					if r.kind ~= "default" then
-						keep[#keep + 1] = r
-					end
-				end
-				if #keep > 0 then
-					clean[#clean + 1] = { rules = keep }
-				end
-			end
-		end
-		local anchor, at = AnchorRow(ghost), 1
-		for n, e in ipairs(clean) do
-			if (anchor == GAP_ID and e.divider) or (anchor and not e.divider and RowId(e) == anchor) then
-				at = n + 1
-			end
-		end
-		table.insert(clean, at, { rules = rules })
-		ns.Rules.WriteRankingList(clean)
-	end
-	-- Removed rows that sat under this ghost now sit under the row it became (or where it sat, if nothing came
-	-- back).
-	local newAnchor = #rules > 0 and RuleId(rules[1].kind, rules[1].key) or ghost.anchor
-	for _, g in ipairs(ghosts) do
-		if g.anchor == ghost.id then
-			g.anchor = newAnchor
-		end
-	end
-	for n, g in ipairs(ghosts) do
-		if g == ghost then
-			table.remove(ghosts, n)
-			break
-		end
-	end
-	AfterChange()
-	Order.Refresh()
 end
 
 -- Hovering Your Bags --------------------------------------------------------------------------------------
@@ -393,7 +322,6 @@ function Order.Reset()
 	end
 	ns.Rules.ClearAll()
 	ns.Rules.Created()
-	ghosts = {}
 	EnsureCombinedBackpack()
 	if ns.Options.RefreshSpecialList then
 		ns.Options.RefreshSpecialList() -- keep-out rules were cleared
@@ -442,14 +370,6 @@ local function Row(i)
 	row.remove:SetPoint("RIGHT", -2, 0)
 	row.remove:SetScript("OnClick", function()
 		Remove(row)
-	end)
-	row.undo = Button(row, L("UndoButton"), 60)
-	row.undo:SetHeight(18)
-	row.undo:SetPoint("RIGHT", -2, 0)
-	row.undo:SetScript("OnClick", function()
-		if row.ghost then
-			Undo(row.ghost)
-		end
 	end)
 	-- Anywhere on the row: a press drags once the mouse moves a little (PressUpdate).
 	row:SetScript("OnMouseDown", function(self, button)
@@ -524,9 +444,22 @@ function Order.Build(page, width)
 	pane.fresh:SetScript("OnClick", function()
 		StaticPopup_Show("DISORDER_ITEMMANAGER_START_FRESH")
 	end)
+	-- Redo and Undo left of Reset (user, 2026-12-03: for everything in the window, until it closes).
+	pane.redo = Button(pane, L("RedoButton"), 70)
+	pane.redo:SetHeight(24)
+	pane.redo:SetPoint("RIGHT", pane.fresh, "LEFT", -16, 0)
+	pane.redo:SetScript("OnClick", function()
+		StepUndo(true)
+	end)
+	pane.undo = Button(pane, L("UndoButton"), 70)
+	pane.undo:SetHeight(24)
+	pane.undo:SetPoint("RIGHT", pane.redo, "LEFT", -4, 0)
+	pane.undo:SetScript("OnClick", function()
+		StepUndo(false)
+	end)
 	pane.notice = pane:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-	pane.notice:SetPoint("RIGHT", pane.fresh, "LEFT", -12, 0)
-	pane.notice:SetWidth(width - 300) -- one anchor and a width; clear of the title on the left
+	pane.notice:SetPoint("RIGHT", pane.undo, "LEFT", -12, 0)
+	pane.notice:SetWidth(width - 450) -- one anchor and a width; clear of the title on the left
 	pane.notice:SetJustifyH("RIGHT")
 	pane.notice:SetJustifyH("LEFT")
 	pane.notice:SetTextColor(0.4, 1, 0.4)
@@ -545,64 +478,20 @@ function Order.Refresh()
 	pane.notice:SetText(notice or "")
 
 	orderList = ns.Rules.PinDefault(ns.Rules.RankingList())
-	-- The shown rows: every rung but the unset items', plus ghosts (removed rows with Undo) at their places.
-	local shown = {}
+	pane.undo:SetEnabled(ns.Rules.CanUndo())
+	pane.redo:SetEnabled(ns.Rules.CanRedo())
+	-- The shown rows: every rung but the unset items'.
+	local k, past = 0, false
 	for _, e in ipairs(orderList) do
 		if not IsUnsetRung(e) then
-			shown[#shown + 1] = { entry = e }
-		end
-	end
-	-- Ghosts in the order they were removed, each right below its anchor (a row or an earlier ghost); a ghost
-	-- whose anchor is gone keeps the place it had.
-	for _, g in ipairs(ghosts) do
-		local at
-		if not g.anchor then
-			at = 1
-		else
-			for n, sh in ipairs(shown) do
-				local id = sh.ghost and sh.ghost.id or RowId(sh.entry)
-				if id == g.anchor then
-					at = n + 1
-				end
-			end
-		end
-		table.insert(shown, math.min(at or g.position or 1, #shown + 1), { ghost = g })
-	end
-	local k, past, position = 0, false, 0
-	local realBefore = { [0] = 0 }
-	local aboveId -- the id of the row just above, for Remove's anchor
-	for _, s in ipairs(shown) do
-		k = k + 1
-		local row = Row(k)
-		row.above, row.visual = aboveId, k
-		aboveId = s.ghost and s.ghost.id or RowId(s.entry)
-		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 0, -(ROW_GAP + (k - 1) * ROW_STEP))
-		row:Show()
-		row:SetAlpha(1)
-		row.label:ClearAllPoints()
-		row.ghost = s.ghost
-		if s.ghost then
-			row.id, row.position = nil, nil
-			row.lines[1]:Hide()
-			row.lines[2]:Hide()
-			row.icon:SetShown(s.ghost.icon ~= nil)
-			if s.ghost.icon then
-				row.icon:SetTexture(s.ghost.icon)
-			end
-			row.label:SetPoint("LEFT", 24, 0)
-			row.label:SetPoint("RIGHT", -66, 0)
-			row.label:SetText(s.ghost.label)
-			row.label:SetTextColor(0.45, 0.45, 0.45)
-			row.remove:Hide()
-			row.undo:Show()
-			realBefore[k] = position
-		else
-			local e = s.entry
-			position = position + 1
-			realBefore[k] = position
-			row.id, row.position = RowId(e), position
-			row.undo:Hide()
+			k = k + 1
+			local row = Row(k)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 0, -(ROW_GAP + (k - 1) * ROW_STEP))
+			row:Show()
+			row:SetAlpha(1)
+			row.label:ClearAllPoints()
+			row.id, row.position = RowId(e), k
 			if e.divider then
 				past = true
 				row.icon:Hide()
@@ -634,10 +523,10 @@ function Order.Refresh()
 	end
 	for r = k + 1, #rows do
 		rows[r]:Hide()
-		rows[r].id, rows[r].ghost = nil, nil
+		rows[r].id = nil
 	end
 	child:SetHeight(k * ROW_STEP + ROW_GAP + 4)
-	pane.rowCount, pane.visualCount, pane.realBefore = position, k, realBefore
+	pane.rowCount = k
 	DragLook(dragging ~= nil) -- a redraw mid-drag keeps the dragged row dimmed
 	ShowBagHover()
 	if ns.VirtualBag then
@@ -663,16 +552,16 @@ function Order.TargetAt()
 	local k = math.floor(d / ROW_STEP) + 1
 	local within = d - (k - 1) * ROW_STEP
 	local row = d >= 0 and rows[k]
-	local n = pane.visualCount or 0
+	local n = pane.rowCount or 0
 	if row and row:IsShown() and k <= n and within < ROW_HEIGHT then
-		if row.id and row.id ~= GAP_ID and not row.ghost then
+		if row.id and row.id ~= GAP_ID then
 			return { type = "onto", pos = row.position, row = row }
 		end
-		local slot = within < ROW_HEIGHT / 2 and k - 1 or k -- the Empty Space or a removed row: the nearer gap
-		return { type = "gap", at = RealSlot(slot), visual = slot }
+		local slot = within < ROW_HEIGHT / 2 and k - 1 or k -- the Empty Space: the nearer gap
+		return { type = "gap", at = slot, visual = slot }
 	end
 	local slot = math.max(0, math.min(n, d < 0 and 0 or k)) -- the gap below entry k (or above the first)
-	return { type = "gap", at = RealSlot(slot), visual = slot }
+	return { type = "gap", at = slot, visual = slot }
 end
 
 -- Show where a drag from Items would land, and keep it shown while its menu is open (nil hides it): a faint line and a
@@ -727,12 +616,12 @@ function Order.OnShow()
 	Order.Refresh()
 end
 
--- The section or the window closes: removed rows are final, and an open drop menu closes (nothing added).
+-- The section or the window closes: an open drop menu closes (nothing added).
 function Order.OnHide()
 	if ns.VirtualBag and ns.VirtualBag.CloseMenu then
 		ns.VirtualBag.CloseMenu()
 	end
-	ghosts, notice, dragging, press, bagHover = {}, nil, nil, nil, nil
+	notice, dragging, press, bagHover = nil, nil, nil, nil
 	pane:SetScript("OnUpdate", nil)
 	pane.dropLine:Hide()
 end
@@ -776,7 +665,7 @@ ns.Settings.AddPage("Order", {
 	end,
 	onShow = Order.OnShow,
 	onHide = Order.OnHide,
-	onWindowHide = Order.OnHide, -- removed rows are final
+	onWindowHide = Order.OnHide,
 	refresh = function()
 		Order.Refresh()
 	end,

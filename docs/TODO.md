@@ -49,14 +49,17 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   combining entries in Sort Order (drag an entry onto another); splitting a combined entry (into separate entries in
   the same spot?); the Items grid at full 1:1 size with the bags. Also: commit the work since 606f49d, and whether
   the dragged chip should match the chips' new item-slot look.
+  Answers (user, 2026-12-03): combining an entry onto another opens the menu, as a type onto an entry does;
+  dragging any entry out onto Items removes it, combined or not (its items fall back to the next broader rule that
+  orders them, or to unordered), and splitting a combined entry is a right-click; Undo covers everything in the window (Sort Order, Reset, Hold out); Items at 1:1 size and
+  layout with the real bag if possible (the same columns and bag order: read them off the real frame first).
 - **Previewing a choice** (REDESIGN.md): hovering a menu choice lights the items it would cover. Not yet (user,
   2026-12-02).
 - **Removing by dragging** an entry onto the Items pane (it lights up while held over it); dropping elsewhere off
   the list does nothing. x goes entirely. Dragging one part out of a combined entry waits: the entry would need its
   parts as rows.
-- **Undo and Redo** for the whole window, replacing the per-entry Undo: a stack of the rules (the Ordering and what's
-  held out) before each change, cleared when the window closes. Any new change clears Redo, which greys out (user).
-  Undoing back to no entries returns to nothing sorting and the Items pane showing the bags as they are.
+- **Undo and Redo** for the whole window (built 2026-12-03, to try in game; NOTES.md has how it works): x removes
+  at once, Undo and Redo in the header, cleared when the window closes.
 - **Hold out as its own section,** replacing Options' Held out list: a view of everything a profession bag would
   take, wherever it is; drag onto Held out to hold it out, drag back to release. Levels: item and group/part only
   (user: a whole group would nearly switch a reagent bag off). Options keeps Timing and the Class Bags line. Until
@@ -146,6 +149,8 @@ time.
   spell (details below). Also (user, 2026-11-26): rules matched by name, e.g. name contains "Waylaid" for the
   Waylaid Crates the game files under Consumable/Other. Open: how a pattern rule is made and named in Ordering, and
   where it sits in the cascade (with the flags?).
+- **A filter for Items** (user, 2026-12-03): type "cloth", "silk" or "bind" and Items shows only what matches (names,
+  groups, binding). Not right now.
 - **Rules export / import.** Copy the rules (the Ordering and what's held out) as a text string to share or back up;
   paste one to load it. Open: replace or merge on import; rules only, or the Options too. An import would save to
   History first, like Load.

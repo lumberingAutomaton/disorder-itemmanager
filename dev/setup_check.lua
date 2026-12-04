@@ -1,6 +1,6 @@
 -- Clicks through the settings against mocked frames (no game needed): the window (opening closes the bags, nothing
 -- sorts while it's open, closing tells auto-sort), the Order section (the first open, Reset, rows, moving rows and
--- Free Space, unset items, x with Undo, hovering Items), Items (Types chips, drag then the menu, cancelling),
+-- Free Space, unset items, x, Undo and Redo, hovering Items), Items (Types chips, drag then the menu, cancelling),
 -- History, Options (Profession Bags, Class Bags) and the debug addon's sections.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
@@ -155,6 +155,17 @@ ns.Bags = {
 	end,
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
 	SpecialBags = function() return {} end, KeepOutRules = function() return {} end, FillSpecialBags = function() return true end,
+	-- Held out, as Bags.lua keeps it: a change is a step for Undo.
+	SetKeepOut = function(kind, key, on)
+		local db = DisorderItemManagerDB
+		db.keepOut = db.keepOut or { items = {}, subclasses = {} }
+		db.keepOut[kind == "item" and "items" or "subclasses"][key] = on and true or nil
+		ns.Rules.NoteChange()
+	end,
+	KeepOutRule = function(kind, key)
+		local ko = DisorderItemManagerDB.keepOut
+		return ko ~= nil and ko[kind == "item" and "items" or "subclasses"][key] == true
+	end,
 }
 -- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
 local sorts = 0
@@ -254,14 +265,14 @@ assert(not P.pick and not P.apply and not P.widen and not P.widenLabel, "Select 
 local function OrderRows()
 	local list = {}
 	for _, f in ipairs(allFrames) do
-		if f.lines and f.undo and f.shown and (f.id or f.ghost) then list[#list + 1] = f end
+		if f.lines and f.remove and f.shown and f.id then list[#list + 1] = f end
 	end
 	table.sort(list, function(a, b) return a.y < b.y end)
 	return list
 end
 local function RowIds()
 	local ids = {}
-	for _, r in ipairs(OrderRows()) do ids[#ids + 1] = r.id or "ghost" end
+	for _, r in ipairs(OrderRows()) do ids[#ids + 1] = r.id end
 	return table.concat(ids, " ")
 end
 local function RowById(id)
@@ -470,36 +481,60 @@ ns.Order.HoverBagSlot(0, #contents)
 assert(RowById("gap").locked, "hovering an unset item didn't light up the Empty Space")
 ns.Order.HoverBagSlot(nil)
 
--- x removes a row: it stays greyed in place with Undo, even when the list changes, until the section closes; the
--- rule is gone and nothing sorts. Undo puts it back right below the row that was above it.
+-- x removes an entry at once (2026-12-03: no greyed row); nothing sorts. Undo and Redo in the header step back
+-- and forth through every change since the window opened; a new change clears Redo.
 local orderBefore = RowIds()
+local function Without(ids, id) return (" " .. ids .. " "):gsub(" " .. id:gsub("%p", "%%%0") .. " ", " "):match("^ (.-) $") end
+assert(P.undo.enabled, "Undo is greyed after changes")
 Wait(1)
 Click(RowById("class:7").remove)
 assert(not HasRule("class", 7) and sorts == 0, "x didn't remove the rule, or sorted with the window open")
-local ghostRow
-for _, r in ipairs(OrderRows()) do if r.ghost then ghostRow = r end end
-assert(ghostRow and ghostRow.undo.shown and not ghostRow.remove.shown, "no greyed row with Undo")
-assert(RowIds() == orderBefore:gsub("class:7", "ghost"), "the removed row didn't stay in place: " .. RowIds())
-Click(ghostRow.undo)
-assert(RowIds() == orderBefore and HasRule("class", 7), "Undo didn't put it back in place")
--- Removed, then the list changes (the row above it is dragged to the top): the removed row stays, under that
--- row; Undo puts Trade Goods back under it, wherever it is now.
-local above
-do
-	local ids = {}
-	for id in RowIds():gmatch("%S+") do ids[#ids + 1] = id end
-	for n, id in ipairs(ids) do if id == "class:7" then above = ids[n - 1] end end
-end
-assert(above, "Trade Goods has no row above it in this test")
+assert(RowIds() == Without(orderBefore, "class:7"), "x didn't take the row out: " .. RowIds())
+assert(P.undo.enabled and not P.redo.enabled, "after x: Undo should be on and Redo greyed")
 Wait(1)
-Click(RowById("class:7").remove)
+Click(RowById("class:4").remove)
 Wait(1)
-Drag(above, 0)
-for _, r in ipairs(OrderRows()) do if r.ghost then ghostRow = r end end
-assert(RowIds():find("^" .. above:gsub("%p", "%%%0") .. " ghost "), "the removed row didn't follow the row above it: " .. RowIds())
+Click(P.undo)
+assert(RowIds() == Without(orderBefore, "class:7") and P.redo.enabled, "Undo didn't bring Armor back: " .. RowIds())
+Click(P.undo)
+assert(RowIds() == orderBefore and HasRule("class", 7), "a second Undo didn't bring Trade Goods back in place")
+Click(P.redo)
+assert(RowIds() == Without(orderBefore, "class:7"), "Redo didn't take Trade Goods out again: " .. RowIds())
+-- A new change after Undo: Redo greys out.
+Click(P.undo)
+assert(P.redo.enabled, "nothing to redo after Undo")
 Wait(1)
-Click(ghostRow.undo)
-assert(RowIds():find("^" .. above:gsub("%p", "%%%0") .. " class:7 "), "Undo didn't put it back under " .. above .. ": " .. RowIds())
+Drag(RowIds():match("^%S+"), 2)
+assert(not P.redo.enabled, "a new change didn't clear Redo")
+Click(P.undo)
+assert(RowIds() == orderBefore, "Undo didn't undo the drag: " .. RowIds())
+-- A combined entry comes back whole with one Undo: Quest Items holds two rules.
+Wait(1)
+Click(RowById("flag:quest").remove)
+assert(not HasRule("flag", "quest") and not HasRule("class", 12), "x on Quest Items left a rule")
+Click(P.undo)
+assert(RowIds() == orderBefore and HasRule("flag", "quest") and HasRule("class", 12), "one Undo didn't bring Quest Items back whole")
+-- Held out changes are steps too.
+ns.Bags.SetKeepOut("subclass", "7:5", true)
+assert(ns.Bags.KeepOutRule("subclass", "7:5"), "held out didn't take")
+Click(P.undo)
+assert(not ns.Bags.KeepOutRule("subclass", "7:5") and RowIds() == orderBefore, "Undo didn't undo held out")
+-- Undo all the way back to the window opening: Undo greys out.
+local steps = 0
+while P.undo.enabled and steps < 500 do Click(P.undo) steps = steps + 1 end
+assert(steps > 5 and not P.undo.enabled, "Undo still on with nothing left to undo")
+assert(RowIds() == "gap", "Undo all the way didn't reach the list as the window opened: " .. RowIds())
+steps = 0
+while P.redo.enabled and steps < 500 do Click(P.redo) steps = steps + 1 end
+assert(RowIds() == orderBefore and ns.Bags.KeepOutRule("subclass", "7:5") and not P.redo.enabled,
+	"Redo all the way didn't come back to the last change (Cloth held out): " .. RowIds())
+ns.Bags.SetKeepOut("subclass", "7:5", false)
+-- Closing the window clears both: open again, nothing to undo or redo.
+Click(P.undo)
+DisorderItemManagerSettings:Hide()
+DisorderItemManagerSettings:Show()
+assert(not P.undo.enabled and not P.redo.enabled, "Undo or Redo survived the window closing")
+windowClosed = 0 -- that close was this check's own
 LongerOrder()
 assert(RowIds() == FRESH, "longer order again: " .. RowIds())
 

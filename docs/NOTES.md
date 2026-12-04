@@ -81,8 +81,15 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
 - Ordering (Ordering.lua): two boxes of the same kind (`Settings.UI.Box`, user 2026-12-02): **Sort Order** on the
   left, 380 wide, its short help and the list; **Items** on the right, taking the rest of the width to grow into.
   Both run the page's full height. Each has three lines of help in the same pattern. Reset is in the header row,
-  top right, level with the section title; the one-off notice (Combined Backpack turned on) sits left of it. Drag an entry (a press
-  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); x removes it (greyed with Undo until Ordering closes).
+  top right, level with the section title; Undo and Redo sit left of it, and the one-off notice (Combined Backpack turned on) left of those. Drag an entry (a press
+  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); x removes it at once.
+- **Undo and Redo** (user, 2026-12-03), in the header left of Reset, for everything in the window: the order and
+  what's held out (Reset and History's Load included). `Rules.UndoStart` when the window opens, `UndoStop` when it
+  closes; every change between (Rules' `Changed`, `Bags.SetKeepOut`) puts the rules from before it on the Undo stack,
+  compared by VersionKey, so a no-op isn't a step. A new change clears Redo; both grey out when empty; up to 200
+  steps. A step is one write, so x on a combined entry comes back whole. Undoing back to no entries means nothing
+  sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone; Options' Held out rows
+  keep theirs until Hold out replaces that list. History's own x with Undo is about History entries, not rules.
   Entries take no clicks. Gone in step 2: Select Mode, the outlines on the real bags, selecting an entry and its
   "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua). Nothing adds a Hold out rule until
   step 3; Options' Held out list can still release one.

@@ -112,6 +112,7 @@ function Bags.SetKeepOut(kind, key, on)
 	end
 	local t = kind == "item" and ko.items or ko.subclasses
 	t[key] = on and true or nil
+	ns.Rules.NoteChange() -- a step for Undo
 end
 
 -- Every keep-out rule, for the settings window's Special bags tab: { kind = "subclass"|"item", key }.
