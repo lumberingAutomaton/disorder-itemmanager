@@ -14,13 +14,22 @@ local VB = {}
 ns.VirtualBag = VB
 local N, L = ns.Noun, ns.L
 
-local COLS, SLOT, GAP, PAD = 10, 36, 3, 10 -- 36: near WoW's own bag buttons (user, 2026-12-01: 30 was small)
+-- The Combined Backpack's own size (user, 2026-12-03: 1:1 with the real bag): 37-pixel buttons, 5 apart, 10 across.
+local COLS, SLOT, GAP, PAD = 10, 37, 5, 10
 local DRAG_START = 5   -- pixels the mouse moves, pressed on an item, before it drags
 -- The menu after a drop: one choice per line (user, 2026-12-01: like a context menu at the pointer), as wide as its
 -- longest choice needs (in game: "Trade Goods/Metal & Stone" was cut off at a fixed 250), within these.
 local MENU_MIN, MENU_MAX = 200, 460
 local MENU_H = 24
-local REACH, INSET = 2, 1 -- the tint's reach into the gap past a slot; the Empty Space's inset (Refresh)
+-- The tint reaches REACH into the gap toward a slot of its own group (the two meet, so a run reads as one) and EDGE_W
+-- toward another group, where its outline sits just outside the icons: two groups' outlines in one 5-pixel gap keep a
+-- pixel between them. The Empty Space's outline is the same (user, 2026-12-03: that pixel is all the space it needs;
+-- it was held inside its slots).
+local REACH = 3
+-- An empty slot shows its bag's icon as the real bag draws it (user, 2026-12-03, read off a real empty slot with a
+-- /run): greyed, this colour, at half alpha. EMPTY_SLOT when there's no icon.
+local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
+local EMPTY_COLOUR, EMPTY_ALPHA = { 0.647, 0.580, 0.498, 0.498 }, 0.498
 local EDGE_W = 2         -- an outline's thickness
 local SAND = { 0.78, 0.66, 0.43 }
 local GREY = { 0.72, 0.72, 0.72 }
@@ -179,18 +188,16 @@ local function GridSlot(pool, parent, i)
 		return s
 	end
 	s = CreateFrame("Button", nil, parent)
-	s:SetSize(SLOT, SLOT)
-	local col, row = (i - 1) % COLS, math.floor((i - 1) / COLS)
-	s:SetPoint("TOPLEFT", col * (SLOT + GAP), -row * (SLOT + GAP))
+	s:SetSize(SLOT, SLOT) -- placed by Refresh
 	s.base = s:CreateTexture(nil, "BACKGROUND", nil, -1)
 	s.base:SetAllPoints()
-	s.base:SetColorTexture(0.11, 0.11, 0.13, 1)
+	s.base:SetTexture(EMPTY_SLOT) -- until Refresh shows the bag's icon
 	s.tint = s:CreateTexture(nil, "BACKGROUND") -- the group's tint, reaching into the gaps so a run reads as one (Refresh)
+	-- As the real bag's buttons (user, 2026-12-03): the icon fills the slot, the count in its number font and place.
 	s.icon = s:CreateTexture(nil, "ARTWORK")
-	s.icon:SetPoint("TOPLEFT", 2, -2)
-	s.icon:SetPoint("BOTTOMRIGHT", -2, 2)
-	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-	s.count:SetPoint("BOTTOMRIGHT", -1, 2)
+	s.icon:SetAllPoints()
+	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+	s.count:SetPoint("BOTTOMRIGHT", -5, 2)
 	-- The outline: top, right, bottom, left, at the tint's edge; shown where the next slot is another group (Refresh).
 	s.edges = {}
 	for k = 1, 4 do
@@ -305,16 +312,39 @@ function VB.Refresh()
 	if not panel or not panel:IsVisible() then
 		return
 	end
-	local layout, n = ns.Sort.Preview()
+	local layout, n, places = ns.Sort.Preview()
+	local bagIcons = {}
+	local function BagIcon(p)
+		local bag = places and places[p] and places[p].bag
+		if bag and bagIcons[bag] == nil then
+			bagIcons[bag] = ns.Bags.Icon and ns.Bags.Icon(bag) or false
+		end
+		return bag and bagIcons[bag] or nil
+	end
 	local entries, byRule = Groups()
 	local g = {}
 	for p = 1, n do
 		g[p] = layout[p] and GroupOf(layout[p], byRule) or "gap"
 	end
 	local hotGroup = hot and (entries[hot] and entries[hot].divider and "gap" or hot)
+	-- Laid out as the Combined Backpack is (user, 2026-12-03): filled from the bottom right, so the last row is full
+	-- and the short one is at the top, against the right. `lead` empty cells come before the first slot.
+	local lead = (COLS - n % COLS) % COLS
 	for p = 1, n do
 		local s, item, grp = Slot(p), layout[p], g[p]
+		local cell = p + lead - 1
+		s:ClearAllPoints()
+		s:SetPoint("TOPLEFT", (cell % COLS) * (SLOT + GAP), -math.floor(cell / COLS) * (SLOT + GAP))
 		s.item = item
+		local bagIcon = BagIcon(p)
+		s.base:SetTexture(bagIcon or EMPTY_SLOT)
+		s.base:SetDesaturated(bagIcon ~= nil)
+		if bagIcon then
+			s.base:SetVertexColor(unpack(EMPTY_COLOUR))
+		else
+			s.base:SetVertexColor(1, 1, 1, 1)
+		end
+		s.base:SetAlpha(bagIcon and EMPTY_ALPHA or 1)
 		s:Show()
 		s.icon:SetShown(item ~= nil)
 		s.count:SetText("")
@@ -327,39 +357,37 @@ function VB.Refresh()
 		local c, bright = Colour(grp, entries), hotGroup ~= nil and grp == hotGroup
 		local a = grp == "gap" and 0.10 or c == GREY and 0.08 or 0.24
 		s.tint:SetColorTexture(c[1], c[2], c[3], bright and a * 2.2 or a)
-		local col = (p - 1) % COLS
+		local col = cell % COLS
 		local function Same(q)
 			return q >= 1 and q <= n and g[q] == grp
 		end
 		local edge = { not Same(p - COLS), col == COLS - 1 or not Same(p + 1), not Same(p + COLS), col == 0 or not Same(p - 1) }
-		-- How far the tint reaches past the slot on each side: into the gap (REACH), or for the Empty Space where the next
-		-- slot is another group, held inside the slot (INSET) so a sand run never touches the runs beside it (user,
-		-- 2026-12-02: hard to see).
+		-- How far the tint reaches past the slot on each side: into the gap toward its own group (REACH), or toward
+		-- another group just the outline's width (EDGE_W).
 		local out = {}
 		for k = 1, 4 do
-			out[k] = (grp == "gap" and edge[k]) and -INSET or REACH
+			out[k] = edge[k] and EDGE_W or REACH
 		end
 		local top, right, bottom, left = out[1], out[2], out[3], out[4]
 		s.tint:ClearAllPoints()
 		s.tint:SetPoint("TOPLEFT", -left, top)
 		s.tint:SetPoint("BOTTOMRIGHT", right, -bottom)
-		-- Where each outline piece ends. The tint's reach on that side, except at an inner corner of the Empty Space:
-		-- there the run carries on along the edge and turns (the slot beside is sand, and so is the one diagonally
-		-- beyond it), so the piece runs on across the gap to meet the turned piece, which is held INSET inside its own
-		-- slot (in game, 2026-12-02: the corners were broken). Coloured runs reach far enough to meet already.
+		-- Where each outline piece ends. The tint's reach on that side, except at an inner corner: there the run carries
+		-- on along the edge and turns (the slot beside is the same group, and so is the one diagonally beyond it), so the
+		-- piece runs on across the gap to meet the turned piece (in game, 2026-12-02 and 12-03: broken corners).
 		local function SameAt(dr, dc)
 			local c2 = col + dc
 			return c2 >= 0 and c2 < COLS and Same(p + dr * COLS + dc)
 		end
 		local function End(reach, dr, dc)
-			if grp == "gap" and SameAt(0, dc) and SameAt(dr, 0) == false and SameAt(dr, dc) then
-				return GAP + INSET + EDGE_W -- an inner corner, sideways (dc) or up and down (dr)
+			if SameAt(0, dc) and SameAt(dr, 0) == false and SameAt(dr, dc) then
+				return GAP -- an inner corner, sideways (dc) or up and down (dr)
 			end
 			return reach
 		end
 		local function EndV(reach, dr, dc)
-			if grp == "gap" and SameAt(dr, 0) and SameAt(0, dc) == false and SameAt(dr, dc) then
-				return GAP + INSET + EDGE_W
+			if SameAt(dr, 0) and SameAt(0, dc) == false and SameAt(dr, dc) then
+				return GAP
 			end
 			return reach
 		end
@@ -385,7 +413,7 @@ function VB.Refresh()
 		slots[p]:Hide()
 		slots[p].item = nil
 	end
-	grid:SetHeight(math.max(1, math.ceil(n / COLS)) * (SLOT + GAP))
+	grid:SetHeight(math.max(1, math.ceil(n / COLS)) * (SLOT + GAP) - GAP)
 	RefreshTypes(byRule)
 end
 
@@ -676,6 +704,30 @@ function SlotDown(self, button)
 			what = self.item.link or self.item.itemID, x = x, y = y }
 	end
 	panel:SetScript("OnUpdate", DragUpdate)
+end
+
+-- Taking entries out (user, 2026-12-03): an entry dragged from Sort Order and let go over Items is removed. While
+-- it's held over Items, the box lights up: a gold border and a faint gold wash.
+function VB.OverItems()
+	return panel ~= nil and panel:IsVisible() and panel:IsMouseOver() == true
+end
+
+function VB.ShowRemoveTarget(on)
+	if not panel then
+		return
+	end
+	if not panel.wash then
+		panel.wash = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+		panel.wash:SetPoint("TOPLEFT", 3, -3)
+		panel.wash:SetPoint("BOTTOMRIGHT", -3, 3)
+		panel.wash:SetColorTexture(1, 0.82, 0, 0.08)
+	end
+	panel.wash:SetShown(on and true or false)
+	if on then
+		panel:SetBackdropBorderColor(1, 0.82, 0, 1)
+	else
+		panel:SetBackdropBorderColor(0.4, 0.36, 0.3, 1) -- the box's own (Settings.UI.Box)
+	end
 end
 
 -- Building -----------------------------------------------------------------------------------------------

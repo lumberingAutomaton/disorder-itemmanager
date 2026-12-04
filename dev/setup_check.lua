@@ -1,6 +1,6 @@
 -- Clicks through the settings against mocked frames (no game needed): the window (opening closes the bags, nothing
 -- sorts while it's open, closing tells auto-sort), the Order section (the first open, Reset, rows, moving rows and
--- Free Space, unset items, x, Undo and Redo, hovering Items), Items (Types chips, drag then the menu, cancelling),
+-- Free Space, unset items, dragging out, Undo and Redo, hovering Items), Items (Types chips, drag then the menu, cancelling),
 -- History, Options (Profession Bags, Class Bags) and the debug addon's sections.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
@@ -51,6 +51,8 @@ function Methods.GetEffectiveScale() return 1 end
 function Methods.GetFrameLevel() return 1 end
 function Methods.GetCenter() return 0, 0 end
 function Methods.SetTexture(o, t) o.texture = t end
+function Methods.SetVertexColor(o, r) o.vertex = r end
+function Methods.SetDesaturated(o, on) o.desaturated = on end
 function Methods.GetHighlightTexture(o) o.glow = o.glow or NewObj() return o.glow end
 function Methods.SetAlpha(o, a) o.alpha = a end
 function Methods.SetColorTexture(o, r, g, b, a) o.color = { r, g, b, a } end
@@ -154,6 +156,7 @@ ns.Bags = {
 		return slots
 	end,
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
+	Icon = function(bag) return "bag icon " .. bag end,
 	SpecialBags = function() return {} end, KeepOutRules = function() return {} end, FillSpecialBags = function() return true end,
 	-- Held out, as Bags.lua keeps it: a change is a step for Undo.
 	SetKeepOut = function(kind, key, on)
@@ -174,7 +177,7 @@ ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.can
 	Preview = function()
 		local out = {}
 		for i, slot in ipairs(ns.Bags.Read()) do out[i] = slot.item end -- with their bag and slot, as the real one
-		return out, #contents
+		return out, #contents, ns.Bags.Read()
 	end,
 	IsRunning = function() return false end,
 	IsQuiet = function() return false end, BudgetMs = function() return 0.3 end,
@@ -265,7 +268,7 @@ assert(not P.pick and not P.apply and not P.widen and not P.widenLabel, "Select 
 local function OrderRows()
 	local list = {}
 	for _, f in ipairs(allFrames) do
-		if f.lines and f.remove and f.shown and f.id then list[#list + 1] = f end
+		if f.lines and f.shown and f.id then list[#list + 1] = f end
 	end
 	table.sort(list, function(a, b) return a.y < b.y end)
 	return list
@@ -282,6 +285,8 @@ assert(RowIds() == "gap", "a new player's list isn't just Free Space: " .. RowId
 
 -- Items' Types chips (2026-12-02): with nothing ordered, all 14, named like the entries they'd make.
 local VB = ns.VirtualBag
+local overItems = false -- the pointer over Items (an entry let go there is removed)
+VB.panel.IsMouseOver = function() return overItems end
 local function Chips()
 	local out = {}
 	for _, c in ipairs(VB.chips) do if c.shown then out[#out + 1] = c end end
@@ -392,6 +397,24 @@ for _, b in ipairs(MenuChoices()) do choices[#choices + 1] = b.label.text end
 assert(table.concat(choices, "|") == "item2589|Trade Goods/Cloth|Trade Goods", "Linen Cloth's menu: " .. table.concat(choices, "|"))
 MenuChoices()[2].scripts.OnClick(MenuChoices()[2], "LeftButton")
 assert(RowIds() == "subclass:7:5 flag:quest class:12 class:2 gap", "choosing Trade Goods/Cloth: " .. RowIds())
+-- Laid out as the Combined Backpack is (2026-12-03): 37-pixel slots 5 apart, filled from the bottom right, so the
+-- short row is at the top against the right and the last slot is bottom right.
+do
+	local grid = {}
+	for _, f in ipairs(allFrames) do if f.edges and f.shown then grid[#grid + 1] = f end end
+	local n, step = #grid, 42
+	local lead = (10 - n % 10) % 10
+	local first, last = grid[1].lastPoint, grid[n].lastPoint
+	assert(first[2] == lead * step and first[3] == 0, ("the first slot isn't top right of a short top row: %s, %s"):format(first[2], first[3]))
+	assert(last[2] == 9 * step and last[3] == -math.floor((n + lead - 1) / 10) * step, "the last slot isn't bottom right")
+end
+-- An empty slot shows its bag's icon, dimmed, as the real bag does (2026-12-03).
+do
+	local empty
+	for _, f in ipairs(allFrames) do if f.edges and f.shown and not f.item then empty = f break end end
+	assert(empty and empty.base.texture == "bag icon 0" and empty.base.vertex < 1 and empty.base.desaturated and empty.base.alpha < 1,
+		"an empty slot doesn't show its bag's icon, greyed and dimmed")
+end
 print("items: types and the drop menu OK")
 -- A longer order for the rest of the walkthrough (Start Fresh's old ten groups), written directly.
 local function Rung(...)
@@ -452,6 +475,28 @@ local function Drag(id, slot)
 		assert((r.alpha or 1) == 1 and (r:GetHighlightTexture().alpha or 1) == 1, "a row stayed dimmed or without glow")
 	end
 end
+-- Dragging an entry onto Items removes it (2026-12-03): Items lights up while it's held there, and the line goes.
+local function DragOut(id, expectLit)
+	local row = RowById(id)
+	cursorY = 600 - row.y - 10
+	mouseDown = true
+	row.scripts.OnMouseDown(row, "LeftButton")
+	P.scripts.OnUpdate(P)
+	cursorY = cursorY - 40
+	P.scripts.OnUpdate(P)
+	local onList = P.scroll.IsMouseOver
+	P.scroll.IsMouseOver = function() return false end
+	overItems = true
+	P.scripts.OnUpdate(P)
+	local lit = VB.panel.wash ~= nil and VB.panel.wash.shown
+	assert(lit == (expectLit ~= false), "Items lit up wrongly while holding " .. id .. " over it")
+	assert(not P.dropLine.shown, "the drop line stayed while over Items")
+	mouseDown = false
+	P.scripts.OnUpdate(P)
+	assert(not VB.panel.wash.shown and not P.scripts.OnUpdate, "Items stayed lit, or the drag didn't end")
+	overItems = false
+	P.scroll.IsMouseOver = onList
+end
 -- Trade Goods above Armor (slot 9: between Weapon and Armor), by the row; nothing sorts.
 Wait(1)
 Drag("class:7", 9)
@@ -481,18 +526,40 @@ ns.Order.HoverBagSlot(0, #contents)
 assert(RowById("gap").locked, "hovering an unset item didn't light up the Empty Space")
 ns.Order.HoverBagSlot(nil)
 
--- x removes an entry at once (2026-12-03: no greyed row); nothing sorts. Undo and Redo in the header step back
+-- Dragged onto Items, an entry goes at once (2026-12-03: no greyed row, and no x); nothing sorts. Undo and Redo in the header step back
 -- and forth through every change since the window opened; a new change clears Redo.
 local orderBefore = RowIds()
 local function Without(ids, id) return (" " .. ids .. " "):gsub(" " .. id:gsub("%p", "%%%0") .. " ", " "):match("^ (.-) $") end
 assert(P.undo.enabled, "Undo is greyed after changes")
 Wait(1)
-Click(RowById("class:7").remove)
-assert(not HasRule("class", 7) and sorts == 0, "x didn't remove the rule, or sorted with the window open")
-assert(RowIds() == Without(orderBefore, "class:7"), "x didn't take the row out: " .. RowIds())
-assert(P.undo.enabled and not P.redo.enabled, "after x: Undo should be on and Redo greyed")
+DragOut("class:7")
+assert(not HasRule("class", 7) and sorts == 0, "dragging out didn't remove the rule, or sorted with the window open")
+assert(RowIds() == Without(orderBefore, "class:7"), "dragging out didn't take the row out: " .. RowIds())
+assert(P.undo.enabled and not P.redo.enabled, "after removing: Undo should be on and Redo greyed")
+for _, r in ipairs(OrderRows()) do assert(not r.remove, "an entry still has its x") end
+-- Free Space can't be taken out: Items doesn't light up, and it stays.
+local beforeGap = RowIds()
+DragOut("gap", false)
+assert(RowIds() == beforeGap, "Free Space moved or went when dropped on Items: " .. RowIds())
+-- Let go off the list, not over Items: nothing happens.
+do
+	local row = RowById("class:4")
+	cursorY = 600 - row.y - 10
+	mouseDown = true
+	row.scripts.OnMouseDown(row, "LeftButton")
+	P.scripts.OnUpdate(P)
+	cursorY = cursorY - 40
+	local onList = P.scroll.IsMouseOver
+	P.scroll.IsMouseOver = function() return false end
+	P.scripts.OnUpdate(P)
+	assert(not P.dropLine.shown and not VB.panel.wash.shown, "a line or Items lit while off both")
+	mouseDown = false
+	P.scripts.OnUpdate(P)
+	P.scroll.IsMouseOver = onList
+	assert(RowIds() == beforeGap, "letting go off the list changed it: " .. RowIds())
+end
 Wait(1)
-Click(RowById("class:4").remove)
+DragOut("class:4")
 Wait(1)
 Click(P.undo)
 assert(RowIds() == Without(orderBefore, "class:7") and P.redo.enabled, "Undo didn't bring Armor back: " .. RowIds())
@@ -510,8 +577,8 @@ Click(P.undo)
 assert(RowIds() == orderBefore, "Undo didn't undo the drag: " .. RowIds())
 -- A combined entry comes back whole with one Undo: Quest Items holds two rules.
 Wait(1)
-Click(RowById("flag:quest").remove)
-assert(not HasRule("flag", "quest") and not HasRule("class", 12), "x on Quest Items left a rule")
+DragOut("flag:quest")
+assert(not HasRule("flag", "quest") and not HasRule("class", 12), "dragging out Quest Items left a rule")
 Click(P.undo)
 assert(RowIds() == orderBefore and HasRule("flag", "quest") and HasRule("class", 12), "one Undo didn't bring Quest Items back whole")
 -- Held out changes are steps too.

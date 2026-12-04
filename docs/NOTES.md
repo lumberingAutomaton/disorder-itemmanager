@@ -82,12 +82,15 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   left, 380 wide, its short help and the list; **Items** on the right, taking the rest of the width to grow into.
   Both run the page's full height. Each has three lines of help in the same pattern. Reset is in the header row,
   top right, level with the section title; Undo and Redo sit left of it, and the one-off notice (Combined Backpack turned on) left of those. Drag an entry (a press
-  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); x removes it at once.
+  plus 5 px; IsMouseButtonDown polled, not WoW's drag start); let go over Items, it's removed at once
+  (user, 2026-12-03: dragging in adds, dragging out removes): Items lights up while it's held there (a gold border and
+  wash, `VirtualBag.ShowRemoveTarget`), the line goes, and Free Space can't be taken out. Let go anywhere else off the
+  list and nothing happens. No x on entries any more.
 - **Undo and Redo** (user, 2026-12-03), in the header left of Reset, for everything in the window: the order and
   what's held out (Reset and History's Load included). `Rules.UndoStart` when the window opens, `UndoStop` when it
   closes; every change between (Rules' `Changed`, `Bags.SetKeepOut`) puts the rules from before it on the Undo stack,
   compared by VersionKey, so a no-op isn't a step. A new change clears Redo; both grey out when empty; up to 200
-  steps. A step is one write, so x on a combined entry comes back whole. Undoing back to no entries means nothing
+  steps. A step is one write, so a removed combined entry comes back whole. Undoing back to no entries means nothing
   sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone; Options' Held out rows
   keep theirs until Hold out replaces that list. History's own x with Undo is about History entries, not rules.
   Entries take no clicks. Gone in step 2: Select Mode, the outlines on the real bags, selecting an entry and its
@@ -99,8 +102,8 @@ normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's 
 nothing moves; dev/sim.lua checks it matches what the sort then does); with nothing ordered yet, nothing sorts, so
 it's the bags as they are, gaps included. Each group is a tinted run of slots outlined
 on its outer edge: a colour per group (stepped around the colour wheel, kept per entry), grey for an entry of a
-single item, sand for the Free Space and what isn't ordered yet; the sand run is held 1 px inside its slots where
-it meets another group, so it never touches a coloured run (user, 2026-12-02). Dragging an item onto
+single item, sand for the Free Space and what isn't ordered yet; every run, sand included, has the same outline just outside
+its slots, with a pixel between it and the next run (user, 2026-12-03; the sand run was held inside its slots). Dragging an item onto
 the list (user, 2026-12-02: drag, then choose): entries are 18 tall with 8-pixel gaps; on an entry adds to it, in a
 gap makes a new entry there. While dragging, Sort Order shows where it would land (`Order.ShowTarget`: a faint line
 and band in a gap, or the entry lit), at once. Letting go there keeps it shown and opens a menu beside the pointer,
@@ -111,6 +114,15 @@ itself (`SetPropagateKeyboardInput(false)`), so WoW's Escape doesn't close the D
 the list does nothing. This replaced menus ("zones") that opened mid-drag after a 0.4 s rest. Ordering gives the panel
 `Order.TargetAt`, `ShowTarget`, `Changed` and `HoverBagSlot`; its rows tell the panel which entry is hovered
 (`VirtualBag.SetHot`). The window is 1190x760 for it.
+- **The Items grid matches the Combined Backpack** (user, 2026-12-03): 37-pixel slots 5 apart, 10 across, filled
+  from the bottom right, so the last row is full and the short row is at the top, against the right. Icons fill
+  the slot and counts use NumberFontNormal at the bottom right, as the real buttons. A group's tint reaches 3 px into
+  the gap toward its own group (half the gap and a pixel, so a run reads as one) and 2 px toward another, where its
+  outline sits just outside the icons: two groups' outlines in one gap keep a pixel between them. At a run's inner corner both pieces run on across the
+  gap to meet (coloured runs as well as the Empty Space's). An empty slot shows its
+  bag's icon as the real bag draws it (user, 2026-12-03, read with a /run over a real empty slot: its ARTWORK texture
+  is the bag's icon, desaturated, vertex colour 0.647/0.580/0.498 at 0.498 alpha, texture alpha 0.498). `Bags.Icon` gives it (the backpack's from its button), and
+  `Sort.Preview` returns the main slots third, for which bag each place is in. No icon: the old empty-slot art.
 - **Types**, under the grid (user, 2026-12-02): text chips, one per common kind of item (`TYPES` in VirtualBag.lua:
   Hearthstone, Quest Items, Potions, Food & Drink, Bandages, Consumable, BoE Gear, Equipment Set, Weapon, Armor,
   Trade Goods, Recipe, Miscellaneous, Gray Quality), named like the entry each would make, drawn like a Sort Order

@@ -55,8 +55,8 @@ rules to **History**, clears them, what's held out too, and adds a Created entry
 the entries. Drag an entry to move it: press anywhere on it and move the mouse. Click one to outline its
 items in your bags in gold. While **Ordering** is open, nothing in your bags moves until you click `Apply`
 (under `Select Mode`), so items stay put while you click them; changes only change the list until then. If
-you close **Ordering** without `Apply`, your changes are kept, and the next sort uses them. x removes an
-entry. `Undo` and `Redo`, at the top, step back and forth through your changes until you close the window.
+you close **Ordering** without `Apply`, your changes are kept, and the next sort uses them. Drag an entry
+onto **Items** to remove it. `Undo` and `Redo`, at the top, step back and forth through your changes until you close the window.
 
 **The Empty Space** moves the same way, and where you put it decides the layout:
 - at the top: everything packs toward the bottom of your bags;
@@ -193,7 +193,7 @@ otherwise. Run them from the addon folder:
   unset items attached to it, removing, picking and widening entries, items sorting the way the list shows.
 - `dev/setup_check.lua`: clicks through the settings against mocked frames: the window (opening closes the bags,
   nothing sorts while it's open), **Ordering** (the first open, `Reset`, moves, **Free Space**, unset items,
-  x, `Undo` and `Redo`, hovering **Items**, drag and drop), **Items** (the Types chips, drag then the menu, cancelling), **History**, Options, installing the debug addon
+  dragging out, `Undo` and `Redo`, hovering **Items**, drag and drop), **Items** (the Types chips, drag then the menu, cancelling), **History**, Options, installing the debug addon
   (its group joining the window, its data moving out of the Item Manager's save), Tools and Files.
 - `dev/autosort_check.lua`: auto-sort's rules: nothing sorts with nothing ordered, nothing new starts while the
   window is open, and closing it sorts at once or after the usual wait.

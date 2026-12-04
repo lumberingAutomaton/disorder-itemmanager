@@ -278,7 +278,7 @@ function Sort.Preview()
 		for p, s in ipairs(main) do
 			out[p] = s.item
 		end
-		return out, #main
+		return out, #main, main
 	end
 	local targets = PlanTargets(main)
 	local stacks = {}
@@ -293,7 +293,7 @@ function Sort.Preview()
 		local sig = targets[p]
 		out[p] = sig and stacks[sig] and table.remove(stacks[sig], 1) or nil
 	end
-	return out, #main
+	return out, #main, main -- main: the slots in order, for which bag each place is in
 end
 
 -- Items kept out of special bags ("Keep in my normal bags") that are in one move to empty normal-bag

@@ -27,6 +27,17 @@ local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubcla
 -- switch. Class bags (quiver, ammo pouch, soul bag) are fill only (user, 2026-12-01): ammo and shards are moved in,
 -- whatever the switch says; nothing inside is sorted (Sort.lua) and nothing is kept out of them. Blizzard's per-bag "Ignore cleanup"
 -- setting is deliberately ignored: a bag that opts out works against the whole addon (the user's call).
+-- A bag's icon, as the real bag shows it in that bag's empty slots (user, 2026-12-03): the backpack's from its button,
+-- any other bag's from the item in its bag slot.
+function Bags.Icon(bag)
+	if bag == FIRST_BAG then
+		local t = _G.MainMenuBarBackpackButtonIconTexture
+		return t and t:GetTexture() or "Interface\\Buttons\\Button-Backpack-Up"
+	end
+	local inv = C_Container.ContainerIDToInventoryID(bag)
+	return inv and GetInventoryItemTexture("player", inv)
+end
+
 function Bags.Describe(bag)
 	if C_Container.GetContainerNumSlots(bag) == 0 then
 		return nil

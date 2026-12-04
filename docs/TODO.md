@@ -21,7 +21,7 @@ Built 2026-12-02, not committed; how it works is in NOTES.md. To try in game:
 - Opening the window closes the bags. Edits move nothing, even with the bags opened again by hand.
 - Closing the window with the bags closed and nothing changed sorts at once. After loot while it was open, or with
   the bags open, the normal auto-sort rules.
-- With no entries (drag the Empty Space alone, or x everything), Items shows the bags exactly as they are, and
+- With no entries (Reset, or drag everything onto Items), Items shows the bags exactly as they are, and
   closing the window sorts nothing.
 - The bag menu's Clean Up Bags: Blizzard's sort runs; auto-sort puts the order back once the bags close.
 - The debug addon: Swap lanes lists two kinds; the red overlay on locked items still works.
@@ -51,15 +51,16 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   the dragged chip should match the chips' new item-slot look.
   Answers (user, 2026-12-03): combining an entry onto another opens the menu, as a type onto an entry does;
   dragging any entry out onto Items removes it, combined or not (its items fall back to the next broader rule that
-  orders them, or to unordered), and splitting a combined entry is a right-click; Undo covers everything in the window (Sort Order, Reset, Hold out); Items at 1:1 size and
+  orders them, or to unordered), and splitting a combined entry is a right-click; Undo covers everything in the window (Sort Order, Reset, Hold out); Items at 1:1 size (slot size, filling from the bottom right, icons, outlines and empty-slot art done 2026-12-03;
+  the spare width on the right kept for now, to decide later: narrow the window, or keep it for profession bags) and
   layout with the real bag if possible (the same columns and bag order: read them off the real frame first).
 - **Previewing a choice** (REDESIGN.md): hovering a menu choice lights the items it would cover. Not yet (user,
   2026-12-02).
-- **Removing by dragging** an entry onto the Items pane (it lights up while held over it); dropping elsewhere off
-  the list does nothing. x goes entirely. Dragging one part out of a combined entry waits: the entry would need its
-  parts as rows.
-- **Undo and Redo** for the whole window (built 2026-12-03, to try in game; NOTES.md has how it works): x removes
-  at once, Undo and Redo in the header, cleared when the window closes.
+- **Removing by dragging** an entry onto Items (built 2026-12-03, to try in game): Items lights up while it's held
+  there; dropping elsewhere off the list does nothing; the x is gone. Dragging one part out of a combined entry
+  waits: the entry would need its parts as rows.
+- **Undo and Redo** for the whole window (built 2026-12-03, to try in game; NOTES.md has how it works): Undo and
+  Redo in the header, cleared when the window closes.
 - **Hold out as its own section,** replacing Options' Held out list: a view of everything a profession bag would
   take, wherever it is; drag onto Held out to hold it out, drag back to release. Levels: item and group/part only
   (user: a whole group would nearly switch a reagent bag off). Options keeps Timing and the Class Bags line. Until

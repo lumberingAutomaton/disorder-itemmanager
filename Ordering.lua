@@ -6,7 +6,7 @@
 -- sorts them, where items are dragged onto the list from. Items gets the larger share, to grow into later.
 -- Drag an entry to move it: press anywhere on it and move the mouse a little; Disorder watches the press itself
 -- rather than WoW's drag start, which was hard to trigger (user, 2026-11-25). Items not ordered yet stay attached to
--- the Empty Space (Rules.PinDefault). x removes an entry at once; Undo and Redo, in the header, step through every
+-- the Empty Space (Rules.PinDefault). Dragging an entry onto Items removes it; Undo and Redo, in the header, step through every
 -- change since the window opened (Rules.Undo). Nothing in the bags moves while the window is open; closing it lets auto-sort sort (AutoSort.lua).
 --
 -- Reset (the header button; it asks first): save the rules to History, clear them down to just Free Space, add a
@@ -33,7 +33,6 @@ local function LineY(slot)
 end
 local DRAG_START = 5 -- pixels the mouse moves, pressed on a row, before it drags
 local GAP_ID = "gap" -- the Empty Space row's id
-local CLICK_GUARD = 0.3
 local LIST_BOX_W = 380 -- the Sort Order box; Items takes the rest of the page
 local BOX_GAP = 12     -- between the two boxes
 local PAD = 10         -- inside a box, as in Items
@@ -45,8 +44,8 @@ local rows, child = {}, nil
 local bagHover        -- the row lit up for the Your Bags item under the mouse
 local press           -- a press on a row that may become a drag: { row, x, y }
 local dragging        -- the row being dragged: its position among the shown rows
+local draggingId      -- and its id
 local notice          -- a one-off line beside Reset ("turned on Combined Backpack")
-local lastDraw = 0    -- clicks right after the rows changed are ignored (they may have moved)
 
 local function RuleId(kind, key)
 	return kind == "default" and "default" or (kind .. ":" .. tostring(key))
@@ -54,11 +53,6 @@ end
 
 local function Shown()
 	return pane ~= nil and pane:IsVisible()
-end
-
--- A change to the rules: the rows are about to change under the mouse. Nothing sorts until the window closes.
-local function AfterChange()
-	lastDraw = GetTime()
 end
 
 -- Rows ------------------------------------------------------------------------------------------------
@@ -114,6 +108,35 @@ local function RowIdOfRule(kind, key)
 	end
 end
 
+-- Removing ----------------------------------------------------------------------------------------------
+
+-- An entry dragged onto Items goes at once (user, 2026-12-03: dragging in adds, dragging out removes), all its rules
+-- in one change, so one Undo brings it back. Its items fall back to the next broader rule, or to not ordered.
+local function Remove(id)
+	local i = id and IndexOf(id)
+	local e = i and orderList[i]
+	if not e or not e.rules then
+		return
+	end
+	local gone = {}
+	for _, r in ipairs(e.rules) do
+		gone[RuleId(r.kind, r.key)] = true
+	end
+	local keep = {}
+	for _, x in ipairs(ns.Rules.CopyOrder()) do
+		local rules = {}
+		for _, r in ipairs(x.rules or {}) do
+			if not gone[RuleId(r.kind, r.key)] then
+				rules[#rules + 1] = r
+			end
+		end
+		if x.divider or #rules > 0 then
+			keep[#keep + 1] = x.divider and x or { rules = rules }
+		end
+	end
+	ns.Rules.SetOrder(keep)
+end
+
 -- Drag and drop -----------------------------------------------------------------------------------------
 -- Drag any row, the Empty Space included; a gold line shows where it will land; the list scrolls near its
 -- edges. While dragging, only the line marks the spot: the rows' hover glow is off and the dragged row is
@@ -121,6 +144,9 @@ end
 
 -- Where a drop at the cursor would go: 0 = above the first row ... n = below the last.
 local function DropSlot()
+	if not pane.scroll:IsMouseOver() then
+		return nil -- off the list: letting go there does nothing
+	end
 	local _, y = GetCursorPosition()
 	y = y / child:GetEffectiveScale()
 	local top = child:GetTop()
@@ -131,13 +157,24 @@ local function DropSlot()
 	return math.max(0, math.min(pane.rowCount or 0, slot))
 end
 
+-- Over Items, with an entry (not Free Space): letting go there removes it.
+local function OverItems()
+	return dragging ~= nil and draggingId ~= GAP_ID and ns.VirtualBag ~= nil and ns.VirtualBag.OverItems()
+end
+
 local function DragUpdate()
-	local slot = DropSlot()
+	local out = OverItems()
+	if ns.VirtualBag then
+		ns.VirtualBag.ShowRemoveTarget(out)
+	end
+	local slot = not out and DropSlot()
 	if slot then
 		pane.dropLine:ClearAllPoints()
 		pane.dropLine:SetPoint("TOPLEFT", child, "TOPLEFT", 0, LineY(slot) + 1)
 		pane.dropLine:SetPoint("TOPRIGHT", child, "TOPRIGHT", 0, LineY(slot) + 1)
 		pane.dropLine:Show()
+	else
+		pane.dropLine:Hide()
 	end
 	local _, y = GetCursorPosition()
 	y = y / pane.scroll:GetEffectiveScale()
@@ -169,14 +206,20 @@ local function DragStop()
 		return
 	end
 	DragLook(false)
-	local from, slot = dragging, DropSlot()
-	dragging = nil
+	local out = OverItems()
+	local from, id, slot = dragging, draggingId, not out and DropSlot()
+	dragging, draggingId = nil, nil
 	pane.dropLine:Hide()
-	if slot then
+	if ns.VirtualBag then
+		ns.VirtualBag.ShowRemoveTarget(false)
+	end
+	if out then
+		Remove(id)
+	elseif slot then
 		-- A slot just above or just below the row itself leaves it where it is.
 		local to = slot < from - 1 and slot + 1 or slot > from and slot or nil
-		if to and ns.Rules.MoveRow(from, to) then
-			AfterChange()
+		if to then
+			ns.Rules.MoveRow(from, to)
 		end
 	end
 	Order.Refresh()
@@ -187,7 +230,7 @@ local function StartDrag(row)
 	if dragging or not row.id then
 		return
 	end
-	dragging = row.position
+	dragging, draggingId = row.position, row.id
 	Order.Refresh() -- dims the row (Refresh keeps the drag look)
 end
 
@@ -218,44 +261,12 @@ local function Press(row)
 	pane:SetScript("OnUpdate", PressUpdate)
 end
 
--- Removing (x) -----------------------------------------------------------------------------------------
-
--- x takes the entry out at once, all its rules in one change, so one Undo brings it back.
-local function Remove(row)
-	local list = ns.Rules.CopyOrder()
-	local i = row.id and IndexOf(row.id)
-	local e = i and orderList[i]
-	if not e or not e.rules or GetTime() - lastDraw < CLICK_GUARD then
-		return
-	end
-	local gone = {}
-	for _, r in ipairs(e.rules) do
-		gone[RuleId(r.kind, r.key)] = true
-	end
-	local keep = {}
-	for _, x in ipairs(list) do
-		local rules = {}
-		for _, r in ipairs(x.rules or {}) do
-			if not gone[RuleId(r.kind, r.key)] then
-				rules[#rules + 1] = r
-			end
-		end
-		if x.divider or #rules > 0 then
-			keep[#keep + 1] = x.divider and x or { rules = rules }
-		end
-	end
-	ns.Rules.SetOrder(keep)
-	AfterChange()
-	Order.Refresh()
-end
-
 -- Undo and Redo, in the header: the rules as they were before the last change, and back again.
 local function StepUndo(redo)
 	if InCombatLockdown() then
 		return
 	end
 	if (redo and ns.Rules.Redo() or not redo and ns.Rules.Undo()) then
-		AfterChange()
 		ns.Settings.Refresh() -- whatever shows the rules: this list, Items, History's Active entry
 	end
 end
@@ -326,7 +337,6 @@ function Order.Reset()
 	if ns.Options.RefreshSpecialList then
 		ns.Options.RefreshSpecialList() -- keep-out rules were cleared
 	end
-	AfterChange()
 	Order.Refresh()
 end
 
@@ -364,13 +374,7 @@ local function Row(i)
 	row.lines[1]:SetPoint("LEFT", 4, 0)
 	row.lines[1]:SetPoint("RIGHT", row.label, "LEFT", -6, 0)
 	row.lines[2]:SetPoint("LEFT", row.label, "RIGHT", 6, 0)
-	row.lines[2]:SetPoint("RIGHT", -26, 0)
-	row.remove = CreateFrame("Button", nil, row, "UIPanelCloseButton")
-	row.remove:SetSize(20, 20)
-	row.remove:SetPoint("RIGHT", -2, 0)
-	row.remove:SetScript("OnClick", function()
-		Remove(row)
-	end)
+	row.lines[2]:SetPoint("RIGHT", -4, 0)
 	-- Anywhere on the row: a press drags once the mouse moves a little (PressUpdate).
 	row:SetScript("OnMouseDown", function(self, button)
 		if button == "LeftButton" then
@@ -497,10 +501,9 @@ function Order.Refresh()
 				row.icon:Hide()
 				row.lines[1]:Show()
 				row.lines[2]:Show()
-				row.label:SetPoint("CENTER", -10, 0)
+				row.label:SetPoint("CENTER")
 				row.label:SetText(L("LootGap"))
 				row.label:SetTextColor(1, 0.7, 0.3)
-				row.remove:Hide()
 			else
 				local label, icon = RungLabel(e)
 				row.lines[1]:Hide()
@@ -510,14 +513,13 @@ function Order.Refresh()
 					row.icon:SetTexture(icon)
 				end
 				row.label:SetPoint("LEFT", 24, 0)
-				row.label:SetPoint("RIGHT", -26, 0)
+				row.label:SetPoint("RIGHT", -6, 0)
 				row.label:SetText(label)
 				if past then
 					row.label:SetTextColor(0.8, 0.7, 0.55)
 				else
 					row.label:SetTextColor(0.9, 0.9, 0.9)
 				end
-				row.remove:Show()
 			end
 		end
 	end
@@ -597,7 +599,6 @@ end
 
 -- The order changed from Your Bags: as for any edit here.
 function Order.Changed()
-	AfterChange()
 	Order.Refresh()
 end
 
@@ -621,7 +622,10 @@ function Order.OnHide()
 	if ns.VirtualBag and ns.VirtualBag.CloseMenu then
 		ns.VirtualBag.CloseMenu()
 	end
-	notice, dragging, press, bagHover = nil, nil, nil, nil
+	notice, dragging, draggingId, press, bagHover = nil, nil, nil, nil, nil
+	if ns.VirtualBag and ns.VirtualBag.ShowRemoveTarget then
+		ns.VirtualBag.ShowRemoveTarget(false)
+	end
 	pane:SetScript("OnUpdate", nil)
 	pane.dropLine:Hide()
 end
