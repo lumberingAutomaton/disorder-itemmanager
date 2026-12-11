@@ -35,8 +35,9 @@ starting.
 
 ## Git
 
-- Commit only when the user says so. Work goes on `main`, except a big redesign, which gets its own branch (the
-  Ordering redesign is on `redesign`), merged when the user says.
+- Commit only when the user says so. Work goes on `main`, except a big redesign, which gets its own branch,
+  merged when the user says. Testers pull `main`. (The Ordering redesign merged 2026-12-10; the tag `before-redesign`
+  is `main` as it was.)
 - Commit messages end with the Co-Authored-By line.
 - Both repos push over SSH.
 

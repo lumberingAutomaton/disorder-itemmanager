@@ -5,7 +5,7 @@ NOTES.md; done and dropped work is HISTORY.md.
 
 ## The plan: six steps
 
-On the `redesign` branch until step 6. Each step ends with all checks passing, the user trying it in game, and a
+On `main` since step 6 was done early (2026-12-10). Each step ends with all checks passing, the user trying it in game, and a
 commit when the user says.
 
 ### 1. Your Bags, dragging, zones (done)
@@ -127,8 +127,7 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   how it works): a Profession Bags section laid out and worked like Ordering, Held out on the left, a grid of
   everything the profession bags would take on the right; the Fill switch in its header; Options keeps Timing and
   Class Bags. Greyed out with no profession bag (user), still open with held-out rules left. Open: the grid doesn't
-  scroll (a full reagent bag plus reagents in the normal bags could outgrow the box); the README still describes
-  the old Options list and the Alt+right-click popup (help text and README at the end, user). The Ordering page's
+  scroll (a full reagent bag plus reagents in the normal bags could outgrow the box). The Ordering page's
   spare width is no longer kept for profession bags.
 - **Locked items** in the Items pane (built 2026-12-03; seen working in game 2026-12-04, user's screenshot at a
   vendor): a red tint and a tooltip line, for everyone; the debug addon's overlay on the real bags is gone.
@@ -162,16 +161,13 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
 
 - Comments say what the code does and why; dated conversation notes in the code ("user, 2026-11-28: ...") move into
   NOTES.md or HISTORY.md.
-- NOTES.md's "How it works now" rewritten for the new design; the README read through against the code.
+- NOTES.md's "How it works now" rewritten for the new design; the README's developer part read through against the code.
 - `Text.lua`'s header still says Sediment.
-- The README's player guide still says Empty Space (now Free Space), Your Bags (now Items), Start Fresh (now Reset),
-  Select Mode and the popup.
+- The README's player guide is rewritten for the redesign (2026-12-10).
 
-### 6. Merge into main
+### 6. Merge into main (done 2026-12-10, before 4 and 5)
 
-When the user is happy in game: `redesign` merges into `main`, and testers get it. The debug repo has a `redesign`
-branch too (2026-12-02: its step 2 changes need the redesigned Item Manager); it merges into its `main` at the same
-time.
+Both repos, the user's call after days of use. The tag `before-redesign` is the old `main` in each.
 
 ## To confirm in game
 
