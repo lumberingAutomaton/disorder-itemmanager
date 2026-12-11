@@ -1,5 +1,6 @@
 ## Interface: 16001
 ## Title: Disorder - Item Manager
+## Category: Disorder
 ## Notes: Keeps your bags sorted in your own order, by itself.
 ## Version: 0.21.0
 ## SavedVariables: DisorderItemManagerDB
