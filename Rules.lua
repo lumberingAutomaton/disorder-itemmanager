@@ -1,6 +1,7 @@
 -- Rules: the Ordering, a list of entries top to bottom, and what decides each item's place.
 -- An item's place is the position of the entry that decides it, most specific match first:
---   item > flags (Equipment Set > Quest Items > Gray Quality > BoE Gear) > group/part > group > not ordered yet
+--   item > Custom (Custom.lua; the higher entry first) > flags (Equipment Set > Quest Items > Gray Quality >
+--   BoE Gear) > group/part > group > not ordered yet
 -- Inside a combined entry, the first rule's items sit nearest the edge that side fills from (Index).
 -- The Empty Space is an entry too: entries above it pack from the top, entries below it from the bottom, and
 -- items not ordered yet stay next to it (PinDefault). Rules are account-wide.
@@ -534,7 +535,7 @@ local function Index()
 		return index
 	end
 	local list = Rules.PinDefault(DeepCopy(DisorderItemManagerDB.order))
-	index = { item = {}, flag = {}, subclass = {}, class = {} }
+	index = { item = {}, custom = {}, customs = {}, flag = {}, subclass = {}, class = {} }
 	local below = false
 	for pos, e in ipairs(list) do
 		if e.divider then
@@ -551,6 +552,10 @@ local function Index()
 					index.default = place
 				else
 					index[r.kind][r.key] = place
+					if r.kind == "custom" then
+						-- Tried in list order, so the higher entry wins (user, 2026-12-04).
+						index.customs[#index.customs + 1] = { key = r.key, place = place }
+					end
 				end
 			end
 		end
@@ -594,6 +599,10 @@ function Rules.Explain(item)
 
 	-- Labelled with the item's name (covers every stack of that item).
 	Add("item", item.itemID, item.name or "This item", at.item[item.itemID], true)
+	-- Only the Customs in the order: one isn't made from an item, so it's never offered as a choice.
+	for _, c in ipairs(at.customs) do
+		Add("custom", c.key, ns.Custom.Label(c.key), c.place, ns.Custom.Matches(c.key, item.itemID))
+	end
 	local flags = ItemFlags(item)
 	for _, flag in ipairs(FLAG_ORDER) do
 		Add("flag", flag, FLAG_LABELS[flag], at.flag[flag], flags[flag] or false)
@@ -619,6 +628,12 @@ function Rules.Resolve(item)
 	if v ~= nil then
 		Rules.RememberName(item.itemID, item.name)
 		return v
+	end
+	local customs = at.customs
+	for i = 1, #customs do
+		if ns.Custom.Matches(customs[i].key, item.itemID) then
+			return customs[i].place
+		end
 	end
 	local flags = at.flag
 	if item.inEquipmentSet and flags.equipmentSet ~= nil then
@@ -648,6 +663,19 @@ end
 function Rules.HasOwnRule(item)
 	local levels, winner = Rules.Explain(item)
 	return levels[winner].kind ~= "default"
+end
+
+-- Runs fn with `list` standing in for the order, then puts the real one back: what an edit would do, without making
+-- it (the Custom editor's preview). Not a change, so not a step for Undo.
+function Rules.TryOrder(list, fn)
+	local db = DisorderItemManagerDB
+	local order, saved = db.order, index
+	db.order, index = Clean(list), nil
+	local ok, err = pcall(fn)
+	db.order, index = order, saved
+	if not ok then
+		error(err, 0)
+	end
 end
 
 -- A copy of the order, and putting one back (the checks in dev/).

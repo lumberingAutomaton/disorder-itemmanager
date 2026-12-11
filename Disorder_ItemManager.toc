@@ -6,6 +6,7 @@
 ## SavedVariables: DisorderItemManagerDB
 
 Text.lua
+Custom.lua
 Rules.lua
 Bags.lua
 Sound.lua

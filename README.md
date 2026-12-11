@@ -186,7 +186,9 @@ otherwise. Run them from the addon folder:
   debug addon's save beside it; scans saved before 2026-11-29, in the Item Manager's own save, work too).
   `SEDIMENT_MEASURE=1` compares plans with the proven minimum swaps (`dev/min_swaps.lua`).
 - `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
-  orders.
+  orders, Customs among them.
+- `dev/custom_check.lua`: Custom rules: the saved key, the entry's name, cleaning tooltip text, matching, items and
+  spell text that load late, and where a Custom ranks.
 - `dev/rules_check.lua`: new installs start empty, a save in the old weights format is ignored and left alone,
   and **History** (saving, no duplicates, loading, the 20-entry limit) behaves.
 - `dev/ranking_check.lua`: the **Ordering** list: the default layout, moving entries and the **Empty Space**,

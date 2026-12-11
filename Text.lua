@@ -23,6 +23,7 @@ ns.TEXT = {
 	VirtualBag = "Items",          -- Ordering's right box: your bags as the order sorts them, where items are dragged from
 	                               -- (user, 2026-12-02: "Your Bags" read as the real bags)
 	TypesStrip = "Types",          -- Items' chips of common kinds of item, each until it has an entry
+	CustomRule = "Custom",         -- a rule the player writes as text (Custom.lua), and its chip in Types
 	LootGap = "Free Space",        -- where the free slots go, and new loot lands; the old "sink line" (user, 2026-11-25);
 	                               -- "Empty Space" until 2026-12-02 (user: free, as in making free space)
 	SaveInUse = "Active",          -- the save holding the rules in use
@@ -38,6 +39,7 @@ ns.TEXT = {
 	UndoButton = "Undo",
 	RedoButton = "Redo",
 	SplitEntry = "Split",
+	AddCustom = "Add",             -- the Custom editor's button
 
 	-- The items kept out of profession bags (the reagent bag is one): the list on the Profession Bags section (user,
 	-- 2026-12-01: "held out" replaces "kept out"; "special bags" is gone from player text).

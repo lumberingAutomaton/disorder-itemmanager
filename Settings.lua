@@ -96,6 +96,8 @@ function Settings.RuleLabel(kind, key)
 		return SubclassLabel(key)
 	elseif kind == "class" then
 		return ClassLabel(key)
+	elseif kind == "custom" then
+		return ns.Custom.Label(key)
 	end
 	return "Everything else"
 end

@@ -239,7 +239,19 @@ ContainerFrameCombinedBags = NewObj()
 ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(buttons) end
 ContainerFrameCombinedBags.UpdateItems = function() end
 
-for _, file in ipairs({ "Text.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "HoldOut.lua", "Options.lua",
+-- Tooltips for Custom rules: the name, then "Use: ..." for a consumable, "Crafting Reagent" for a reagent.
+C_TooltipInfo = { GetItemByID = function(id)
+	local lines = { { leftText = "item" .. id } }
+	for _, it in ipairs(contents) do
+		if it and it.itemID == id then
+			if it.classID == 0 then lines[2] = { leftText = "Use: Restores health." } end
+			if it.isCraftingReagent then lines[2] = { leftText = "Crafting Reagent" } end
+			break
+		end
+	end
+	return { lines = lines }
+end }
+for _, file in ipairs({ "Text.lua", "Custom.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "HoldOut.lua", "Options.lua",
 	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -320,7 +332,7 @@ local function ChipNames()
 	return table.concat(names, "|")
 end
 assert(ChipNames() == "item6948|Quest Items|Consumable/Potion|Consumable/Food & Drink|Consumable/Bandage|Consumable|"
-	.. "BoE Gear|Equipment Set|Weapon|Armor|Trade Goods|Recipe|Miscellaneous|Gray Quality", "Types: " .. ChipNames())
+	.. "BoE Gear|Equipment Set|Weapon|Armor|Trade Goods|Recipe|Miscellaneous|Gray Quality|Custom", "Types: " .. ChipNames())
 -- A chip's tooltip: the instruction line.
 instructions = {}
 Chips()[9].scripts.OnEnter(Chips()[9])
@@ -362,12 +374,12 @@ local function MenuChoices()
 end
 local function TypeChip(kind, key)
 	for _, c in ipairs(Chips()) do
-		if c.type.rules[1].kind == kind and c.type.rules[1].key == key then return c end
+		if c.type and c.type.rules[1].kind == kind and c.type.rules[1].key == key then return c end
 	end
 end
 DragOnto(TypeChip("class", 2), 600, true)
 assert(RowIds() == "class:2 gap", "Weapon dropped at the top: " .. RowIds())
-assert(not TypeChip("class", 2) and #Chips() == 13, "the Weapon chip didn't leave Types")
+assert(not TypeChip("class", 2) and #Chips() == 14, "the Weapon chip didn't leave Types")
 assert(sorts == 0, "a drop sorted with the window open")
 -- Onto an entry, a type asks: one choice, itself. Cancelling adds nothing: a click outside the menu, right-click on a
 -- choice, or Escape (which stops there, so the window stays open).
@@ -439,7 +451,8 @@ do
 	VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
 	RunTimers()
 	local locked = SlotOf(contents[2].itemID)
-	assert(locked and locked.lock.shown, "a locked item isn't red in Items")
+	assert(locked and locked.lock.shown and locked.lockRing[1].shown and locked.lockRing[4].shown,
+		"a locked item isn't red in Items, with a red outline")
 	for _, f in ipairs(allFrames) do
 		if f.edges and f.shown and f.lock and f.lock.shown then assert(f == locked, "an unlocked item is red in Items") end
 	end
@@ -450,7 +463,8 @@ do
 	contents[2].isLocked = nil
 	VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 0, 2)
 	RunTimers()
-	assert(not SlotOf(contents[2].itemID).lock.shown, "the red stayed after the item unlocked")
+	assert(not SlotOf(contents[2].itemID).lock.shown and not SlotOf(contents[2].itemID).lockRing[1].shown,
+		"the red stayed after the item unlocked")
 end
 -- An empty slot shows its bag's icon, dimmed, as the real bag does (2026-12-03).
 do
@@ -460,6 +474,145 @@ do
 		"an empty slot doesn't show its bag's icon, greyed and dimmed")
 end
 print("items: types and the drop menu OK")
+-- The Custom chip (2026-12-04): always last in Types; let go on Sort Order, it opens the Custom editor where it lands.
+-- Typing lights what matches in Items and counts it; Add puts it there; Escape, a click outside or right-click cancel.
+do
+	local function CustomChip()
+		for _, c in ipairs(Chips()) do if c.custom then return c end end
+	end
+	local chip = CustomChip()
+	assert(chip and Chips()[#Chips()] == chip and chip.label.text == "Custom", "no Custom chip last in Types")
+	instructions = {}
+	chip.scripts.OnEnter(chip)
+	assert(instructions[1] == "Drag onto Sort Order, then type what to look for.", "Custom chip: " .. tostring(instructions[1]))
+	chip.scripts.OnLeave(chip)
+	local E
+	local function OpenEditor(y)
+		GetCursorPosition = function() return vbX, vbY end
+		IsMouseButtonDown = function() return vbDown end
+		vbX, vbY, vbDown = 0, 300, true
+		chip.scripts.OnMouseDown(chip, "LeftButton")
+		vbY = y
+		VB.panel.scripts.OnUpdate(VB.panel)
+		assert(Landing(), "no landing spot while dragging the Custom chip")
+		vbDown = false
+		VB.panel.scripts.OnUpdate(VB.panel)
+		E = VB.editor
+		assert(E and E.shown and VB.catcher.shown and not VB.menu.shown, "no editor, or the menu opened")
+		assert(Landing(), "the landing spot went while the editor is open")
+	end
+	local function Type(box, text)
+		E.boxes[box].text = text
+		E.boxes[box].scripts.OnTextChanged(E.boxes[box])
+	end
+	local function Tick(which, on)
+		E[which].checked = on
+		E[which].scripts.OnClick(E[which])
+	end
+	local function Marked()
+		local ids = {}
+		for _, f in ipairs(allFrames) do
+			if f.edges and f.shown and f.mark and f.mark.shown then ids[#ids + 1] = f.item.itemID end
+			-- The preview's matches each get a gold outline of their own (2026-12-04); nothing else does.
+			if f.markRing then
+				assert(f.markRing[1].shown == (E ~= nil and E.shown and f.mark.shown), "a preview outline out of step with its gold")
+			end
+		end
+		table.sort(ids)
+		return table.concat(ids, " ")
+	end
+	local before = RowIds()
+	OpenEditor(600)
+	assert(E.head.text == "New Custom entry here:" and E.name.checked and not E.tooltip.checked, "the editor's start")
+	assert(not E.add.enabled and E.count.text == "Type in a box to find items." and Marked() == "", "an empty editor")
+	Type("starts", "Use:")
+	assert(E.count.text == "0 items match." and E.add.enabled and Marked() == "", "no name starts with Use:")
+	Tick("tooltip", true)
+	assert(E.count.text == "6 items match." and Marked() == "117 118 858 1251 4540 4541", "Use: in tooltips: " .. Marked())
+	Tick("name", false)
+	Tick("tooltip", false)
+	assert(not E.add.enabled and Marked() == "", "nothing ticked, yet Add or the marks")
+	-- Each way to cancel: nothing added, the marks and the landing spot gone.
+	E.boxes.starts.scripts.OnEscapePressed(E.boxes.starts)
+	assert(not E.shown and not VB.catcher.shown and RowIds() == before and not Landing() and Marked() == "",
+		"Escape didn't cancel the editor")
+	OpenEditor(600)
+	VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+	assert(not E.shown and RowIds() == before, "a click outside didn't cancel the editor")
+	OpenEditor(600)
+	E.scripts.OnMouseDown(E, "RightButton")
+	assert(not E.shown and RowIds() == before, "right-click didn't cancel the editor")
+	OpenEditor(600)
+	E.scripts.OnKeyDown(E, "ESCAPE")
+	assert(not E.shown and DisorderItemManagerSettings.shown, "Escape didn't cancel just the editor")
+	-- Add, with Enter: a new entry at the top, named from its box, and what it matches goes there.
+	OpenEditor(600)
+	Tick("name", false)
+	Tick("tooltip", true)
+	Type("contains", "restores")
+	E.boxes.contains.scripts.OnEnterPressed(E.boxes.contains)
+	assert(not E.shown and RowIds() == "custom:t::restores: " .. before, "the Custom wasn't added at the top: " .. RowIds())
+	assert(Plain(RowById("custom:t::restores:").label.text) == "…restores…", "its name: " .. RowById("custom:t::restores:").label.text)
+	assert(Weight(contents[6]) == 1, "a potion isn't sorted by the Custom")
+	assert(Marked() == "" and sorts == 0, "marks left behind, or a sort")
+	-- The same one again: Add greys out.
+	OpenEditor(600)
+	Tick("name", false)
+	Tick("tooltip", true)
+	Type("contains", "Restores")
+	assert(not E.add.enabled and Plain(E.count.text) == "This one is already in Sort Order.", "a second copy: " .. E.count.text)
+	E.boxes.contains.scripts.OnEnterPressed(E.boxes.contains)
+	assert(E.shown and RowIds() == "custom:t::restores: " .. before, "a Custom added twice")
+	VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+	-- Onto an entry: added to it, with the Add button.
+	OpenEditor(583)
+	assert(E.head.text == "Add a Custom to this entry:", "onto an entry: " .. E.head.text)
+	Type("ends", "leather")
+	Click(E.add)
+	assert(RowIds() == "custom:t::restores: " .. before, "onto an entry made a new one: " .. RowIds())
+	local first = DisorderItemManagerDB.order[1].rules
+	assert(#first == 2 and first[2].kind == "custom" and first[2].key == "n:::leather", "not combined into the entry")
+	-- Undo takes both back.
+	Click(P.undo)
+	Click(P.undo)
+	assert(RowIds() == before, "Undo didn't take the Customs back: " .. RowIds())
+	-- The preview lights and counts only what the Custom would sort where it was dropped (2026-12-04): not an item
+	-- with its own entry, nor one a higher Custom takes.
+	local saved = W.CopyOrder()
+	AddOnTop("item", 118)
+	AddOnTop("custom", "t::restores:")
+	ns.Order.Refresh()
+	OpenEditor(600) -- above both: the item's own entry still wins
+	Tick("tooltip", true)
+	Type("starts", "use:")
+	assert(E.count.text == "5 items match." and Marked() == "117 858 1251 4540 4541", "above: " .. Marked())
+	VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+	assert(Marked() == "", "the preview stayed lit after cancelling")
+	OpenEditor(572) -- below the first entry, the Custom that takes them
+	Tick("tooltip", true)
+	Type("starts", "use:")
+	assert(E.count.text == "0 items match." and Marked() == "", "below a Custom that takes them: " .. Marked())
+	Type("starts", "")
+	assert(E.count.text == "Type in a box to find items." and Marked() == "", "emptied: " .. Marked())
+	VB.catcher.scripts.OnClick(VB.catcher, "LeftButton")
+	W.SetOrder(saved)
+	ns.Order.Refresh()
+	-- Hovering an entry in Sort Order lights its items in Items, in gold (2026-12-04).
+	local cloth = RowById("subclass:7:5")
+	cloth.scripts.OnEnter(cloth)
+	assert(Marked() == "2589 2589 2592", "hovering Trade Goods/Cloth: " .. Marked())
+	-- Its run's outline turns gold (2026-12-04).
+	for _, f in ipairs(allFrames) do
+		if f.edges and f.shown and f.item and f.item.subKey == "7:5" then
+			for k = 1, 4 do
+				if f.edges[k].shown then assert(f.edges[k].color[1] == 1 and f.edges[k].color[2] == 0.82, "a lit run's outline isn't gold") end
+			end
+		end
+	end
+	cloth.scripts.OnLeave(cloth)
+	assert(Marked() == "", "still lit after hovering")
+end
+print("items: the Custom editor OK")
 -- A longer order for the rest of the walkthrough (Start Fresh's old ten groups), written directly.
 local function Rung(...)
 	local rules = {}
@@ -479,8 +632,10 @@ assert(RowIds() == FRESH, "longer order rows: " .. RowIds())
 -- Types left with this order: Food & Drink, Equipment Set and Recipe (everything else has an entry).
 do
 	local left = {}
-	for _, c in ipairs(Chips()) do left[#left + 1] = c.type.rules[1].kind .. ":" .. tostring(c.type.rules[1].key) end
-	assert(table.concat(left, " ") == "subclass:0:5 flag:equipmentSet class:9", "Types left: " .. table.concat(left, " "))
+	for _, c in ipairs(Chips()) do
+		left[#left + 1] = c.custom and "custom" or c.type.rules[1].kind .. ":" .. tostring(c.type.rules[1].key)
+	end
+	assert(table.concat(left, " ") == "subclass:0:5 flag:equipmentSet class:9 custom", "Types left: " .. table.concat(left, " "))
 end
 -- Clicking an entry does nothing now (selection went with the outlines and the Sort X as column).
 assert(not RowById("class:7").scripts.OnClick, "entries still take clicks")
@@ -728,7 +883,7 @@ local h = W.History()
 assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" and h[2].keepOut.subclasses["7:5"],
 	"Reset didn't save the rules first and add a Created entry")
 assert(RowIds() == "gap", "Reset didn't leave just Free Space: " .. RowIds())
-assert(#Chips() == 14, "Types didn't come back after Reset: " .. #Chips())
+assert(#Chips() == 15, "Types didn't come back after Reset: " .. #Chips())
 assert(Plain(StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text) == "Reset? Your rules are saved to History, then "
 	.. "cleared, the Held out list too, leaving just Free Space.", "confirmation: " .. StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text)
 assert(not (ns.lastPrint and Plain(ns.lastPrint):find("Combined")), "a notice although Combined Backpack was already on")
@@ -978,12 +1133,13 @@ HoldDrag(HoldSlot(2770), "list")
 MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
 assert(HoldLabels() == "Trade Goods/Cloth|item2770", "groups/parts first, then items: " .. HoldLabels())
 assert(HoldSlots()[4].item.itemID == 2770 and HoldSlots()[4].tint.color[1] == VB.GREY[1], "a held-out item isn't grey")
--- Hovering an entry brightens its run.
+-- Hovering an entry lights its run: gold over its items (2026-12-04), the rest not.
 local cloth = HoldRows()[1]
-local dim = HoldSlots()[1].tint.color[4]
+assert(not HoldSlots()[1].mark.shown, "lit before hovering")
 cloth.scripts.OnEnter(cloth)
-assert(HoldSlots()[1].tint.color[4] > dim, "hovering an entry didn't brighten its run")
+assert(HoldSlots()[1].mark.shown and not HoldSlots()[4].mark.shown, "hovering an entry didn't light just its run")
 cloth.scripts.OnLeave(cloth)
+assert(not HoldSlots()[1].mark.shown, "still lit after hovering")
 -- Dragging an entry: let go off Items does nothing; onto Items lets it go.
 HoldDrag(cloth, "nowhere")
 assert(ns.Bags.KeepOutRule("subclass", "7:5"), "letting go off Items let it go")

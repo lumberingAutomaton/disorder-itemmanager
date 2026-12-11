@@ -11,7 +11,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
 local Changed, FormatNumber = UI.Changed, UI.FormatNumber
-local ItemLabel, ClassLabel, SubclassLabel, KeepOutLabel = UI.ItemLabel, UI.ClassLabel, UI.SubclassLabel, UI.KeepOutLabel
+local ItemLabel, KeepOutLabel = UI.ItemLabel, UI.KeepOutLabel
 
 -- History: Created and Snapshot entries (Rules.lua), the pinned one first. Each row: Pin / Unpin on the left
 -- (far from x), Load and x on the right. x greys the row with Undo; the entry goes for good when the window
@@ -33,9 +33,7 @@ local function VersionTooltip(entry)
 			lines[#lines + 1] = "|cffffb040---- " .. L("LootGap") .. " ----|r"
 		else
 			for _, r in ipairs(e.rules) do
-				lines[#lines + 1] = r.kind == "default" and "Not ordered yet" or r.kind == "item" and ItemLabel(r.key)
-					or r.kind == "flag" and ns.Rules.FlagLabel(r.key) or r.kind == "subclass" and SubclassLabel(r.key)
-					or ClassLabel(r.key)
+				lines[#lines + 1] = r.kind == "default" and "Not ordered yet" or (Settings.RuleLabel(r.kind, r.key))
 			end
 		end
 	end

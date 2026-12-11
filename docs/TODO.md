@@ -61,14 +61,16 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   waits: the entry would need its parts as rows.
 - **Undo and Redo** for the whole window (built 2026-12-03, to try in game; NOTES.md has how it works): Undo and
   Redo in the header, cleared when the window closes.
-- **Custom: text rules** (planned with the user, 2026-12-03; not built). Replaces the name-pattern idea and the Buff
+- **Custom: text rules** (planned with the user, 2026-12-03; the matching and the editor built 2026-12-04, to try
+  in game, NOTES.md has how they work; Edit and the ready-made chips not built). Replaces the name-pattern idea and the Buff
   food / Drink flags below.
   - A **Custom** chip in Types. Dragged into Sort Order (between entries or onto one), it opens a small editor beside
     the pointer instead of the one-choice menu: "Look in [x] Name [ ] Tooltip", then **starts with**, **contains**,
     **ends with** (one box each), "N items match", Add. Escape, right-click or a click outside cancel, as the menu.
   - Matching: case-insensitive plain text, no syntax for players. Every box filled in must match (so "starts with
     Heavy" + "ends with Leather" narrows). Name and Tooltip both ticked: either may match. Tooltip means every line
-    under the name (Use:, Equip:, flavour text, requirements); starts/ends apply per line, a match on any line counts.
+    under the name (Use:, Equip:, flavour text, requirements); starts/ends apply per line, and each box may match
+    on a different line (user, 2026-12-04).
   - "Or" comes from combining: two Customs in one entry (`^thing|other$` is "starts with thing" combined with "ends
     with other"). `*` isn't offered; "contains" + "ends with" covers most of it. A raw pattern box (`^a|b$`, `*`) only
     as a debug-addon tool, if the editor turns out to miss something.
@@ -101,8 +103,24 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
     data when it isn't cached, read that item again on the event. The ready-made Customs' wording misses some
     items: Student Fodder says "Eat a handful..." (spell "Trail Snack"), alcohol says "A typical alcoholic
     beverage." (spells "Standard Alcohol", "Strong Alcohol"); the user's call whether those count, later. The
-    probe is done; Custom is next, the matching first (agreed with the user, 2026-12-04), then the editor, then
-    the chips.
+    probe is done.
+  - **The matching** (built 2026-12-04, Custom.lua). Each box filled in must match some line, not necessarily the same one (user, 2026-12-04: "if any line
+    starts with X and any line ends with Y, it's a match").
+  - **The editor** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has how it
+    works). Not in it yet, each its own step after trying it: right-click, Edit on a Custom entry; the ready-made
+    Well Fed, Food and Drink chips. Tried in game 2026-12-04: a Well Fed Custom ("…well fed…") works and looks
+    good (user), and the "…" shows in the game's font. After trying it (user, 2026-12-04): the preview counts only what
+    the Custom would sort where it's dropped, and lit slots are gold over the slot (also a hovered entry's), the
+    locked red softer; built, to see in game. Still to tune: the gold's strength, the editor's layout and where
+    it opens. Committed 2026-12-10, after days of use.
+  - **Which Custom wins an item two match: open** (user, 2026-12-04, thinking it over). The higher entry wins now,
+    so the list's order does two jobs, where items sit and which Custom wins, and the second isn't visible: the
+    user made Well Fed, Food and Drink, dragged Well Fed under Food and Drink to put buff food at the bottom, and it
+    didn't follow ("I suspect a user would do the same thing"). The user: "we need ranking, but it could be
+    simpler, like high, medium, low". Discussed: (1) the narrower Custom wins, by how many of your items each
+    matches, the higher entry on a tie (Claude's lean, with a tooltip line on a Custom that loses items to
+    another); (2) a rank per Custom, set on its row (the user's idea; high/medium/low would be the simple form);
+    (3) an Except box in the editor, so Customs needn't overlap. Not decided.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
 - **Hold out as its own tab** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has
@@ -112,8 +130,8 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
   scroll (a full reagent bag plus reagents in the normal bags could outgrow the box); the README still describes
   the old Options list and the Alt+right-click popup (help text and README at the end, user). The Ordering page's
   spare width is no longer kept for profession bags.
-- **Locked items** in the Items pane (built 2026-12-03, to try in game): a red tint and a tooltip line, for
-  everyone; the debug addon's overlay on the real bags is gone.
+- **Locked items** in the Items pane (built 2026-12-03; seen working in game 2026-12-04, user's screenshot at a
+  vendor): a red tint and a tooltip line, for everyone; the debug addon's overlay on the real bags is gone.
 - **The first run and Reset** clear to just Free Space (built 2026-12-02 with the strips); the Combined Backpack still
   turns on. `Rules.DefaultOrder` is unused now (a preset, later, if anything; step 4).
 - **The click-through test** (dev/setup_check.lua) loads VirtualBag.lua (done 2026-12-02): the Types chips, drag then the
@@ -156,6 +174,37 @@ branch too (2026-12-02: its step 2 changes need the redesigned Item Manager); it
 time.
 
 ## To confirm in game
+
+### Custom: the test list
+
+**Next session starts here.** Custom (matching, editor, preview, gold and red outlines) is built, checked and committed
+(2026-12-10).
+The user, 2026-12-10, after days of use: "pretty good". None of the tests below is reported done yet.
+Still open: which Custom wins an item two match (step 3 above).
+
+Most likely to show a problem first:
+
+- [ ] **Cold start.** Quit the game fully, relaunch, open the bags at once with a `…well fed…` Custom. Some items'
+  "Use:" text loads late, different ones each login. Items should show every buff food in that entry within a
+  second or two, and the next sort should place it. A buff food still in another entry after that is a bug.
+- [ ] **Text only one copy of an item has.** Tooltips are read by item ID, so these probably match nothing; does the
+  user mind? (Reading the bag copy's tooltip would fix it, at more cost.)
+  - A random suffix: Name, ends with `of the Monkey`.
+  - Tooltip, contains `Soulbound` (the general tooltip says "Binds when picked up").
+  - Durability, charges, enchants.
+- [ ] **A colon or percent sign.** Tooltip, starts with `Use:`; then something with a `%`. The entry's name is right, and
+  it still works after a /reload (both characters are escaped in the saved key).
+- [ ] **Boxes on different lines.** Tooltip, starts with `Requires`, ends with `25`: level 25 items. Then starts with
+  `Use:`, ends with `Level 25`: items with both lines.
+- [ ] **The preview's count.** The gold slots match "N items match."; after Add, exactly those items are in the
+  entry. Again just below a Custom that overlaps it: the count falls.
+- [ ] **Locked items.** A Custom matching a locked item: red outline inside, gold outside, and a sort leaves it alone.
+- [ ] **Ways in and out.** Drop a Custom onto an entry (combines); put one below Free Space; Undo and Redo, and
+  History's names; cancel with Escape (the bags and window stay open) and with right-click; a duplicate in other
+  capitals greys out Add.
+- [ ] **Speed.** Full bags and about five Customs: no hitch on the first open after a /reload, or on looting.
+
+### Everything else
 
 - **Lanes stress test:** fast changes while a sort runs, with the bags open; then look in the trace for "gave up on
   swap: stuck". 6 lanes, one per frame, has looked solid in everyday play.

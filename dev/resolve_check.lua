@@ -1,14 +1,22 @@
 -- Check that Rules.Resolve (fast) always agrees with Rules.Explain (full) on random items, over random
--- orders: random entries (some with two rules), in random order, the Empty Space anywhere.
+-- orders: random entries (some with two rules), in random order, the Empty Space anywhere. Customs among them, on
+-- names "item<ID>" and a tooltip line "<ID mod 3>".
 Enum = { ItemQuality = { Poor = 0 } }
 DisorderItemManagerDB = {}
+C_Item = {}
+C_TooltipInfo = { GetItemByID = function(id)
+	return { lines = { { leftText = "item" .. id }, { leftText = "line " .. id % 3 } } }
+end }
 local ns = {}
+assert(loadfile("Custom.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Rules.lua"))("Disorder_ItemManager", ns)
 local W = ns.Rules
 W.Init()
 math.randomseed(7)
 local POOL = {
 	{ kind = "item", key = 6948 }, { kind = "item", key = 7 }, { kind = "item", key = 42 },
+	{ kind = "custom", key = "n:item1::" }, { kind = "custom", key = "n:::5" }, { kind = "custom", key = "t::line 2:" },
+	{ kind = "custom", key = "nt::1:" },
 	{ kind = "flag", key = "equipmentSet" }, { kind = "flag", key = "quest" }, { kind = "flag", key = "gray" },
 	{ kind = "flag", key = "unboundGear" },
 	{ kind = "subclass", key = "0:1" }, { kind = "subclass", key = "2:0" }, { kind = "subclass", key = "4:2" },

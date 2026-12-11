@@ -6,6 +6,7 @@
 -- Drag an item or a chip onto Sort Order: while dragging, Sort Order shows where it would land; letting go there opens
 -- a menu beside the pointer of the ways to add it that would move it (a type: one, itself), most specific first, and a
 -- click on one adds it (user, 2026-12-02: drop, then choose; it replaced zones that opened after a rest mid-drag).
+-- The Custom chip, last in Types and always there, opens the Custom editor where it lands instead (2026-12-04).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -31,9 +32,42 @@ local REACH = 3
 local EMPTY_SLOT = "Interface\\PaperDoll\\UI-Backpack-EmptySlot"
 local EMPTY_COLOUR, EMPTY_ALPHA = { 0.647, 0.580, 0.498, 0.498 }, 0.498
 local EDGE_W = 2         -- an outline's thickness
+local GOLD = { 1, 0.82, 0 } -- lit: a hovered entry's items, the Custom editor's preview
+local LOCK_RED = { 0.85, 0.3, 0.3 } -- a locked item (user, 2026-12-04: softer than at first, "GREAT, but super red")
+
+-- An outline round one slot: four bars EDGE_W thick, their outer edge `out` pixels outside the slot (0: just inside its
+-- edge). Shown and hidden as one.
+local function Ring(s, sublevel, out, c)
+	local ring = {}
+	for k = 1, 4 do
+		local t = s:CreateTexture(nil, "OVERLAY", nil, sublevel)
+		t:SetColorTexture(c[1], c[2], c[3], 1)
+		t:Hide()
+		ring[k] = t
+	end
+	ring[1]:SetPoint("TOPLEFT", -out, out)
+	ring[1]:SetPoint("TOPRIGHT", out, out)
+	ring[1]:SetHeight(EDGE_W)
+	ring[2]:SetPoint("TOPRIGHT", out, out)
+	ring[2]:SetPoint("BOTTOMRIGHT", out, -out)
+	ring[2]:SetWidth(EDGE_W)
+	ring[3]:SetPoint("BOTTOMLEFT", -out, -out)
+	ring[3]:SetPoint("BOTTOMRIGHT", out, -out)
+	ring[3]:SetHeight(EDGE_W)
+	ring[4]:SetPoint("TOPLEFT", -out, out)
+	ring[4]:SetPoint("BOTTOMLEFT", -out, -out)
+	ring[4]:SetWidth(EDGE_W)
+	return ring
+end
+
+local function ShowRing(ring, on)
+	for k = 1, 4 do
+		ring[k]:SetShown(on)
+	end
+end
 local SAND = { 0.78, 0.66, 0.43 }
 local GREY = { 0.72, 0.72, 0.72 }
-local KIND = { item = "this item", flag = "flag", subclass = "group/part", class = "group" }
+local KIND = { item = "this item", custom = "custom", flag = "flag", subclass = "group/part", class = "group" }
 local TYPES_GAP = 14 -- above the Types heading
 local CHIP_H, CHIP_PAD, CHIP_GAP = 22, 8, 6 -- a Types chip's height, its text's inset, the space between chips
 local GRIP_W = 10 -- the grip dots at a chip's left, with their space before the text
@@ -58,11 +92,12 @@ local TYPES = {
 	{ rules = { { kind = "flag", key = "gray" } } },                               -- Gray Quality
 }
 
-local panel, grid, ghost, menu, catcher
+local panel, grid, ghost, menu, catcher, editor
+local previewKey -- the Custom being typed in the editor: Items marks what it matches
 local slots = {}
 local typesHead, typesBox -- the Types heading and the frame its chips flow in
 local chips = {}
-local hot   -- the list entry under the mouse (its position): its run brightens
+local hot   -- the list entry under the mouse (its position): its run is lit
 local drag  -- an item or a type being dragged: { item or type, opts, icon or label, what, x, y, started }
 
 local function Trace(...)
@@ -162,7 +197,8 @@ end
 -- Adding a choice where it was dropped: a new entry between entries (after `at` entries), or into an entry. A choice is
 -- one rule, or for a type the rules its entry holds (`rules`). A choice that `moves` is an entry dragged onto another
 -- (combining, user 2026-12-03): its rules leave their own entry, in the same change.
-local function Add(target, choice, item)
+-- The order with the choice added (nil if the target can't take it); Add writes it, the Custom editor's preview tries it.
+local function WithAdded(target, choice)
 	local list = ns.Rules.CopyOrder()
 	local rules = {}
 	for _, r in ipairs(choice.rules or { choice }) do
@@ -170,7 +206,7 @@ local function Add(target, choice, item)
 	end
 	local into = target.type == "onto" and list[target.pos]
 	if target.type ~= "gap" and not (into and into.rules) then
-		return
+		return nil
 	end
 	if choice.moves then
 		local moving = {}
@@ -197,6 +233,14 @@ local function Add(target, choice, item)
 		end
 	else
 		table.insert(list, target.at + 1, { rules = rules })
+	end
+	return list
+end
+
+local function Add(target, choice, item)
+	local list = WithAdded(target, choice)
+	if not list then
+		return
 	end
 	if choice.kind == "item" and item then
 		ns.Rules.RememberName(choice.key, item.name)
@@ -228,11 +272,21 @@ local function GridSlot(pool, parent, i, enter, leave, down)
 	s.count = s:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 	s.count:SetPoint("BOTTOMRIGHT", -5, 2)
 	-- An item the game has locked (in use, being moved, held by a trade or the mail): red over the slot (user, 2026-12-03,
-	-- for everyone; it was the debug addon's, on the real bags).
+	-- for everyone; it was the debug addon's, on the real bags), and a red outline just inside its edge (user, 2026-12-04).
 	s.lock = s:CreateTexture(nil, "OVERLAY", nil, 2)
 	s.lock:SetAllPoints()
-	s.lock:SetColorTexture(1, 0.1, 0.1, 0.45)
+	s.lock:SetColorTexture(LOCK_RED[1], LOCK_RED[2], LOCK_RED[3], 0.3)
 	s.lock:Hide()
+	s.lockRing = Ring(s, 4, 0, LOCK_RED)
+	-- Lit (user, 2026-12-04, for a hovered entry's items and the Custom editor's preview): a see-through gold over the
+	-- slot; a brighter tint was too hard to see.
+	s.mark = s:CreateTexture(nil, "OVERLAY", nil, 3)
+	s.mark:SetAllPoints()
+	s.mark:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.35)
+	s.mark:Hide()
+	-- A lit item on its own (the preview's matches are scattered) gets a gold outline where a run's would be; a hovered
+	-- entry's run gets its run outline in gold instead (Paint).
+	s.markRing = Ring(s, 5, EDGE_W, GOLD)
 	-- The outline: top, right, bottom, left, at the tint's edge; shown where the next slot is another group (Refresh).
 	s.edges = {}
 	for k = 1, 4 do
@@ -256,7 +310,8 @@ VB.NewSlot = GridSlot
 VB.SLOT, VB.GAP, VB.COLS = SLOT, GAP, COLS
 
 -- Lay out and draw slots 1..n of a grid, COLS across, after `lead` empty cells. cells[p]: { item, group (a run is
--- neighbours with the same group), colour, alpha (its tint's), bright (its run lit), bagIcon (an empty slot's art) }.
+-- neighbours with the same group), colour, alpha (its tint's), bright (its run lit: gold over it), bagIcon (an empty
+-- slot's art) }.
 -- slotOf(p) gives slot p. Shared with Profession Bags (HoldOut.lua).
 local function Paint(slotOf, n, cells, lead)
 	for p = 1, n do
@@ -277,7 +332,10 @@ local function Paint(slotOf, n, cells, lead)
 		s.base:SetAlpha(bagIcon and EMPTY_ALPHA or 1)
 		s:Show()
 		s.icon:SetShown(item ~= nil)
-		s.lock:SetShown(item ~= nil and item.isLocked == true)
+		local locked = item ~= nil and item.isLocked == true
+		s.lock:SetShown(locked)
+		ShowRing(s.lockRing, locked)
+		ShowRing(s.markRing, false)
 		s.count:SetText("")
 		if item then
 			s.icon:SetTexture(C_Item.GetItemIconByID(item.itemID))
@@ -285,7 +343,8 @@ local function Paint(slotOf, n, cells, lead)
 				s.count:SetText(item.count)
 			end
 		end
-		s.tint:SetColorTexture(c[1], c[2], c[3], bright and d.alpha * 2.2 or d.alpha)
+		s.mark:SetShown(bright == true)
+		s.tint:SetColorTexture(c[1], c[2], c[3], d.alpha)
 		local col = cell % COLS
 		local function Same(q)
 			return q >= 1 and q <= n and cells[q].group == grp
@@ -334,7 +393,11 @@ local function Paint(slotOf, n, cells, lead)
 		e[4]:SetPoint("TOPLEFT", -left, EndV(top, -1, -1))
 		e[4]:SetPoint("BOTTOMLEFT", -left, -EndV(bottom, 1, -1))
 		for k = 1, 4 do
-			e[k]:SetColorTexture(c[1], c[2], c[3], bright and 1 or 0.8)
+			if bright then
+				e[k]:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 1) -- lit: the run's outline in gold (user, 2026-12-04)
+			else
+				e[k]:SetColorTexture(c[1], c[2], c[3], 0.8)
+			end
 			e[k]:SetShown(edge[k])
 		end
 	end
@@ -402,33 +465,66 @@ local function Chip(i)
 	return c
 end
 
--- The chips for the types not in the order yet; with none, the heading hides too.
+-- The chips for the types not in the order yet, then Custom, which is always there: a player makes as many as they like.
 local function RefreshTypes(byRule)
 	local x, y, n, maxW = 0, 0, 0, typesBox:GetWidth()
+	local function Place(text, t)
+		n = n + 1
+		local c = Chip(n)
+		c.type, c.custom = t, t == nil
+		c.label:SetText(text)
+		local w = math.ceil(c.label:GetStringWidth()) + CHIP_PAD * 2 + GRIP_W
+		if x > 0 and x + w > maxW then
+			x, y = 0, y + CHIP_H + CHIP_GAP
+		end
+		c:SetWidth(w)
+		c:ClearAllPoints()
+		c:SetPoint("TOPLEFT", x, -y)
+		c:Show()
+		x = x + w + CHIP_GAP
+	end
 	for _, t in ipairs(TYPES) do
 		if not byRule[RuleKey(t.rules[1].kind, t.rules[1].key)] then
-			n = n + 1
-			local c = Chip(n)
-			c.type = t
-			c.label:SetText(TypeLabel(t))
-			local w = math.ceil(c.label:GetStringWidth()) + CHIP_PAD * 2 + GRIP_W
-			if x > 0 and x + w > maxW then
-				x, y = 0, y + CHIP_H + CHIP_GAP
-			end
-			c:SetWidth(w)
-			c:ClearAllPoints()
-			c:SetPoint("TOPLEFT", x, -y)
-			c:Show()
-			x = x + w + CHIP_GAP
+			Place(TypeLabel(t), t)
 		end
 	end
+	Place(L("CustomRule"))
 	for i = n + 1, #chips do
 		chips[i]:Hide()
-		chips[i].type = nil
+		chips[i].type, chips[i].custom = nil, nil
 	end
-	typesHead:SetShown(n > 0)
-	typesBox:SetShown(n > 0)
 	typesBox:SetHeight(y + CHIP_H)
+end
+
+-- While the Custom editor is open: lights the items the Custom being typed would sort if it were added where it was
+-- dropped, and returns how many (user, 2026-12-04: an item a higher entry sorts isn't its, so it isn't lit or counted).
+local function MarkMatches()
+	if not previewKey then
+		if editor and editor:IsShown() then -- the boxes emptied: nothing lit
+			for _, s in ipairs(slots) do
+				s.mark:Hide()
+				ShowRing(s.markRing, false)
+			end
+		end
+		return 0
+	end
+	local list = WithAdded(editor.target, { kind = "custom", key = previewKey })
+	local count = 0
+	ns.Rules.TryOrder(list or ns.Rules.CopyOrder(), function()
+		for _, s in ipairs(slots) do
+			local on = false
+			if list and s:IsShown() and s.item then
+				local levels, winner = ns.Rules.Explain(s.item)
+				on = levels[winner].kind == "custom" and levels[winner].key == previewKey
+			end
+			s.mark:SetShown(on)
+			ShowRing(s.markRing, on)
+			if on then
+				count = count + 1
+			end
+		end
+	end)
+	return count
 end
 
 function VB.Refresh()
@@ -465,9 +561,10 @@ function VB.Refresh()
 	end
 	grid:SetHeight(math.max(1, math.ceil(n / COLS)) * (SLOT + GAP) - GAP)
 	RefreshTypes(byRule)
+	MarkMatches()
 end
 
--- The list's entry under the mouse (its position, or nil): its run brightens.
+-- The list's entry under the mouse (its position, or nil): its run is lit.
 function VB.SetHot(position)
 	if hot ~= position then
 		hot = position
@@ -480,6 +577,13 @@ function SlotEnter(self)
 		return
 	end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+	if self.custom then
+		GameTooltip_SetTitle(GameTooltip, L("CustomRule"))
+		GameTooltip_AddNormalLine(GameTooltip, "Items whose name or tooltip has the words you type.")
+		GameTooltip_AddInstructionLine(GameTooltip, "Drag onto " .. L("OrderList") .. ", then type what to look for.")
+		GameTooltip:Show()
+		return
+	end
 	if self.type then
 		GameTooltip_SetTitle(GameTooltip, TypeLabel(self.type))
 		GameTooltip_AddInstructionLine(GameTooltip, "Drag onto " .. L("OrderList") .. " to give it a place.")
@@ -580,6 +684,14 @@ end
 VB.GhostShow, VB.GhostMove, VB.GhostHide = GhostShow, GhostMove, GhostHide -- for Profession Bags (HoldOut.lua)
 
 local function CloseMenu()
+	if editor and editor:IsShown() then
+		previewKey = nil
+		for _, box in pairs(editor.boxes) do
+			box:ClearFocus() -- typing never stays caught in a hidden box
+		end
+		editor:Hide()
+		VB.Refresh() -- the preview's gold goes
+	end
 	if menu then
 		local onClose = menu.pending and menu.pending.target.onClose
 		menu:Hide()
@@ -711,7 +823,7 @@ local function ShowMenu(t, opts, item)
 	Trace("menu open", t.type, t.at or t.pos, table.concat(names, " "))
 end
 
-local Drop
+local Drop, ShowEditor
 
 local function DragUpdate()
 	if not IsMouseButtonDown("LeftButton") then
@@ -747,6 +859,11 @@ function Drop()
 		Trace("dropped off the list")
 		return
 	end
+	if d.isCustom then
+		ns.Order.ShowTarget(t) -- stays shown while the editor is open
+		ShowEditor(t)
+		return
+	end
 	if d.isType and t.type == "gap" then
 		-- A type between entries goes straight in: its one choice needs no asking (user, 2026-12-02). Onto an entry,
 		-- combining, it still asks.
@@ -760,14 +877,16 @@ function Drop()
 end
 
 function SlotDown(self, button)
-	if button ~= "LeftButton" or not (self.item or self.type) or drag or InCombatLockdown() then
+	if button ~= "LeftButton" or not (self.item or self.type or self.custom) or drag or InCombatLockdown() then
 		return
 	end
-	if menu and menu:IsShown() then
+	if (menu and menu:IsShown()) or (editor and editor:IsShown()) then
 		return
 	end
 	local x, y = GetCursorPosition()
-	if self.type then
+	if self.custom then
+		drag = { isCustom = true, label = L("CustomRule"), what = "custom", x = x, y = y }
+	elseif self.type then
 		-- A type: one choice, itself (user, 2026-12-02: the same gesture as an item, for consistency).
 		local _, byRule = Groups()
 		drag = { isType = true, opts = { TypeChoice(self.type, byRule) }, label = TypeLabel(self.type),
@@ -822,6 +941,176 @@ function VB.ShowChoices(head, choices, onClose)
 		return
 	end
 	ShowMenu({ type = "choices", head = head, onClose = onClose }, choices)
+end
+
+-- The Custom editor ------------------------------------------------------------------------------------------------
+-- The Custom chip let go on Sort Order (user, 2026-12-03): a small editor beside the pointer, in place of the menu.
+-- Look in Name and/or Tooltip; starts with, contains, ends with; how many items match, lit in Items while typing; Add.
+-- Cancelled as the menu is: a click outside (the same catcher), right-click on it, or Escape.
+local EDITOR_W, EDITOR_LABEL_W, EDITOR_BOX_W, EDITOR_ROW = 300, 84, 186, 26
+local EDITOR_BOXES = { { "starts", "Starts with" }, { "contains", "Contains" }, { "ends", "Ends with" } }
+
+-- The Custom the editor describes now: its key, or nil when no box or no tick is filled in.
+local function EditorKey()
+	local spec = { name = editor.name:GetChecked(), tooltip = editor.tooltip:GetChecked() }
+	for _, b in ipairs(EDITOR_BOXES) do
+		spec[b[1]] = editor.boxes[b[1]]:GetText()
+	end
+	local key = ns.Custom.Key(spec)
+	return ns.Custom.Parse(key) and key or nil
+end
+
+-- Is a Custom that matches the same items already in the order? Case doesn't count: matching ignores it.
+local function CustomTaken(key)
+	for _, e in ipairs(ns.Rules.CopyOrder()) do
+		for _, r in ipairs(e.rules or {}) do
+			if r.kind == "custom" and r.key:lower() == key:lower() then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- After every keystroke and tick: what matches, lit in Items and counted; Add only for a new Custom.
+local function EditorUpdate()
+	local key = EditorKey()
+	local taken = key ~= nil and CustomTaken(key)
+	previewKey = key
+	local count = MarkMatches()
+	if not key then
+		editor.count:SetText("Type in a box to find items.")
+	elseif taken then
+		editor.count:SetText("This one is already in " .. N("OrderList") .. ".")
+	else
+		editor.count:SetText(count == 1 and "1 item matches." or (count .. " items match."))
+	end
+	editor.add:SetEnabled(key ~= nil and not taken)
+end
+
+local function EditorAdd()
+	local key = editor.add:IsEnabled() and EditorKey()
+	local t = editor.target
+	if not key or not t then
+		return
+	end
+	CloseMenu()
+	Trace("custom added", key, t.type, t.at or t.pos)
+	Add(t, { kind = "custom", key = key })
+end
+
+local function BuildEditor()
+	if not menu then
+		BuildMenu() -- for its catcher
+	end
+	editor = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+	editor:SetFrameStrata("DIALOG")
+	editor:SetFrameLevel(catcher:GetFrameLevel() + 10)
+	editor:SetClampedToScreen(true)
+	editor:EnableMouse(true) -- a click on it isn't a click outside
+	editor:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+		tile = true, tileSize = 16, edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+	editor:SetBackdropColor(0.09, 0.08, 0.05, 1)
+	editor:SetBackdropBorderColor(1, 0.82, 0, 1)
+	editor.head = editor:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	editor.head:SetPoint("TOPLEFT", 10, -8)
+	local function Label(text, y)
+		local fs = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		fs:SetPoint("TOPLEFT", 10, y)
+		fs:SetSize(EDITOR_LABEL_W, 20)
+		fs:SetJustifyH("LEFT")
+		fs:SetText(text)
+		return fs
+	end
+	-- Look in: Name, Tooltip.
+	local y = -26
+	Label("Look in", y - 2)
+	local function Tick(text, x)
+		local check = CreateFrame("CheckButton", nil, editor, "UICheckButtonTemplate")
+		check:SetSize(24, 24)
+		check:SetPoint("TOPLEFT", 10 + EDITOR_LABEL_W + x, y)
+		check:SetScript("OnClick", EditorUpdate)
+		check.label = editor:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		check.label:SetPoint("LEFT", check, "RIGHT", 2, 0)
+		check.label:SetText(text)
+		return check
+	end
+	editor.name = Tick("Name", -4)
+	editor.tooltip = Tick("Tooltip", 82)
+	-- The three boxes; Tab goes to the next, Enter adds, Escape cancels.
+	editor.boxes = {}
+	local order = {}
+	for i, b in ipairs(EDITOR_BOXES) do
+		y = y - EDITOR_ROW - (i == 1 and 4 or 0)
+		Label(b[2], y)
+		local box = CreateFrame("EditBox", nil, editor, "InputBoxTemplate")
+		box:SetSize(EDITOR_BOX_W, 20)
+		box:SetPoint("TOPLEFT", 10 + EDITOR_LABEL_W + 6, y) -- the template's left edge sits a few pixels out
+		box:SetAutoFocus(false)
+		box:SetMaxLetters(50)
+		box:SetScript("OnTextChanged", EditorUpdate)
+		box:SetScript("OnEnterPressed", EditorAdd)
+		box:SetScript("OnEscapePressed", Cancel)
+		box:SetScript("OnTabPressed", function()
+			order[i % #order + 1]:SetFocus()
+		end)
+		editor.boxes[b[1]] = box
+		order[i] = box
+	end
+	editor.first = order[1]
+	y = y - EDITOR_ROW - 4
+	editor.count = editor:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	editor.count:SetPoint("TOPLEFT", 10, y - 4)
+	editor.count:SetWidth(EDITOR_W - 20 - 90)
+	editor.count:SetJustifyH("LEFT")
+	editor.add = CreateFrame("Button", nil, editor, "UIPanelButtonTemplate")
+	editor.add:SetSize(80, 22)
+	editor.add:SetPoint("TOPRIGHT", -10, y)
+	editor.add:SetText(L("AddCustom"))
+	editor.add:SetScript("OnClick", EditorAdd)
+	editor:SetSize(EDITOR_W, -y + 22 + 10)
+	-- Right-click on the editor, or Escape with no box being typed in, cancels; Escape stops here, so WoW's own Escape
+	-- doesn't close the Disorder window too.
+	editor:SetScript("OnMouseDown", function(_, button)
+		if button == "RightButton" then
+			Cancel()
+		end
+	end)
+	editor:EnableKeyboard(true)
+	editor:SetScript("OnKeyDown", function(self, key)
+		if key == "ESCAPE" then
+			self:SetPropagateKeyboardInput(false)
+			Cancel()
+		else
+			self:SetPropagateKeyboardInput(true)
+		end
+	end)
+	editor:Hide()
+	VB.editor = editor -- for dev/setup_check.lua
+end
+
+-- The editor for a Custom let go on `t`: empty, Name ticked, beside the pointer, the first box ready to type in.
+function ShowEditor(t)
+	if not editor then
+		BuildEditor()
+	end
+	editor.target = t
+	editor.head:SetText(t.type == "onto" and "Add a " .. L("CustomRule") .. " to this entry:"
+		or "New " .. L("CustomRule") .. " entry here:")
+	editor.name:SetChecked(true)
+	editor.tooltip:SetChecked(false)
+	for _, box in pairs(editor.boxes) do
+		box:SetText("")
+	end
+	local x, cy = GetCursorPosition()
+	local scale = UIParent:GetEffectiveScale()
+	editor:ClearAllPoints()
+	editor:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x / scale + 6, cy / scale + 32)
+	catcher:Show()
+	editor:Show()
+	editor.first:SetFocus()
+	EditorUpdate()
+	Trace("custom editor open", t.type, t.at or t.pos)
 end
 
 -- The game reports every lock and unlock: redraw Items on the next frame (once, however many arrive), while it shows.

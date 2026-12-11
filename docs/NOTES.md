@@ -20,6 +20,30 @@ Ordering ever (`laidOut`) turn on Blizzard's Combined Backpack, with a notice be
 just Free Space and builds the list from Items (user, 2026-12-02; until then both laid out `DefaultOrder`, now
 unused).
 
+**Custom rules** (Custom.lua, 2026-12-04). A rule kind
+"custom" whose key is the boxes and ticks as text: `<where>:<starts>:<contains>:<ends>`, where `n`, `t` or `nt`
+(name, tooltip, either), `%` and `:` in the text written `%25` and `%3A` ("t::well fed:"). Named from the boxes:
+"Heavy…Leather", "…Potion", "…well fed…". Matching is case-insensitive plain text; the name is one line, the
+tooltip every line under it, each cleaned (colour, texture, atlas and grammar codes out, trimmed); a Custom matches
+when every box filled in matches some line of those looked in, not necessarily the same one (user, 2026-12-04). It ranks just under single items: Resolve and Explain try the Customs in the
+order, top entry first (`index.customs`), before the flags. Tooltips come from `C_TooltipInfo.GetItemByID`, read
+the first time a Custom asks about an item, kept in memory for the session; each Custom's answer per item is
+remembered. An item the game hasn't loaded matches nothing and is asked for (ITEM_DATA_LOAD_RESULT; a failed load
+isn't asked again); an item whose use spell's text isn't cached is read without its "Use:" line and the spell is
+asked for (SPELL_DATA_LOAD_RESULT). Either arriving forgets that item's answers and redraws Items once, on the next
+frame (`Custom.OnArrived`); nothing sorts for it, the next sort uses the new answer. With no Custom in the order,
+no tooltip is read.
+- **The Custom editor** (VirtualBag.lua, 2026-12-04): the **Custom** chip, last in Types and always shown, drags like
+  a type; let go on Sort Order (between entries or onto one) it opens the editor beside the pointer instead of the
+  menu, the landing spot kept shown: Look in Name (ticked) and Tooltip, then Starts with, Contains, Ends with (Tab
+  moves between them, 50 letters each). Every keystroke and tick lights in Items, and counts, the items it
+  would sort if added where it was dropped: tried on the order with it added (`WithAdded`, `Rules.TryOrder`, no
+  Undo step), so an item with its own entry or taken by a higher Custom isn't lit (user, 2026-12-04: counting those
+  was misleading). `previewKey`, `MarkMatches`, kept through redraws; Add is greyed with no box or no tick filled
+  in, or when the order has a Custom with the same key, case ignored. Add or Enter adds it as a type is added
+  (`Add`: a new entry, or into the entry); Escape, right-click on it, or a click outside (the menu's catcher)
+  cancel, and Escape stops there. Closing the window closes it (`CloseMenu`).
+
 **History** (Rules.lua, History.lua). Saves of the rules (the order and keep-out; no settings) in `orderHistory`,
 newest first. Created (Reset) or Snapshot (at logout, before Load and Reset, and a login safety net),
 only when no save already holds the rules in use. One pinned save; the newest 20 others kept; x marks a save
@@ -119,7 +143,7 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   Dragging an item onto Held out lights the box (`UI.LightBox`, shared with Items' remove target) and opens the
   same menu as Ordering (`VirtualBag.ShowChoices`), headed "Hold out:", offering what would change something: the
   item unless its group/part holds it out already, and its group/part; an item with neither doesn't drag. Dragging
-  an entry onto Items lets it go; anywhere else, nothing. Hovering an entry brightens its run; hovering an item
+  an entry onto Items lets it go; anywhere else, nothing. Hovering an entry lights its run in gold; hovering an item
   lights its entry. Locked items are red here too. The header: Fill Profession Bags (was in Options; tooltip
   explains off), Undo, Redo. Greyed out in the section list with no reagent or profession bag and nothing held
   out (user); with something held out it opens, so it can be let go. Slots, painting, the drag ghost and the menu
@@ -144,6 +168,13 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
 (`VirtualBag.SetHot`). The window is 1190x760 for it.
 - **Locked items** (user, 2026-12-03, for everyone): an item the game has locked (in use, being moved, held by a trade
   or the mail) is red in Items, and its tooltip says "Locked right now: it moves once the game lets go of it."
+  Seen working at a vendor (2026-12-04); the red softened then, 0.85/0.3/0.3 at 0.3 (user: "GREAT, but super red"),
+  with a red outline just inside the slot's edge (`lockRing`).
+- **Lit slots** (user, 2026-12-04): a hovered entry's items, in Items and in Profession Bags, and the Custom editor's
+  preview get a see-through gold over the slot (`mark`, 1/0.82/0 at 0.35); the brighter tint they had was too hard to
+  see. Its outline goes gold too (user, 2026-12-04): a hovered entry's run outline, and for the preview's scattered
+  matches a gold outline round each slot, where a run's outline sits (`markRing`). A locked item that's lit shows
+  both, the red just inside the slot, the gold just outside.
   ITEM_LOCK_CHANGED redraws Items on the next frame while it shows. Replaces the debug addon's red overlay on the real
   bags (removed from Debug.lua). Items shows where it will go; the sort leaves it where it is until it unlocks.
 - **The Items grid matches the Combined Backpack** (user, 2026-12-03): 37-pixel slots 5 apart, 10 across, filled
@@ -158,8 +189,8 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
 - **Types**, under the grid (user, 2026-12-02): text chips, one per common kind of item (`TYPES` in VirtualBag.lua:
   Hearthstone, Quest Items, Potions, Food & Drink, Bandages, Consumable, BoE Gear, Equipment Set, Weapon, Armor,
   Trade Goods, Recipe, Miscellaneous, Gray Quality), named like the entry each would make, drawn like a Sort Order
-  entry, flowing and wrapping across the box; each hides once its first rule has an entry, and with none left the
-  heading hides too. Each chip looks like an item slot, with grip dots at its left (user, 2026-12-02: the
+  entry, flowing and wrapping across the box; each hides once its first rule has an entry. The Custom chip comes last
+  and never hides, so the heading always shows. Each chip looks like an item slot, with grip dots at its left (user, 2026-12-02: the
   plain chips looked like buttons, not draggable): black, a light rounded border (the tooltip edge), and hover only
   brightens the border. Tried and dropped the same day: the move cursor (looked like a compass), the bright
   quest-title hover glow, and a raised brown tile. A chip drags like an item, but dropped between entries it goes straight in, no menu
@@ -228,6 +259,12 @@ Facts the code relies on, each found in game.
 - Classification: the Hearthstone is Miscellaneous > Junk (so Junk isn't trash; gray quality is); profession tools
   file under Weapon (Blacksmith Hammer, Fishing Pole, Rock Chipper); some gray items are bound and worth keeping.
 - MuteSoundFile works on Forever for the item pick-up and put-down sounds.
+- Tooltips by item ID (the probe, 2026-12-04): Forever has `C_TooltipInfo.GetItemByID`, about 0.06 ms an item, with
+  only the game's lines (a hidden tooltip also carries other addons' lines, Sell Price and the like). Its lines end
+  with a blank one and can hold grammar codes (`1 |4Sec:Sec;`). A use spell's text can load later than its item, a
+  different few items each login: the "Use:" line is missing, `C_Spell.IsSpellDataCached` is false, and
+  `C_Spell.RequestLoadSpellData` brings SPELL_DATA_LOAD_RESULT about 13 ms later. Wording: "Must remain seated
+  while eating.", "... while drinking.", "you will become well fed"; alcohol says "A typical alcoholic beverage.".
 - A /reload picks up a file new to the .toc (tested 0.17.1) and a new saved variable (user, 2026-12-01) on Forever:
   no full restart needed. The login check stays as a safety net.
 
