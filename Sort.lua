@@ -3,7 +3,8 @@
 --
 -- It works in rounds. Each round sends every move that can go out at once (no slot used twice) and
 -- waits for the game to confirm them. Phases: merge partial stacks, place items (always two rounds,
--- see PlanPlacement), put partial stacks last. Every round re-reads the bags and checks them against
+-- see PlanPlacement), put partial stacks last. A merge-only sort (the stack consolidator, the managed-slots
+-- branch's auto-sort: the bags are shown in order, BagView.lua) stops after the first phase. Every round re-reads the bags and checks them against
 -- the plan, so looting or the user moving something mid-sort just triggers a fresh plan.
 
 local _, ns = ...
@@ -53,7 +54,8 @@ local sendMs, maxSwapMs = 0, 0 -- of which: making the swaps (including handlers
 local movesDone = 0 -- swaps sent so far in this sort, for the progress sweep
 local sending  -- { batch, keys, i }: a round being streamed out over several frames
 local hurry    -- an auto-sort finishing at full speed because the bags opened
-local mode = "sort" -- or "scramble": a test-bench scramble aimed at scrambleTargets
+local mode = "sort" -- or "merge": stacks merged, nothing else (the stack consolidator); or "scramble": a
+-- test-bench scramble aimed at scrambleTargets
 local scrambleTargets, scrambleCount, scramblePlanned
 
 -- Watchers (the debug addon's test bench and frame timing): fn(event, info) when a sort starts ("start") and when it
@@ -596,7 +598,7 @@ local function Stop(msg, success)
 	Sort.lastSendMs, Sort.lastMaxSwapMs = sendMs, maxSwapMs
 	local wasScramble = mode == "scramble"
 	local info = {
-		kind = wasScramble and "scramble" or "auto",
+		kind = wasScramble and "scramble" or mode == "merge" and "merge" or "auto",
 		lanes = table.concat(lanesPath or {}, ", "), startedAt = startedAt, seconds = GetTime() - (startedAt or 0),
 		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false, message = msg,
 	}
@@ -994,8 +996,16 @@ function StepWork()
 			end
 		end
 		if not batch or #batch == 0 then
-			Stop(("scrambled: %d moves. To sort the real bags again, turn Auto-sort on in Debug > Tools."):format(moves),
+			Stop(("scrambled: %d moves. To sort the real bags again, turn Full sort on in Debug > Tools."):format(moves),
 				true)
+			return
+		end
+	elseif mode == "merge" then
+		batch = MergeMoves(slots)
+		if #batch == 0 then
+			Stop(moves == 0 and ("no stacks to merge, our code %.1f ms"):format(cpuMs)
+				or ("merged: %d moves in %d rounds, %.1f s, our code %.1f ms"):format(
+					moves, rounds, GetTime() - startedAt, cpuMs), true)
 			return
 		end
 	elseif not batch then
@@ -1148,7 +1158,8 @@ function Sort.IsRunning()
 end
 
 -- isQuiet: an auto-sort (paced); otherwise the debug addon's scramble (Sort.Scramble), at full speed.
-function Sort.Start(isQuiet)
+-- mergeOnly: merge partial stacks and stop (the stack consolidator; user, 2026-12-11).
+function Sort.Start(isQuiet, mergeOnly)
 	if ticker then
 		return
 	end
@@ -1157,6 +1168,7 @@ function Sort.Start(isQuiet)
 		return
 	end
 	quiet = isQuiet or false
+	mode = mergeOnly and "merge" or "sort"
 	movesDone = 0
 	allowance = Sort.BudgetMs() -- the sort's first swap can go straight away
 	movesByKind = {}

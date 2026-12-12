@@ -150,8 +150,12 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
     new matching loot in a reagent bag; no mover needed for it (the user's call, same day: a stack consolidator for
     merges, no profession bag mover).
 - **In the Item Manager** (2026-12-11, user: make it the default on `managed-slots`): BagView.lua does what the
-  probe did, always, with no debug addon; Items draws `Sort.Arrange` too; auto-sort is off (`AutoSort.enabled`).
-  The debug addon keeps a log of the layouts and an Auto-sort switch for cleaning up after a scramble.
+  probe did, always, with no debug addon; Items draws `Sort.Arrange` too. The debug addon keeps a log of the
+  layouts.
+- **The stack consolidator** (user, 2026-12-11: "yes stack consolidator"): auto-sort, under its usual rules (bags
+  closed and quiet for Wait after changes, no combat or busy windows), runs merge-only sorts, paced by Smoothness,
+  so Timing is used again. It runs with nothing ordered too; a profession bag's stack is topped up first. The full
+  sort stays, behind the debug addon's Full sort switch (`AutoSort.fullSort`), to clean up after a scramble.
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?
 - **The order inside an entry** (decided 2026-12-11, built as `Sort.Arrange` for the probe): exact, no more
@@ -160,7 +164,7 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
   do. Items not ordered yet are ordered the same way. The Items grid still shows `Sort.Preview` (the real sort's
   plan) on this branch.
 - The reagent bag's own window: set aside for now (user, 2026-12-11: maybe later).
-- Keep the sort, off, for a while, or remove it.
+- Keep the full sort, debug-only, for a while, or remove it.
 - Does the game really put new items into profession bags on loot, on Forever?
 
 # Done: Ordering by drag and drop

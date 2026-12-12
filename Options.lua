@@ -17,16 +17,17 @@ local function Heading(page, place, gap, text)
 	return place(Text(page, "GameFontNormalLarge", text), gap, 4)
 end
 
--- Timing: the two numbers worth tuning. Auto-sort itself is always on, sorts like every sort, and an
--- auto-sort running when the bags open finishes at full speed (user, 2026-11-26: those aren't choices).
+-- Timing: the two numbers worth tuning, for the stack consolidator on the managed-slots branch (AutoSort.lua).
+-- Auto-sort itself is always on, and one running when the bags open finishes at full speed (user, 2026-11-26:
+-- those aren't choices).
 local function BuildTiming(page, place)
 	Heading(page, place, 0, "Timing")
 	LabeledBox(page, place, GAP_GROUP, "Wait after changes",
-		"How many seconds the bags must be quiet before they sort. Long enough for a burst of looting to finish "
-		.. "and new quest items to register.",
+		"How many seconds the bags must be quiet before partial stacks are merged. Long enough for a burst of "
+		.. "looting to finish.",
 		ns.AutoSort.Delay, function(n) DisorderItemManagerDB.autoSortDelay = math.max(0, math.min(30, n)) end)
 	LabeledBox(page, place, GAP_GROUP, "Smoothness",
-		"How many milliseconds per frame, on average, sorting may spend moving items while the bags are closed. "
+		"How many milliseconds per frame, on average, merging may spend moving items while the bags are closed. "
 		.. "Lower is smoother but slower.",
 		ns.Sort.BudgetMs, function(n) DisorderItemManagerDB.streamBudgetMs = math.max(0.01, math.min(50, n)) end)
 end

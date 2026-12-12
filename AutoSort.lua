@@ -1,6 +1,7 @@
--- AutoSort: keep the bags sorted by themselves. The only sort there is (the redesign, step 2: no sort button, no
--- Ordering edit sorts). Off on the managed-slots branch (AutoSort.enabled, below): the bags are shown in order
--- instead (BagView.lua); kept for the stack consolidator to come (docs/REDESIGN.md).
+-- AutoSort: keep the bags tidy by themselves. The only sort there is (the redesign, step 2: no sort button, no
+-- Ordering edit sorts). On the managed-slots branch it's the stack consolidator (user, 2026-12-11): it merges
+-- partial stacks and moves nothing else, since the bags are shown in order instead (BagView.lua). The full sort
+-- (AutoSort.fullSort, below) is the debug addon's, to clean up after a scramble.
 --
 -- Rules:
 -- - Any bag change (loot, crafting, using something up, selling) makes a sort pending.
@@ -11,7 +12,8 @@
 --   so a burst of looting gives one sort, and new quest items are known as quest items by then).
 -- - A quest log change also makes a sort pending: the quest flag on an item can show up later
 --   than the item itself.
--- - Nothing ordered yet (no entries in the Ordering): nothing sorts (user, 2026-12-02: no rules, no sorting).
+-- - Nothing ordered yet (no entries in the Ordering): no full sort (user, 2026-12-02: no rules, no sorting). Merging
+--   doesn't need an order, so the consolidator runs anyway.
 -- - The Disorder window open: nothing new starts; a sort already running carries on, out of sight (the window
 --   closes the bags). Closing the window makes a sort pending: at once if the bags are closed and nothing changed
 --   in them while the window was open, else the normal wait (user, 2026-12-02).
@@ -21,7 +23,7 @@
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["AutoSort.lua"] = true -- see ns.FILES (Core.lua) and the Files section
-local AutoSort = { enabled = false }
+local AutoSort = { fullSort = false }
 ns.AutoSort = AutoSort
 
 local CHECK_EVERY = 0.25 -- seconds between checks while a sort is pending
@@ -91,16 +93,15 @@ end
 
 -- Everything auto-sort is waiting for right now, as reasons in words (empty: nothing). The debug addon's Auto-sort
 -- status button shows them too. blocked.battleground is set when one of them is the end of a battleground.
--- AutoSort.enabled: off on the managed-slots branch (2026-12-11, user: the bags are shown in order, BagView.lua, so
--- nothing moves). The debug addon's Auto-sort switch turns it on, for testing; dev/autosort_check.lua too.
+-- AutoSort.fullSort: off on the managed-slots branch (2026-12-11, user: the bags are shown in order, BagView.lua), so
+-- auto-sort only merges stacks. The debug addon's Full sort switch turns it on, the old sorting, for testing.
 function AutoSort.Blockers()
 	local blocked = {}
 	local function Add(reason)
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
-	if not AutoSort.enabled then Add("off: the bags are shown in order instead") end
-	if not ns.Rules.HasEntries() then Add("nothing ordered yet") end
+	if AutoSort.fullSort and not ns.Rules.HasEntries() then Add("nothing ordered yet") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
 	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
 	if InCombatLockdown() then Add("in combat") end
@@ -140,7 +141,7 @@ local function Check()
 	end
 	pending, noWait = false, false
 	StopTicker()
-	ns.Sort.Start(true)
+	ns.Sort.Start(true, not AutoSort.fullSort)
 end
 
 -- At login the bags fill in over a moment, firing lots of bag updates. Ignore those.
@@ -152,9 +153,6 @@ function AutoSort.OnEnteringWorld()
 end
 
 local function Pend()
-	if not AutoSort.enabled then
-		return -- off: no ticker waiting on a sort that never comes
-	end
 	pending = true
 	if not ticker then
 		ticker = C_Timer.NewTicker(CHECK_EVERY, Check)

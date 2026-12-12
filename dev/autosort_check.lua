@@ -1,4 +1,5 @@
--- Checks AutoSort.lua's rules against mocks (no game needed): nothing sorts with nothing ordered yet; nothing new
+-- Checks AutoSort.lua's rules against mocks (no game needed): by default it only merges stacks, with or without an
+-- order; with Full sort on, nothing sorts with nothing ordered yet; nothing new
 -- starts while the Disorder window is open; closing the window sorts at once if the bags are closed and nothing in
 -- them changed while it was open, else after the normal wait (user, 2026-12-02).
 -- Run: lua dev/autosort_check.lua (from the addon folder).
@@ -16,13 +17,14 @@ InCombatLockdown = function() return inCombat end
 GetCursorInfo = function() return cursor end
 GetBattlefieldWinner = function() return nil end
 
-local entries, windowOpen, running, started = true, false, false, 0
+local entries, windowOpen, running, started, lastMergeOnly = true, false, false, 0, nil
 local ns = {
 	Rules = { HasEntries = function() return entries end },
 	Settings = { IsOpen = function() return windowOpen end },
-	Sort = { IsRunning = function() return running end, Start = function(quiet)
+	Sort = { IsRunning = function() return running end, Start = function(quiet, mergeOnly)
 		assert(quiet, "auto-sort started a sort that isn't quiet")
 		started = started + 1
+		lastMergeOnly = mergeOnly
 	end },
 }
 DisorderItemManagerDB = {}
@@ -45,23 +47,28 @@ Pass(2.5)
 for _, f in ipairs(afters) do f() end
 afters = {}
 
--- Off by default on the managed-slots branch (the bags are shown in order, BagView.lua): a bag change sorts nothing
--- and leaves no check running; it says why. The rest of this check is auto-sort turned on (the debug addon's switch).
-assert(not A.enabled, "auto-sort is on by default")
+-- By default on the managed-slots branch (the bags are shown in order, BagView.lua) auto-sort only merges stacks:
+-- after the quiet wait, merge-only, even with nothing ordered. The rest of this check is the full sort (the debug
+-- addon's Full sort switch).
+assert(not A.fullSort, "the full sort is on by default")
+entries = false
 A.OnBagUpdateDelayed()
-A.WindowClosed()
-Pass(10)
-assert(started == 0 and tick == nil, "auto-sort sorted, or kept checking, while off")
-assert(table.concat(A.Blockers(), ", "):find("off: the bags are shown in order instead", 1, true), "no reason for off")
-A.enabled = true
-print("off by default: nothing sorts")
+Pass(DELAY - 0.5)
+assert(started == 0, "the consolidator didn't wait for the bags to be quiet")
+Pass(1)
+assert(started == 1 and lastMergeOnly == true, "the consolidator didn't run merge-only with nothing ordered")
+assert(not table.concat(A.Blockers(), ", "):find("nothing ordered yet", 1, true), "merging waits for an order")
+entries = true
+started = 0
+A.fullSort = true
+print("by default: merges stacks only, with or without an order")
 
 -- An ordinary bag change sorts after the quiet wait, not before.
 A.OnBagUpdateDelayed()
 Pass(DELAY - 0.5)
 assert(started == 0, "auto-sort didn't wait for the bags to be quiet")
 Pass(1)
-assert(started == 1, "auto-sort didn't sort after the wait")
+assert(started == 1 and not lastMergeOnly, "auto-sort didn't sort after the wait, or only merged")
 print("bag change: sorts after the quiet wait")
 
 -- Nothing ordered yet: no sorting at all, however long it waits; it says why.

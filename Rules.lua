@@ -6,7 +6,7 @@
 -- The Empty Space is an entry too: entries above it pack from the top, entries below it from the bottom, and
 -- items not ordered yet stay next to it (PinDefault). Rules are account-wide.
 --
--- Saved (DisorderItemManagerDB), since the list version (user, 2026-11-28; docs/HISTORY.md, Phase 4):
+-- Saved (DisorderItemManagerDB), since the list version (user, 2026-11-28; docs/PREHISTORY.md, Phase 4):
 --   order          the list: { rules = { { kind, key }, ... } } per entry (Quest Items holds two rules), and one
 --                  { divider = true }, the Empty Space. Items not ordered yet aren't stored: they attach to it.
 --   orderHistory   History (below), each entry holding an order. orderActiveId, orderPreviousId, orderNextId.

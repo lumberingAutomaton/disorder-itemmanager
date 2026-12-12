@@ -13,15 +13,17 @@ here and gold in the game. "Rules" always means your whole set: your **Sort Orde
 This is the point of **Disorder**: your bags sort themselves.
 
 - **Your bags open in order**, once your **Sort Order** has something in it. **Disorder** arranges the slots
-  of Blizzard's Combined Backpack, not the items in them: nothing moves, so there's no waiting, no clinking and
-  nothing for the game to answer. Your real bags stay as the game fills them.
+  of Blizzard's Combined Backpack, not the items in them, so there's no waiting, no clinking and nothing for the
+  game to answer. Your real bags stay as the game fills them.
 - **While your bags are open, nothing jumps.** New loot shows up in the **Free Space**, and an item you use up
   leaves a gap. Close and open your bags and everything is in its place again.
 - **Inside an entry,** items sit by their kind, then by item, copies of one item together, with bigger stacks
   away from the **Free Space** and the partial stack nearest it. To give an item a spot of its own, give it an
   entry of its own.
 - **Profession bags** fill themselves: the game puts new reagents, herbs and the like straight in.
-- Partial stacks of the same item aren't merged for now; a stack consolidator is planned.
+- **Partial stacks merge themselves** while your bags are closed: the stacks of one item are put together, a
+  profession bag's stack topped up first. It's the only thing **Disorder** moves, and it works even before your
+  **Sort Order** has anything in it.
 
 The gear takes the place of your bag's sort button. Click it, or type `/dim`, to open **Disorder**'s window at
 **Ordering**. The window closes your bags when it opens, and closes itself in combat.
@@ -100,10 +102,10 @@ sit. Items that belong there are moved in, and each bag is sorted on its own. Th
 
 ## 4. Options
 
-**Timing.** Not used for now, since nothing sorts. Two numbers, and the defaults should suit nearly everyone:
-- **Wait after changes:** how long your bags must be quiet before they sort (default 1.1 seconds), long
-  enough for a burst of looting to finish and new quest items to register.
-- **Smoothness:** how much time per frame, on average, sorting may spend moving items while your bags are
+**Timing.** For merging partial stacks. Two numbers, and the defaults should suit nearly everyone:
+- **Wait after changes:** how long your bags must be quiet before stacks are merged (default 1.1 seconds), long
+  enough for a burst of looting to finish.
+- **Smoothness:** how much time per frame, on average, merging may spend moving items while your bags are
   closed (default 0.3 ms). Lower is smoother but slower.
 
 **Class Bags.** The quiver, ammo pouch and soul bag, shown only if you have one: they're filled
@@ -143,8 +145,8 @@ restart of the game.
 ## For developers
 
 `docs/NOTES.md` is how it works now and what we've learned that the code relies on; `docs/TODO.md` is
-what's next and everything still open; `docs/HISTORY.md` is the record of what was built, tried or dropped,
-for lookup.
+what's next and everything still open; `docs/HISTORY.md` is the record of how the view-based version came about and
+what was dropped on the way; `docs/PREHISTORY.md` is the same for the sorter era before it, for lookup.
 
 **The files**, one per feature, in load order: `Text.lua` (the words), `Custom.lua` (Custom rules), `Rules.lua` (the rules and how an item
 finds its place, and History's saves for now), `Bags.lua` (reading the bags, profession and class bags), `Sound.lua`,
@@ -186,5 +188,6 @@ otherwise. Run them from the addon folder:
   nothing sorts while it's open), **Ordering** (the first open, `Reset`, moves, **Free Space**, unset items,
   dragging out, `Undo` and `Redo`, hovering **Items**, drag and drop), **Items** (the Types chips, drag then the menu, cancelling), **History**, Options, installing the debug addon
   (its group joining the window, its data moving out of the Item Manager's save), Tools and Files.
-- `dev/autosort_check.lua`: auto-sort's rules: nothing sorts with nothing ordered, nothing new starts while the
-  window is open, and closing it sorts at once or after the usual wait.
+- `dev/autosort_check.lua`: auto-sort's rules: by default it only merges stacks, ordered or not; the full sort
+  never runs with nothing ordered; nothing new starts while the window is open, and closing it sorts at once or
+  after the usual wait.

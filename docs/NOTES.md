@@ -1,17 +1,20 @@
 # Disorder: notes
 
 How the addon works now, the rules it's written by, and what we've learned that the code relies on. Read this first.
-What's next is TODO.md; what came before (old designs, benchmarks, dropped ideas in full, the version log) is
-HISTORY.md, for lookup only. The player's guide is README.md.
+What's next is TODO.md; how the view-based version came about is HISTORY.md;
+the sorter era before it (old designs, benchmarks, dropped ideas in full, the version log) is PREHISTORY.md, for
+lookup only. The player's guide is README.md.
 
 ## How it works now
 
-**On the managed-slots branch** (2026-12-11; docs/REDESIGN.md, "Next"): nothing moves. **The bag view**
+**On the managed-slots branch** (2026-12-11; docs/REDESIGN.md, "Next"): only merges move items. **The bag view**
 (BagView.lua) lays the Combined Backpack's own buttons out again after Blizzard does (`UpdateItemLayout`, hooked at
 login), each place showing the slot whose item goes there in `Sort.Arrange`'s exact order (by entry, then class,
 subclass, item ID, bigger stacks away from Free Space, mirrored below it), the empty slots' buttons in the gaps;
-Items draws the same order. **Auto-sort is off** (`AutoSort.enabled`; the debug addon's Auto-sort switch turns it on
-to clean up a scramble), and with it the sort; the engine stays for the stack consolidator to come. What follows
+Items draws the same order. **Auto-sort is the stack consolidator** (user, 2026-12-11): under the same rules as
+below, but even with nothing ordered, it starts merge-only sorts (`Sort.Start(true, true)`: MergeMoves, then
+stop; special-bag stacks topped up first; the trace and watchers call it kind "merge"), paced by Timing. The full
+sort runs only with `AutoSort.fullSort` (the debug addon's Full sort switch, to clean up a scramble). What follows
 about sorting describes `main`.
 
 **The Ordering** (Rules.lua). The rules are one list, top to bottom the way the bags sort
@@ -201,7 +204,7 @@ debug addon's own save.
 
 **The debug addon** lives in its own repo, `../disorder-itemmanager-debug` (see its README). It works through the
 hooks above: `ns.SortTrace` (it defines it; Sort.lua and AutoSort.lua call it if present), `Sort.Watch`,
-`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.enabled` (its Auto-sort switch, on
+`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.fullSort` (its Full sort switch, on
 `managed-slots`), `BagView.OnLayout` (its bag view log), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
 
 **Checks** (dev/; README has the list). All must pass after every change; the debug addon's parts run when its
@@ -263,7 +266,7 @@ Facts the code relies on, each found in game.
 
 ## Decisions in force
 
-Settled; don't re-propose without new information. The reasons are in HISTORY.md unless given here.
+Settled; don't re-propose without new information. The reasons are in PREHISTORY.md unless given here.
 - No backward compatibility: old saves (weights, Sediment) are neither read nor converted.
 - The partial order for every sort, no setting (below, "Partial order back").
 - Auto-sort is always on. Bags open: it finishes at full speed rather than pausing.
@@ -276,7 +279,7 @@ Settled; don't re-propose without new information. The reasons are in HISTORY.md
   (user, 2026-12-11: not needed; the redesign leaves profession bags to the game, REDESIGN.md).
 - The sort says nothing in chat; combat shows on the gear (user, 2026-12-01).
 - Players never get debug code: it's a separate addon in a separate repo.
-- Considered and dropped (details in HISTORY.md, "Decided, built or dropped" and the benchmarks): a profession
+- Considered and dropped (details in PREHISTORY.md, "Decided, built or dropped" and the benchmarks): a profession
   tools flag, a reverse layout, profiles, a movable "Not set" entry, category row breaks, a better target-choice
   planner (~10% fewer swaps, not noticeable), exact swap matching (2.3%), splitting pick-up and put-down across
   frames, a throttle on swaps per time window (no throttle fit the trace), grouping items not ordered yet by type.

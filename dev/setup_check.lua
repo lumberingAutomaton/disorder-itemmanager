@@ -1160,21 +1160,21 @@ if debugToc then
 	ns.Sort.Arrange = realArrange
 	ContainerFrameCombinedBags, hooksecurefunc, AnchorUtil = realCombined, realHook, nil
 	print("bag view OK")
-	-- Debug > Tools > Auto-sort: off unless switched on (the bags are shown in order); on sets AutoSort.enabled, kept
-	-- in the debug save, and makes a sort pending.
-	local auto = lanePage.autoSort
-	assert(auto and not auto:GetChecked() and not ns.AutoSort.enabled, "Auto-sort isn't off by default, or has no switch")
+	-- Debug > Tools > Full sort: off unless switched on (auto-sort only merges stacks, the bags shown in order); on
+	-- sets AutoSort.fullSort, kept in the debug save, and makes a sort pending.
+	local full = lanePage.fullSort
+	assert(full and not full:GetChecked() and not ns.AutoSort.fullSort, "Full sort isn't off by default, or has no switch")
 	local resumed = 0
 	local realResume = ns.AutoSort.Resume
 	ns.AutoSort.Resume = function() resumed = resumed + 1 end
-	auto:SetChecked(true)
-	auto.scripts.OnClick(auto)
-	assert(ns.AutoSort.enabled and DDB.autoSort and resumed == 1, "the Auto-sort switch didn't turn it on")
-	auto:SetChecked(false)
-	auto.scripts.OnClick(auto)
-	assert(not ns.AutoSort.enabled and not DDB.autoSort, "the Auto-sort switch didn't turn it off")
+	full:SetChecked(true)
+	full.scripts.OnClick(full)
+	assert(ns.AutoSort.fullSort and DDB.fullSort and resumed == 1, "the Full sort switch didn't turn it on")
+	full:SetChecked(false)
+	full.scripts.OnClick(full)
+	assert(not ns.AutoSort.fullSort and not DDB.fullSort, "the Full sort switch didn't turn it off")
 	ns.AutoSort.Resume = realResume
-	print("auto-sort switch OK")
+	print("full sort switch OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
 	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",
