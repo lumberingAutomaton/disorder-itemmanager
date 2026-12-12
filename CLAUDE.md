@@ -13,6 +13,7 @@ Ordering), and the bags sort themselves into that order. Lua, no build step: the
 
 ## As needed
 
-- `docs/REDESIGN.md`: the drag-and-drop redesign of the Ordering window, merged into `main` 2026-12-10.
+- `docs/REDESIGN.md`: the next redesign, an idea still being talked over (show the order instead of making it), and
+  the drag-and-drop redesign of the Ordering window, merged into `main` 2026-12-10.
 - `docs/HISTORY.md`: lookup only; most of it describes code that no longer exists. Search it, don't read it through.
 - `README.md`: the player's guide, and a short developer section.

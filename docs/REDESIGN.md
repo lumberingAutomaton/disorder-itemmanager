@@ -1,4 +1,121 @@
-# Redesign: Ordering by drag and drop
+# Redesigns
+
+Two here: the next one, an idea still being talked over, and the drag-and-drop redesign of Ordering, merged into
+`main` 2026-12-10 (below).
+
+# Next: show the order instead of making it
+
+Talked over with the user, 2026-12-11. Nothing is agreed or built; this is where the talk got to.
+
+## The idea
+
+Stop moving items. Leave the real bags as the game fills them, and show them in the Ordering's order instead: when
+the bags open, each slot's button is placed where its item belongs, with the group colours and the gold hover from
+Items. In effect the slots are sorted by what they hold, not the items moved between slots. The user: "blizzard
+sorting/chaos could reign and our expression of that would be orderly", which fits the name.
+
+The user's picture: a near-perfect copy of Blizzard's bag that replaces it completely, with a little more
+sectioning: colour borders round groups, and the hover lighting a group. "I see the currently created virtual bag,
+and I wish I could have that view at all times."
+
+## Why
+
+- The addon works well as it is (user: "it's great"). This isn't a fix; it's a simpler shape.
+- Sorting is slow, and every swap is a round trip the game has to answer: both slots lock until it does, which is
+  where stuck items came from. Some of the slowness is ours on purpose (the quiet wait, Smoothness pacing), all of
+  it there to move things politely. With no moves there's nothing to wait for or pace, nothing locks, and the order
+  is right the moment the bag opens.
+- Profession bags may need no help: as far as we know the game puts new matching items straight into them on loot.
+  Not confirmed on Forever (to watch in game). Items already in the normal bags when a profession bag is equipped
+  stay put; Blizzard's Clean Up Bags moves them in.
+
+## It's this addon, not a new one
+
+Most of it exists. `Sort.Preview` already gives, for every place in the Items grid, which real slot goes there; the
+sort turns that into swaps and Items draws it as copies. Here the same answer places Blizzard's real buttons.
+- **Stays:** the rules and Custom, Sort Order and its editing (drag, combine, Undo), History, Text.lua, and Items'
+  painting (runs, outlines, gold hover), drawn over the real bag.
+- **Could go:** the moving half: Sort.lua's swaps, lanes, AutoSort.lua, Sound.lua, the progress sweep. It could stay
+  for a while, switched off, until the view has proved itself.
+- **Changes meaning:**
+  - The partial order (items under an entry keep their order) was there to save moves. With none, it would mean
+    Blizzard's jumble inside each group; the view can use an exact order instead (by item, then stack size).
+  - Hold out has nothing to do if we stop moving items into profession bags.
+  - The reagent bag has its own window on Forever, beside the Combined Backpack: a small sorted view of its own, or
+    left alone (open).
+
+A big redesign, so it gets its own branch when it's built (WORKING.md).
+
+## While the bag is open
+
+The order is worked out when the bag opens; nothing moves until it opens again.
+- A slot whose contents change keeps its place and shows the new contents.
+- Empty slots sit in the Free Space run, so new loot, landing in one of them, shows up in Free Space by itself (the
+  user's "dump them into the empty area until we were able to update").
+- A slot emptied by use stays a hole where it was until the next open.
+- The real bags never change: with Disorder off, Blizzard's own order.
+
+## What the game does (Forever's UI source)
+
+Read 2026-12-11 from the `forever` branch of the Gethe/wow-ui-source mirror,
+`Interface/AddOns/Blizzard_UIPanels_Game/Mainline/ContainerFrame.lua` and `.xml`. Part of the .lua (about the last
+30%) was only summarized, not read word for word; marked below.
+- Button places are set when a bag opens: `ContainerFrame_GenerateFrame` calls `UpdateItemLayout`, which ends in
+  `AnchorUtil.GridLayout`. Reached from `OpenBag_Combined` (and the single-bag open and toggle).
+- `BAG_UPDATE` only refreshes what's shown (icons, counts, cooldowns); it never moves a button. `BAG_CONTAINER_UPDATE`
+  (a bag changed in a bag slot) closes and reopens the bags, so they're laid out again.
+- The Combined Backpack (`ContainerFrameCombinedBags`) already has a display order: `UpdateItemSort` runs
+  `table.sort` on the buttons before laying them out (by bag, then slot, descending). Only the screen changes;
+  `C_Container.SortBags` is the real sort, from the sort button.
+- Its OnShow probably calls `UpdateItemLayout` too: from the summarized part, not confirmed.
+- An item button (`ContainerFrameItemButtonTemplate`, an ItemButton with `ContainerFrameItemButtonMixin`) finds its
+  slot from its own ID and its bag from `self.bagID or self:GetParent():GetID()`; the bag is set through an
+  attribute, which the source says is to keep taint off item clicks. Right-click is
+  `C_Container.UseContainerItem(self:GetBagID(), self:GetID(), ...)`. Where the button sits on screen doesn't
+  matter to it.
+- No secure template on the item button, and no `InCombatLockdown` in the bag code read.
+
+## How bag addons do it
+
+Read 2026-12-11.
+- **AdiBags** (github.com/AdiAddons/AdiBags; has a Classic Era .toc): its own window. Buttons are Blizzard's
+  `ContainerFrameItemButtonTemplate`, so use, drag, split and link are Blizzard's scripts; one plain frame per bag
+  with `SetID(bag)` as the buttons' parent, `SetID(slot)` on each button. 160 buttons made at login ("buttons
+  created in combat do not work well"); no combat checks otherwise. It hooks `OpenAllBags`, `ToggleBackpack`,
+  `ToggleBag` and the rest and hides Blizzard's bag windows. Sections are filters tried in priority order, the
+  first to claim an item wins, drawn as blocks with headers. New items while open go to a Recent Items section and
+  nothing else moves; the full layout waits for a filter change, a sort, or a click on that header. The fork the
+  user linked (Sattva-108/AdiBags) is the same design backported to 3.3.5.
+- **Bagnon** (github.com/Jaliborc/Bagnon, its engine in BagBrother; its .toc lists 16001, Forever's): its own window,
+  the same Blizzard button template, buttons made ahead for every slot so none are made in combat. Taint free by
+  following the bag keys with `hooksecurefunc` and moving Blizzard's bag windows under a hidden frame rather than
+  hiding or replacing them. Shows items in real bag order (no view order); its sort button is Blizzard's real sort.
+- Why they build their own window: the bank, other characters' bags, sections with headers, resizable frames, and
+  many clients (Classic Era has no Combined Backpack). Disorder needs none of these.
+
+## Two ways to build it
+
+- **A. Rearrange Blizzard's Combined Backpack** (the leaning, 2026-12-11). After Blizzard lays it out on open,
+  re-anchor its buttons in our order and draw the outlines over it. Search, money, bag slots, the bag keys, vendor
+  and mail behaviour, and other addons' hooks on bag buttons all stay Blizzard's.
+- **B. Our own window, the AdiBags way.** Proven on many clients, full control; we'd rebuild the frame around the
+  buttons (search, money, bag bar, title) to look like Blizzard's.
+
+A comes first if it holds up; B is the fallback, and most of what A needs carries over.
+
+## Open
+
+- **The probe, before anything else:** in the debug addon, hook the Combined Backpack's layout and reverse its
+  order; then use, drag, split, sell, mail, and loot in combat with it. Does moving Blizzard's buttons from our code
+  taint anything (blocked clicks, errors)? Does anything else lay the bag out besides opening it?
+- Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
+  instead of from Items?
+- The order inside an entry: exact (by item, then stack size), or something else.
+- The reagent bag's own window, and Hold out.
+- Keep the sort, off, for a while, or remove it.
+- Does the game really put new items into profession bags on loot, on Forever?
+
+# Done: Ordering by drag and drop
 
 Agreed with the user, 2026-12-01, and tried in a clickable mockup. Being built on the `redesign` branch; the steps
 are in TODO.md (step 1 done, step 2 next). The model underneath (the Ordering as a list of entries, the Empty
