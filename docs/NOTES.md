@@ -210,7 +210,8 @@ debug addon's own save.
 
 **The debug addon** lives in its own repo, `../disorder-itemmanager-debug` (see its README). It works through the
 hooks above: `ns.SortTrace` (it defines it; Sort.lua and AutoSort.lua call it if present), `Sort.Watch`,
-`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
+`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.testPaused` (Pause auto-sort, for the Slot probe on
+`managed-slots`), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
 
 **Checks** (dev/; README has the list). All must pass after every change; the debug addon's parts run when its
 repo is beside this one.
@@ -259,6 +260,8 @@ Facts the code relies on, each found in game.
 - Classification: the Hearthstone is Miscellaneous > Junk (so Junk isn't trash; gray quality is); profession tools
   file under Weapon (Blacksmith Hammer, Fishing Pole, Rock Chipper); some gray items are bound and worth keeping.
 - MuteSoundFile works on Forever for the item pick-up and put-down sounds.
+- Looted items that a reagent bag takes go straight into it (seen 2026-12-11 with auto-sort paused: Linen Cloth into
+  the reagent bag's empty slot). Not seen yet: whether items already in the normal bags ever move in by themselves.
 - Tooltips by item ID (the probe, 2026-12-04): Forever has `C_TooltipInfo.GetItemByID`, about 0.06 ms an item, with
   only the game's lines (a hidden tooltip also carries other addons' lines, Sell Price and the like). Its lines end
   with a blank one and can hold grammar codes (`1 |4Sec:Sec;`). A use spell's text can load later than its item, a

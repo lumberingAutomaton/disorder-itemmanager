@@ -105,9 +105,49 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
 
 ## Open
 
-- **The probe, before anything else:** in the debug addon, hook the Combined Backpack's layout and reverse its
-  order; then use, drag, split, sell, mail, and loot in combat with it. Does moving Blizzard's buttons from our code
-  taint anything (blocked clicks, errors)? Does anything else lay the bag out besides opening it?
+- **The probe, before anything else** (built 2026-12-11 on the `managed-slots` branch of both repos, to try in game):
+  Debug > Tools > Slot probe hooks the Combined Backpack's `UpdateItemLayout` and lays its buttons out again in
+  reverse (the backpack's slot 1 bottom right). Does moving Blizzard's buttons from our code taint anything (blocked
+  clicks, errors)? Does anything else lay the bag out besides opening it? Its log is in the debug addon's save,
+  `slotProbe`, after a /reload. To try, with the switch on and `/console taintLog 1` for a taint log in `Logs/`:
+  - open the bags: reversed; close and open again: still reversed;
+  - right-click to use (food, a potion), drag between slots and onto the action bar, shift-click to split, link in
+    chat;
+  - sell to a vendor and buy back; attach to mail; put in the trade window;
+  - loot with the bags open (does a new item show in an empty slot's place?), and loot and use in combat;
+  - equip or swap a bag (the bags reopen: still reversed?);
+  - anything blocked says so in chat.
+  - **First run (2026-12-11, about 11 minutes in Stormwind and Elwynn; the log covers the last time it was switched
+    on).** Each open of the bags laid them out twice (the Combined Backpack's OnShow, then
+    `ContainerFrame_GenerateFrame`), about 13 opens, and nothing else laid them out in between: not looting, the bank,
+    a vendor, mail or combat. No button was found moved, and nothing was blocked or forbidden. The screenshots show
+    the reversed bag (the Hearthstone, last in the user's order, at the top left), and with it: the Hearthstone used
+    from the bag, an item linked in chat, mail taken and an item attached, the bank, selling and buying back, combat
+    with the bags open, and looting with them open; splitting (19 and 17 into 18 and 16, the ones put in empty
+    slots) and dragging (a scroll and the Mercenary Blade dropped into empty slots in the middle, then the blade
+    sold). Moving a bag to another bag slot: still reversed, with that bag's block of slots in a new place, since
+    the probe orders by bag; a sort and a reopen later, tidy again with a new item looted. The log has four layouts at once, twice, about 3 s apart (6948.88 and
+    6951.97), where an ordinary open has two, then an ordinary open (6962.11, two). The user first swapped two empty
+    bags, then the one meant: two swaps. The game's own re-layout on a bag change (BAG_CONTAINER_UPDATE: close and
+    reopen within the frame, so nothing shows; the user saw no close), likely once for each of the two bag slots a
+    swap changes. So Disorder has to re-apply its order after every bag change, and the hook catches it. Every one came
+    out reversed. No taint log (taintLog wasn't on). Every case on the list has been tried; nothing went
+    wrong.
+- **The probe's second step** (built 2026-12-11, to try in game): Slot probe in Disorder's order, a second switch,
+  places each slot's button where Items shows its item (`Sort.Preview`), the empty slots' buttons in the gaps; and
+  Pause auto-sort (`AutoSort.testPaused`), so a scramble stays scrambled underneath and only the view is sorted.
+  The log gives each layout's time and the planner's. To try: pause auto-sort, scramble (Debug > Testing), close the
+  window, open the bag: in order at once? Loot with it open (into the Free Space run?), use something up (a hole?),
+  reopen; the timings with full bags. Note: the order inside an entry is still the partial order's, so with the bags
+  scrambled underneath, items under one entry show in their scrambled order.
+  - **First try (2026-12-11, 18:40):** scrambled (51 moves; auto-sort held off by the open Disorder window), then
+    Slot probe in Disorder's order: the bag showed in the Ordering's order at once (user: "it's instant"), BoE Gear
+    at the top, the Hearthstone in the last slot, the real bags still scrambled. Timings (18:48, 76 slots): 1.5 to
+    1.7 ms a layout in all, the planner about 1.2 ms of it; the reverse mode 0.3 ms.
+  - **Profession bags fill themselves (2026-12-11, 18:48):** with auto-sort paused (no sort in the trace since the
+    pause), Linen Cloth x2 looted went straight into the Runecloth Reagent Bag's empty first slot. So the game puts
+    new matching loot in a reagent bag; no mover needed for it (the user's call, same day: a stack consolidator for
+    merges, no profession bag mover).
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?
 - The order inside an entry: exact (by item, then stack size), or something else.

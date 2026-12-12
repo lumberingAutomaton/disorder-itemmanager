@@ -147,4 +147,16 @@ Pass(0.25)
 assert(started == 8, "no sort after combat")
 print("window closed by combat: sorts after it")
 
+-- Paused by the debug addon (AutoSort.testPaused, Debug > Tools, for the Slot probe): nothing sorts, and it says why;
+-- unpaused, the pending sort runs.
+A.testPaused = true
+A.OnBagUpdateDelayed()
+Pass(10)
+assert(started == 8, "sorted while paused")
+assert(table.concat(A.Blockers(), ", "):find("paused in Debug > Tools", 1, true), "no pause reason")
+A.testPaused = nil
+Pass(0.25)
+assert(started == 9, "no sort after unpausing")
+print("paused by the debug addon: no sorting until unpaused")
+
 print("auto-sort OK")

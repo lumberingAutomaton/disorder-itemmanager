@@ -5,7 +5,7 @@
 # Usage: sh dev/check_globals.sh   (from the addon folder). Covers the debug addon too when its repo is checked out
 # beside this one (../disorder-itemmanager-debug, or wherever DISORDER_DEBUG points). Add new legitimate names to ALLOWED.
 ALLOWED="_G bit date error ipairs math next pairs pcall print select string table tonumber tostring type unpack
-strtrim tinsert hooksecurefunc
+strtrim tinsert hooksecurefunc debugstack AnchorUtil
 C_Container C_Item C_Timer Enum CreateFrame UIParent UISpecialFrames GameTooltip
 GameTooltip_AddBlankLineToTooltip GameTooltip_AddInstructionLine GameTooltip_AddNormalLine GameTooltip_AddErrorLine
 GameTooltip_SetTitle GameTooltip_Hide HIGHLIGHT_FONT_COLOR SOUNDKIT PlaySound MuteSoundFile UnmuteSoundFile

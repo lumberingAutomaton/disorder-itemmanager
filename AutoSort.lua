@@ -90,12 +90,15 @@ end
 
 -- Everything auto-sort is waiting for right now, as reasons in words (empty: nothing). The debug addon's Auto-sort
 -- status button shows them too. blocked.battleground is set when one of them is the end of a battleground.
+-- AutoSort.testPaused (set by the debug addon, Debug > Tools > Pause auto-sort): nothing sorts while it's set, so the
+-- bags stay as they are (the Slot probe, 2026-12-11).
 function AutoSort.Blockers()
 	local blocked = {}
 	local function Add(reason)
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
+	if AutoSort.testPaused then Add("paused in Debug > Tools") end -- the debug addon's switch; players never have it
 	if not ns.Rules.HasEntries() then Add("nothing ordered yet") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
 	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
