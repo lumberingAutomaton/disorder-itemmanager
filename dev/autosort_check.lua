@@ -1,6 +1,5 @@
--- Checks AutoSort.lua's rules against mocks (no game needed): by default it only merges stacks, with or without an
--- order; with Full sort on, nothing sorts with nothing ordered yet; nothing new
--- starts while the Disorder window is open; closing the window sorts at once if the bags are closed and nothing in
+-- Checks AutoSort.lua's rules against mocks (no game needed): it merges stacks after the quiet wait, with or without
+-- an order, and not at all with Merge partial stacks off; nothing new starts while the Disorder window is open; closing the window sorts at once if the bags are closed and nothing in
 -- them changed while it was open, else after the normal wait (user, 2026-12-02).
 -- Run: lua dev/autosort_check.lua (from the addon folder).
 
@@ -17,14 +16,13 @@ InCombatLockdown = function() return inCombat end
 GetCursorInfo = function() return cursor end
 GetBattlefieldWinner = function() return nil end
 
-local entries, windowOpen, running, started, lastMergeOnly = true, false, false, 0, nil
+local windowOpen, running, started = false, false, 0
 local ns = {
-	Rules = { HasEntries = function() return entries end },
+	Rules = { HasEntries = function() error("auto-sort asked whether anything is ordered") end },
 	Settings = { IsOpen = function() return windowOpen end },
-	Sort = { IsRunning = function() return running end, Start = function(quiet, mergeOnly)
+	Sort = { IsRunning = function() return running end, Start = function(quiet)
 		assert(quiet, "auto-sort started a sort that isn't quiet")
 		started = started + 1
-		lastMergeOnly = mergeOnly
 	end },
 }
 DisorderItemManagerDB = {}
@@ -47,19 +45,14 @@ Pass(2.5)
 for _, f in ipairs(afters) do f() end
 afters = {}
 
--- By default on the managed-slots branch (the bags are shown in order, BagView.lua) auto-sort only merges stacks:
--- after the quiet wait, merge-only, even with nothing ordered. The rest of this check is the full sort (the debug
--- addon's Full sort switch).
-assert(not A.fullSort, "the full sort is on by default")
-entries = false
+-- An ordinary bag change merges after the quiet wait, not before, with nothing ordered too (merging needs no order;
+-- the HasEntries mock says there's none, and it isn't asked).
 A.OnBagUpdateDelayed()
 Pass(DELAY - 0.5)
-assert(started == 0, "the consolidator didn't wait for the bags to be quiet")
+assert(started == 0, "auto-sort didn't wait for the bags to be quiet")
 Pass(1)
-assert(started == 1 and lastMergeOnly == true, "the consolidator didn't run merge-only with nothing ordered")
-assert(not table.concat(A.Blockers(), ", "):find("nothing ordered yet", 1, true), "merging waits for an order")
-entries = true
-print("by default: merges stacks only, with or without an order")
+assert(started == 1, "auto-sort didn't merge after the wait")
+print("bag change: merges after the quiet wait, nothing ordered")
 
 -- Options > Merge partial stacks off: nothing at all, no check left running, and it says why.
 DisorderItemManagerDB.mergeStacks = false
@@ -69,29 +62,11 @@ Pass(10)
 assert(started == 1 and tick == nil, "auto-sort ran, or kept checking, with merging off")
 assert(table.concat(A.Blockers(), ", "):find("merging partial stacks is off", 1, true), "no reason for merging off")
 DisorderItemManagerDB.mergeStacks = nil
-print("merging off: nothing runs")
-started = 0
-A.fullSort = true
-
--- An ordinary bag change sorts after the quiet wait, not before.
+-- Back on: the next bag change merges again.
 A.OnBagUpdateDelayed()
-Pass(DELAY - 0.5)
-assert(started == 0, "auto-sort didn't wait for the bags to be quiet")
-Pass(1)
-assert(started == 1 and not lastMergeOnly, "auto-sort didn't sort after the wait, or only merged")
-print("bag change: sorts after the quiet wait")
-
--- Nothing ordered yet: no sorting at all, however long it waits; it says why.
-entries = false
-A.OnBagUpdateDelayed()
-Pass(10)
-assert(started == 1, "auto-sort sorted with nothing ordered")
-local blocked = table.concat(A.Blockers(), ", ")
-assert(blocked:find("nothing ordered yet", 1, true), "no reason given: " .. blocked)
-entries = true
-Pass(1)
-assert(started == 2, "the pending sort didn't run once there were entries")
-print("nothing ordered yet: no sorting")
+Pass(DELAY + 0.5)
+assert(started == 2, "no merge once merging was back on")
+print("merging off: nothing runs; back on, it merges")
 
 -- The window open: nothing new starts, even long after a bag change.
 windowOpen = true

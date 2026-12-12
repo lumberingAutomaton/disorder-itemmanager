@@ -142,7 +142,7 @@ helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Ite
 `Options.lua` (Merge partial stacks), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
 `BagView.lua` (the bag shown in your order), `Core.lua` (start-up, events, `/dim`).
 
-**The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon
+**The debug addon** (developer tools: the trace, the scramble, swap lanes testing) is its own addon
 in its own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a
 clone of this one has none of it. Players never need it.
 
@@ -159,10 +159,10 @@ otherwise. Run them from the addon folder:
   "(deleted)".
 - `dev/files_check.lua`: the file list behind Debug > Files and the login check matches the `.toc`, and
   every file marks itself loaded; every file in the debug addon's `.toc` exists.
-- `dev/sim.lua`: runs the real sort code against mocked game APIs, using a saved scan:
-  `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed] [show|bench]` (the scan is read from the
-  debug addon's save beside it; scans saved before 2026-11-29, in the Item Manager's own save, work too).
-  `SEDIMENT_MEASURE=1` compares plans with the proven minimum swaps (`dev/min_swaps.lua`).
+- `dev/sim.lua`: runs the real code against mocked game APIs, using a saved scan:
+  `lua dev/sim.lua <SavedVariables/Disorder_ItemManager.lua> [seed]` (the scan is read from the debug addon's save
+  beside it). Merges (normal bags only, nothing else moved), a scramble (every swap made in order, and the view the
+  same before and after), swap lanes, stuck and ignored swaps, battlegrounds, combat, and the view's order.
 - `dev/resolve_check.lua`: the fast lookup of an item's place against the full rule cascade, over random
   orders, Customs among them.
 - `dev/custom_check.lua`: Custom rules: the saved key, the entry's name, cleaning tooltip text, matching, items and
@@ -175,6 +175,6 @@ otherwise. Run them from the addon folder:
   nothing sorts while it's open), **Ordering** (the first open, `Reset`, moves, **Free Space**, unset items,
   dragging out, `Undo` and `Redo`, hovering **Items**, drag and drop), **Items** (the Types chips, drag then the menu, cancelling), **History**, Options, installing the debug addon
   (its group joining the window, its data moving out of the Item Manager's save), Tools and Files.
-- `dev/autosort_check.lua`: auto-sort's rules: by default it only merges stacks, ordered or not; the full sort
-  never runs with nothing ordered; nothing new starts while the window is open, and closing it sorts at once or
+- `dev/autosort_check.lua`: auto-sort's rules: it merges stacks after the quiet wait, ordered or not, and not at
+  all with Merge partial stacks off; nothing new starts while the window is open, and closing it merges at once or
   after the usual wait.

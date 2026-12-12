@@ -1,35 +1,30 @@
--- AutoSort: keep the bags tidy by themselves. The only sort there is (the redesign, step 2: no sort button, no
--- Ordering edit sorts). On the managed-slots branch it's the stack consolidator (user, 2026-12-11): it merges
--- partial stacks and moves nothing else, since the bags are shown in order instead (BagView.lua). The full sort
--- (AutoSort.fullSort, below) is the debug addon's, to clean up after a scramble.
+-- AutoSort: the stack consolidator (user, 2026-12-11). Partial stacks of one item in the normal bags are merged by
+-- themselves; nothing else moves, since the bags are shown in order instead (BagView.lua). Named for what it was:
+-- the auto-sort that put the bags in order by moving items, the whole addon until the full sort was removed
+-- (2026-12-11; docs/HISTORY.md).
 --
 -- Rules:
--- - Any bag change (loot, crafting, using something up, selling) makes a sort pending.
--- - Bags open: a pending sort waits for them to close. (A sort already running when they open finishes at
---   full speed: Sort.lua.)
--- - Also waits out: combat, an item on the cursor, vendor/bank/mail/trade/auction/guild bank
---   windows, a battleground that has ended, a sort already running, and bag changes in the last few seconds (the Timing section's wait;
---   so a burst of looting gives one sort, and new quest items are known as quest items by then).
--- - A quest log change also makes a sort pending: the quest flag on an item can show up later
---   than the item itself.
--- - Nothing ordered yet (no entries in the Ordering): no full sort (user, 2026-12-02: no rules, no sorting). Merging
---   doesn't need an order, so the consolidator runs anyway.
--- - The Disorder window open: nothing new starts; a sort already running carries on, out of sight (the window
---   closes the bags). Closing the window makes a sort pending: at once if the bags are closed and nothing changed
---   in them while the window was open, else the normal wait (user, 2026-12-02).
--- - Always on on main (user, 2026-11-26: auto-sort is the point of the addon; the on/off switch went in 0.20).
--- So whenever the bags are closed, they're in your order (the partial order: see Sort.lua's Compare).
+-- - Any bag change (loot, crafting, using something up, selling) makes a merge pending.
+-- - Bags open: a pending merge waits for them to close. (One already running when they open finishes at full speed:
+--   Sort.lua.)
+-- - Also waits out: combat, an item on the cursor, vendor/bank/mail/trade/auction/guild bank windows, a battleground
+--   that has ended, a run already going, and bag changes in the last 1.1 s (so a burst of looting gives one merge).
+-- - Options > Merge partial stacks off: nothing runs at all.
+-- - Merging doesn't need an order: it runs with nothing in Sort Order too.
+-- - The Disorder window open: nothing new starts; a run already going carries on, out of sight (the window closes
+--   the bags). Closing the window makes a merge pending: at once if the bags are closed and nothing changed in them
+--   while the window was open, else the normal wait (user, 2026-12-02).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["AutoSort.lua"] = true -- see ns.FILES (Core.lua) and the Files section
-local AutoSort = { fullSort = false }
+local AutoSort = {}
 ns.AutoSort = AutoSort
 
 local CHECK_EVERY = 0.25 -- seconds between checks while a sort is pending
--- Seconds of no bag changes before sorting: long enough for a burst of looting to finish and for
--- the game to mark new quest items as quest items. Fixed since 2026-12-11 (user: Timing goes).
-local DELAY = 1.1 -- tuned in game 2026-11-24: new quest items register within it; checks run every 0.25s
+-- Seconds of no bag changes before merging: long enough for a burst of looting to finish. Fixed since 2026-12-11
+-- (user: Timing goes).
+local DELAY = 1.1 -- tuned in game 2026-11-24 for the old sort; checks run every 0.25s
 
 function AutoSort.Delay()
 	return DELAY
@@ -40,10 +35,6 @@ function AutoSort.MergeOn()
 	return DisorderItemManagerDB.mergeStacks ~= false
 end
 
--- Anything for auto-sort to do: the full sort (debug only), or merging switched on.
-local function HasWork()
-	return AutoSort.fullSort or AutoSort.MergeOn()
-end
 
 local ready = false      -- false until shortly after login, while the bags are still loading in
 local pending = false
@@ -103,16 +94,13 @@ end
 
 -- Everything auto-sort is waiting for right now, as reasons in words (empty: nothing). The debug addon's Auto-sort
 -- status button shows them too. blocked.battleground is set when one of them is the end of a battleground.
--- AutoSort.fullSort: off on the managed-slots branch (2026-12-11, user: the bags are shown in order, BagView.lua), so
--- auto-sort only merges stacks. The debug addon's Full sort switch turns it on, the old sorting, for testing.
 function AutoSort.Blockers()
 	local blocked = {}
 	local function Add(reason)
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
-	if not HasWork() then Add("merging partial stacks is off") end
-	if AutoSort.fullSort and not ns.Rules.HasEntries() then Add("nothing ordered yet") end
+	if not AutoSort.MergeOn() then Add("merging partial stacks is off") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
 	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
 	if InCombatLockdown() then Add("in combat") end
@@ -152,7 +140,7 @@ local function Check()
 	end
 	pending, noWait = false, false
 	StopTicker()
-	ns.Sort.Start(true, not AutoSort.fullSort)
+	ns.Sort.Start(true)
 end
 
 -- At login the bags fill in over a moment, firing lots of bag updates. Ignore those.
@@ -164,8 +152,8 @@ function AutoSort.OnEnteringWorld()
 end
 
 local function Pend()
-	if not HasWork() then
-		return -- nothing to do: no ticker waiting on a sort that never comes
+	if not AutoSort.MergeOn() then
+		return -- merging off: no ticker waiting on a sort that never comes
 	end
 	pending = true
 	if not ticker then
@@ -203,12 +191,6 @@ end
 function AutoSort.OnBagUpdateDelayed()
 	lastBagUpdate = GetTime()
 	noWait = false -- the bags changed: the normal wait
-	MakePending()
-end
-
--- Quest log changes can turn a bag item into a quest item (or back) without any bag update.
--- Sorting when nothing needs to move makes no moves, so this is cheap.
-function AutoSort.OnQuestLogChanged()
 	MakePending()
 end
 

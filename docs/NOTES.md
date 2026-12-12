@@ -7,18 +7,12 @@ lookup only. The player's guide is README.md.
 
 ## How it works now
 
-**On the managed-slots branch** (2026-12-11; docs/REDESIGN.md, "Next"): only merges move items. **The bag view**
-(BagView.lua) lays the Combined Backpack's own buttons out again after Blizzard does (`UpdateItemLayout`, hooked at
-login), each place showing the slot whose item goes there in `Sort.Arrange`'s exact order (by entry, then class,
-subclass, item ID, bigger stacks away from Free Space, mirrored below it), the empty slots' buttons in the gaps;
-Items draws the same order. **Auto-sort is the stack consolidator** (user, 2026-12-11): under the same rules as
-below, but even with nothing ordered, it starts merge-only sorts (`Sort.Start(true, true)`: MergeMoves in the
-normal bags only, then stop; the trace and watchers call it kind "merge"). Options > Merge partial stacks
-(`DisorderItemManagerDB.mergeStacks`, false = off; `AutoSort.MergeOn`) switches it off, and then nothing moves. The
-wait (1.1 s) and the pacing (0.3 ms) are fixed: Timing is gone, and class and trade bags are never touched (user,
-2026-12-11). The full sort runs only with `AutoSort.fullSort` (the debug addon's Full sort switch, to clean up a
-scramble). What follows
-about sorting describes `main`.
+**On the managed-slots branch** (2026-12-11; docs/REDESIGN.md, "Next"; docs/HISTORY.md): nothing is sorted by
+moving items; the full sort is gone. **The bag view** (BagView.lua) lays the Combined Backpack's own buttons out
+again after Blizzard does (`UpdateItemLayout`, hooked at login), each place showing the slot whose item goes there
+in `Sort.Arrange`'s exact order (by entry, then class, subclass, item ID, bigger stacks away from Free Space,
+mirrored below it), the empty slots' buttons in the gaps; Items draws the same order. Only two things move items:
+the stack consolidator (below, "Auto-sort") and the debug addon's scramble. `main` still has the full sort.
 
 **The Ordering** (Rules.lua). The rules are one list, top to bottom the way the bags sort
 (`DisorderItemManagerDB.order`): entries, each holding one or more rules (`{ kind, key }`: item, flag, subclass,
@@ -63,50 +57,44 @@ newest first. Created (Reset) or Snapshot (at logout, before Load and Reset, and
 only when no save already holds the rules in use. One pinned save; the newest 20 others kept; x marks a save
 deleted until the window closes. Active and Previous by save id (`orderActiveId`, `orderPreviousId`).
 
-**The bags** (Bags.lua). Zones: the normal bags in on-screen order (backpack slot 1 top-left), then each special
-bag on its own: a reagent bag (container subclass 11, kind "reagent") takes crafting reagents, a profession bag
-(kind "family") takes items whose family matches its own, wherever it sits. Both are filled and sorted inside
-(Hold out and the fill switch went 2026-12-11, user: not needed; old saves' `keepOut` and `fillSpecialBags` are
-ignored). Class bags (quiver, ammo pouch, soul bag: family bits 1, 2, 4; kind "class") are fill only: what fits is
-moved in, and nothing inside is sorted or moved out. A bag or quiver item has no
-family, so it never goes into a special bag. Moves a special bag refused are remembered for the session
-(`Bags.refused`). An item's identity (`sig`) is link + bound + equipment sets.
-Blizzard's per-bag "Ignore cleanup" is ignored on purpose.
+**The bags** (Bags.lua). Zones: the normal bags in on-screen order (backpack slot 1 top-left), then every other bag
+(reagent, profession, class: `{ zone = "bag" .. bag }`), read but never touched (user, 2026-12-11: never touch a
+class bag or trade bag). An item's identity (`sig`) is link + bound + equipment sets. Blizzard's per-bag "Ignore
+cleanup" is ignored on purpose.
 
-**The sort** (Sort.lua). Rounds, one phase per round: merge partial stacks, move items into special bags, place, restack (a partial stack last in its group). Placement is planned per
-zone, toward the partial order (Compare: by place; within an entry items keep their order, identical stacks
-together, and a shifted entry moves whole groups end to end instead of sliding, BestBands); every rearrangement is
-chains, and any chain is done in two rounds of disjoint swaps (reverse it, then reverse all but its first slot).
-Class bags are skipped by merge, restack and placement. Every round re-reads the bags and checks them against the
-plan; a mismatch re-plans.
+**The engine** (Sort.lua). Runs in rounds of moves that share no slot, two kinds:
+- **Merge** (`Sort.Start(true)`, from auto-sort): partial stacks of one item in the normal bags paired from both
+  ends, round after round until none are left ("merged: ..." or "no stacks to merge").
+- **Scramble** (`Sort.Scramble(swaps)`, the debug addon's test bench): a list of swaps by normal-bag position, made
+  in order (a round takes swaps from the front up to the first sharing a slot); a swap of two empty slots or two
+  stacks of one item is dropped (the game would merge them), as is one on a locked slot.
 - Swaps in flight: each swap records what its two slots should hold (Fly) and is done once they do and are
-  unlocked (Land). Up to `Sort.Lanes()` swaps wait for the game at once (players: 6 for every kind of sort), sent
-  at most one per frame. After LAND_WAIT (2 s) a swap is given up as stuck (still locked), ignored (unchanged: the
-  game never did it) or unmatched. Locked slots, and the slots of an ignored swap, are left out of the plan and
-  sorted around, without a word.
-- Pacing: auto-sort streams its swaps under a per-frame budget (`streamBudgetMs`, Smoothness, default 0.3 ms); if
-  the bags open mid-sort it finishes unpaced ("hurry"). The debug addon's scramble, the one sort that isn't an
-  auto-sort, runs unpaced with hurry's lanes.
-- Combat stops a sort at once (moving items in combat is blocked); auto-sort finishes it after combat without a
+  unlocked (Land). Up to `Sort.Lanes()` swaps wait for the game at once (players: 6), sent at most one per frame.
+  After LAND_WAIT (2 s) a swap is given up as stuck (still locked), ignored (unchanged: the game never did it) or
+  unmatched. Locked slots, and the slots of an ignored swap, are left out and worked around, without a word.
+- Pacing: a merge streams its moves under a per-frame budget (0.3 ms, fixed); if the bags open mid-merge it
+  finishes unpaced ("hurry"). A scramble runs unpaced with hurry's lanes.
+- Combat stops a run at once (moving items in combat is blocked); auto-sort merges again after combat without a
   word. The gear shows red in combat and does nothing (SortButton.lua). The same batch four times running stops a
-  sort ("stuck repeating").
-- The sort never writes to chat (user, 2026-12-01). How each sort ended goes to the trace and to `Sort.Watch`'s
-  finish report (`message`).
-- Item sounds are muted during a sort (Sound.lua, MuteSoundFile, reference-counted, released 1 s after).
-- Never replaces `C_Container.SortBags` (taint). There's no sort button (redesign step 2): SortButton.lua puts the
-  gear over the bag's sort button, with that button's art hidden and its own click opening the window too, and
-  shows the progress sweep on the gear and the backpack button. The bag menu's Clean Up Bags is left alone (user,
-  2026-12-02): Blizzard's sort runs, and auto-sort puts the order back once the bags close.
+  run ("stuck repeating"). A move left on the cursor stops it.
+- Nothing writes to chat (user, 2026-12-01). How each run ended goes to the trace and to `Sort.Watch`'s finish
+  report (`message`, kind "merge" or "scramble").
+- Item sounds are muted during a run (Sound.lua, MuteSoundFile, reference-counted, released 1 s after).
+- Never replaces `C_Container.SortBags` (taint). There's no sort button: SortButton.lua puts the gear over the bag's
+  sort button, with that button's art hidden and its own click opening the window too, and shows the progress sweep
+  on the gear and the backpack button. The bag menu's Clean Up Bags is left alone: Blizzard's sort runs, and the view
+  shows the order on top of it anyway.
 
-**Auto-sort** (AutoSort.lua). Always on, and the only sort. A bag change, a quest log change or the end of
-combat makes a sort pending; it starts once `AutoSort.Blockers()` is empty: 2 s after login, something ordered
-(no entries, no sorting: user, 2026-12-02), no sort running, the Disorder window closed, no combat, nothing on the cursor, bags closed, no vendor, bank, mail, trade, auction or
-guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefieldWinner), and the bags quiet for
-`autoSortDelay` (default 1.1 s; checked every 0.25 s).
-- The window (user, 2026-12-02): a sort running when it opens carries on, out of sight (opening it closes the
-  bags; Items shows the result anyway). Closing it makes a sort pending, even while one is still running (that
-  one planned with the old rules). With the bags closed and no bag change while the window was open, the quiet
-  wait is skipped; otherwise the normal rules: the bags closed, and quiet for `autoSortDelay` since the last change.
+**Auto-sort** (AutoSort.lua): the stack consolidator, named for what it was. A bag change or the end of combat makes
+a merge pending; it starts once `AutoSort.Blockers()` is empty: 2 s after login, Options > Merge partial stacks on
+(`DisorderItemManagerDB.mergeStacks`, false = off; `AutoSort.MergeOn`), no run going, the Disorder window closed, no
+combat, nothing on the cursor, bags closed, no vendor, bank, mail, trade, auction or guild bank window (IsVisible),
+not on a battleground's scoreboard (GetBattlefieldWinner), and the bags quiet for 1.1 s (fixed; checked every
+0.25 s). It runs with nothing ordered too. "Auto-sort is always on" (below, decisions) belonged to the old
+auto-sort, which was the whole addon (user, 2026-12-11); merging has its switch.
+- The window (user, 2026-12-02): a run going when it opens carries on, out of sight (opening it closes the bags).
+  Closing it makes a merge pending. With the bags closed and no bag change while the window was open, the quiet
+  wait is skipped; otherwise the normal rules.
 
 **The settings window** (Settings.lua). `/dim` or the gear; always opens at Ordering. Opening it closes the real
 bags; the player may open them again, and nothing new sorts until it closes (AutoSort.lua).
@@ -147,9 +135,8 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua).
 
 **Items** (VirtualBag.lua; "Your Bags" until 2026-12-02: it read as the real bags). Ordering's right box: the
-normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's own planner on the current bags,
-nothing moves; dev/sim.lua checks it matches what the sort then does); with nothing ordered yet, nothing sorts, so
-it's the bags as they are, gaps included. Each group is a tinted run of slots outlined
+normal bags laid out in the view's order, from `Sort.Arrange()`; with nothing ordered yet, the bags as they are,
+gaps included. Each group is a tinted run of slots outlined
 on its outer edge: a colour per group (stepped around the colour wheel, kept per entry), grey for an entry of a
 single item, sand for the Free Space and what isn't ordered yet; every run, sand included, has the same outline just outside
 its slots, with a pixel between it and the next run (user, 2026-12-03; the sand run was held inside its slots). Dragging an item onto
@@ -182,7 +169,7 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
   gap to meet (coloured runs as well as the Empty Space's). An empty slot shows its
   bag's icon as the real bag draws it (user, 2026-12-03, read with a /run over a real empty slot: its ARTWORK texture
   is the bag's icon, desaturated, vertex colour 0.647/0.580/0.498 at 0.498 alpha, texture alpha 0.498). `Bags.Icon` gives it (the backpack's from its button), and
-  `Sort.Preview` returns the main slots third, for which bag each place is in. No icon: the old empty-slot art.
+  `Sort.Arrange` returns the main slots third, for which bag each place is in. No icon: the old empty-slot art.
 - **Types**, under the grid (user, 2026-12-02): text chips, one per common kind of item (`TYPES` in VirtualBag.lua:
   Hearthstone, Quest Items, Potions, Food & Drink, Bandages, Consumable, BoE Gear, Equipment Set, Weapon, Armor,
   Trade Goods, Recipe, Miscellaneous, Gray Quality), named like the entry each would make, drawn like a Sort Order
@@ -202,13 +189,12 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
 one global for the debug addon, `DisorderItemManager` (the namespace).
 
 **Saved** (`DisorderItemManagerDB`): order, orderHistory, orderActiveId, orderPreviousId, orderNextId, itemNames,
-autoSortDelay, streamBudgetMs, settingsPos, laidOut. Nothing for debugging: that's the
+mergeStacks, settingsPos, laidOut (old saves' autoSortDelay and streamBudgetMs are ignored). Nothing for debugging: that's the
 debug addon's own save.
 
 **The debug addon** lives in its own repo, `../disorder-itemmanager-debug` (see its README). It works through the
 hooks above: `ns.SortTrace` (it defines it; Sort.lua and AutoSort.lua call it if present), `Sort.Watch`,
-`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.fullSort` (its Full sort switch, on
-`managed-slots`), `BagView.OnLayout` (its bag view log), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
+`Sort.testLanes` / `Sort.testOnePerFrame`, `Sort.Scramble` (its Testing page), `BagView.OnLayout` (its bag view log), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
 
 **Checks** (dev/; README has the list). All must pass after every change; the debug addon's parts run when its
 repo is beside this one.
@@ -271,16 +257,16 @@ Facts the code relies on, each found in game.
 
 Settled; don't re-propose without new information. The reasons are in PREHISTORY.md unless given here.
 - No backward compatibility: old saves (weights, Sediment) are neither read nor converted.
-- The partial order for every sort, no setting (below, "Partial order back").
-- Auto-sort is always on. Bags open: it finishes at full speed rather than pausing.
-- Auto-sort is the only sort: no sort button, no edit sorts, no Apply (redesign step 2; every stuck swap ever traced
-  came from edit and button sorts). Nothing new sorts while the window is open, and nothing sorts with nothing
-  ordered (user, 2026-12-02).
-- Players get 6 lanes, one swap per frame, for both kinds of auto-sort; no player setting for it (user, 2026-11-29:
-  leave it out for now, keep it on the testing side).
-- Class bags are fill only; profession bags are filled and sorted (user, 2026-12-01). No Hold out and no fill switch
-  (user, 2026-12-11: not needed; the redesign leaves profession bags to the game, REDESIGN.md).
-- The sort says nothing in chat; combat shows on the gear (user, 2026-12-01).
+- The bags are shown in order, never sorted by moving items (user, 2026-12-11; the full sort is gone). The view's
+  order is exact (`Sort.Arrange`); the partial order went with the full sort.
+- Merging partial stacks is the only thing that moves items, an Option, on by default; no Timing (user, 2026-12-11).
+  Bags open: a merge finishes at full speed rather than pausing.
+- Class bags and trade bags (reagent, profession) are never touched, as ideas too (user, 2026-12-11).
+- No sort button, no edit sorts, no Apply (redesign step 2). Nothing new starts while the window is open.
+- Players get 6 lanes, one swap per frame; no player setting for it (user, 2026-11-29: leave it out for now, keep
+  it on the testing side).
+- The scramble stays in the debug addon, to check the view doesn't change with the real bags (user, 2026-12-11).
+- Nothing says anything in chat; combat shows on the gear (user, 2026-12-01).
 - Players never get debug code: it's a separate addon in a separate repo.
 - Considered and dropped (details in PREHISTORY.md, "Decided, built or dropped" and the benchmarks): a profession
   tools flag, a reverse layout, profiles, a movable "Not set" entry, category row breaks, a better target-choice
@@ -362,7 +348,7 @@ outcome: Apply (below), then 6 lanes, one per frame, for players (Decisions in f
   some faster than any edit sort (24 swaps a second), none stuck. Hence Apply (built 2026-11-28): nothing moves
   while Ordering is being edited.
 
-### Partial order back, for every sort (2026-11-28)
+### Partial order back, for every sort (2026-11-28; gone with the full sort, 2026-12-11)
 
 The user's call: 0.20 picked the exact order for every sort, for simplicity; the partial order (auto-sort's in
 0.9-0.19) is now the order for every sort instead, still with no setting. Why: moves aren't free (stuck swaps

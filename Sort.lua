@@ -1,10 +1,12 @@
--- Sort: items whose entry is above the Empty Space pack from the top, items below it pack from the bottom,
--- free space stays in the middle (Rules.lua: an item's place is its entry's position in the Ordering).
+-- Sort: the engine that moves items, and the view's order (Sort.Arrange, for BagView.lua and Items).
+--
+-- Nothing is sorted by moving items any more (user, 2026-12-11: the bags are shown in order instead, BagView.lua;
+-- the full sort, its placement planner and its moves into profession bags were removed). Two kinds of run move
+-- items: the stack consolidator (auto-sort, AutoSort.lua), which merges partial stacks in the normal bags, and the
+-- debug addon's scramble (Sort.Scramble), which swaps items about to check the view doesn't change.
 --
 -- It works in rounds. Each round sends every move that can go out at once (no slot used twice) and
--- waits for the game to confirm them. Phases: merge partial stacks, place items (always two rounds,
--- see PlanPlacement), put partial stacks last. A merge-only sort (the stack consolidator, the managed-slots
--- branch's auto-sort: the bags are shown in order, BagView.lua) stops after the first phase. Every round re-reads the bags and checks them against
+-- waits for the game to confirm them. Every round re-reads the bags and checks them against
 -- the plan, so looting or the user moving something mid-sort just triggers a fresh plan.
 
 local _, ns = ...
@@ -46,17 +48,15 @@ end
 local function SlotText(s)
 	return ("%d/%d %s"):format(s.bag, s.slot, s.item and (s.item.link or s.item.itemID) or "empty")
 end
-local plan -- { rounds, round, n }: placement rounds still to send
 local quiet    -- auto-sort, paced; false only for the debug addon's scramble, at full speed
 local cpuMs = 0 -- our own Lua time during the current sort
-local movesByKind = {} -- this sort's moves per phase (merge, transfer, place, restack), for tests
+local movesByKind = {} -- this run's moves per kind (merge, swap), for tests
 local sendMs, maxSwapMs = 0, 0 -- of which: making the swaps (including handlers the game runs inside them)
 local movesDone = 0 -- swaps sent so far in this sort, for the progress sweep
 local sending  -- { batch, keys, i }: a round being streamed out over several frames
 local hurry    -- an auto-sort finishing at full speed because the bags opened
-local mode = "sort" -- or "merge": stacks merged, nothing else (the stack consolidator); or "scramble": a
--- test-bench scramble aimed at scrambleTargets
-local scrambleTargets, scrambleCount, scramblePlanned
+local mode = "merge" -- the stack consolidator; or "scramble": the test bench's swaps (Sort.Scramble)
+local scrambleSwaps, scrambleNext -- the scramble's swaps ({ a, b } positions) and the next one to send
 
 -- Watchers (the debug addon's test bench and frame timing): fn(event, info) when a sort starts ("start") and when it
 -- stops ("finish", with what it did). None for players.
@@ -73,118 +73,20 @@ end
 
 -- Planning ------------------------------------------------------------------------------------
 
--- Partial order, for every sort (user, 2026-11-28; it was auto-sort's order in 0.9-0.19, removed in 0.20 for
--- the one exact order, and back because moves aren't free: a crafted bandage stack cost 17 moves and 5 seconds
--- under the exact order, and every stuck swap came from sorts making many moves). The Ordering decides the order
--- between entries; items under one entry keep their current order, identical stacks together and the partial
--- stack last. An item gets an exact spot by having its own entry. Items not ordered yet share one block and keep
--- their order too.
--- Within a block: by where the item's group first appears (identical items stay together), then bigger stacks
--- first, then where each stack is now.
-local function Compare(a, b)
-	if a.place ~= b.place then
-		return a.place < b.place
-	end
-	if a.groupFirst ~= b.groupFirst then
-		return a.groupFirst < b.groupFirst
-	end
-	if a.count ~= b.count then
-		return a.count > b.count
-	end
-	return a.index < b.index
+local EMPTY = ""
+
+local function SigAt(s)
+	return s.item and s.item.sig or EMPTY
 end
 
--- When an earlier block grows or shrinks by N, every later block's slots shift by N. Rather than slide a whole
--- block along, move whole groups of identical items adding up to N from one end of the block to the other (the
--- user's idea, 0.9.0): a block then costs about N moves, not one per item. For each block, try the current order,
--- moving any one group to the front or back, and every rotation at group boundaries; keep whichever leaves the
--- fewest slots holding the wrong thing. Identical stacks are never split. Benchmarked in dev/sim.lua as
--- "stableFill2": 50-80% fewer moves on everyday events.
-local function BestBands(list, start, slots)
-	local out, i = {}, 1
-	while i <= #list do
-		local j = i
-		while j + 1 <= #list and list[j + 1].place == list[i].place do
-			j = j + 1
-		end
-		local groups, g = {}, nil
-		for k = i, j do
-			local item = list[k]
-			if not g or g.sig ~= item.sig then
-				g = { sig = item.sig, items = {} }
-				groups[#groups + 1] = g
-			end
-			g.items[#g.items + 1] = item
-		end
-		local bandStart = start + (i - 1)
-		local function Cost(order)
-			local pos, cost = bandStart, 0
-			for _, grp in ipairs(order) do
-				for _ = 1, #grp.items do
-					local sl = slots[pos]
-					if not (sl.item and sl.item.sig == grp.sig) then
-						cost = cost + 1
-					end
-					pos = pos + 1
-				end
-			end
-			return cost
-		end
-		local best, bestCost = groups, Cost(groups)
-		local function Try(order)
-			local cost = Cost(order)
-			if cost < bestCost then
-				best, bestCost = order, cost
-			end
-		end
-		for a = 1, #groups do
-			local front, back = { groups[a] }, {}
-			for c = 1, #groups do
-				if c ~= a then
-					front[#front + 1] = groups[c]
-					back[#back + 1] = groups[c]
-				end
-			end
-			back[#back + 1] = groups[a]
-			Try(front)
-			Try(back)
-		end
-		for k = 1, #groups - 1 do
-			local order = {}
-			for c = k + 1, #groups do
-				order[#order + 1] = groups[c]
-			end
-			for c = 1, k do
-				order[#order + 1] = groups[c]
-			end
-			Try(order)
-		end
-		for _, grp in ipairs(best) do
-			for _, item in ipairs(grp.items) do
-				out[#out + 1] = item
-			end
-		end
-		i = j + 1
-	end
-	return out
-end
-
--- All stack merges for this round. For each item with two or more partial stacks, pair them up
--- from both ends (first <- last, second <- second-to-last, ...), so no slot is used twice.
--- Class bags (quiver, ammo pouch, soul bag) are left alone inside (user, 2026-11-29): no merges, restacks or
--- placement there; profession bags are sorted. What's in them is used up as you shoot or cast, which changes the bags
--- after every pull, and the game ignored moves of ammo being shot. New ammo and shards still go in (TransferMoves).
-local function ClassBag(s)
-	return s.info ~= nil and s.info.kind == "class"
-end
-
--- mainOnly: the normal bags only (the stack consolidator; user, 2026-12-11: never touch a class bag or trade bag).
-local function MergeMoves(slots, mainOnly)
+-- All stack merges for this round, in the normal bags only (user, 2026-12-11: never touch a class bag or trade
+-- bag). For each item with two or more partial stacks, pair them up from both ends (first <- last, second <-
+-- second-to-last, ...), so no slot is used twice.
+local function MergeMoves(slots)
 	local partials, order = {}, {}
 	for _, s in ipairs(slots) do
 		local item = s.item
-		if item and not ClassBag(s) and not (mainOnly and s.zone ~= "main")
-			and item.maxStack > 1 and item.count < item.maxStack then
+		if item and s.zone == "main" and item.maxStack > 1 and item.count < item.maxStack then
 			local list = partials[item.sig]
 			if not list then
 				list = {}
@@ -197,16 +99,6 @@ local function MergeMoves(slots, mainOnly)
 	local batch = {}
 	for _, sig in ipairs(order) do
 		local list = partials[sig]
-		-- Stacks in special bags (reagent, profession) first, so they're the ones topped up and strays
-		-- from the normal bags get folded in. A stable move-to-front.
-		local first = {}
-		for _, s in ipairs(list) do
-			if s.zone ~= "main" then first[#first + 1] = s end
-		end
-		for _, s in ipairs(list) do
-			if s.zone == "main" then first[#first + 1] = s end
-		end
-		list = first
 		local i, j = 1, #list
 		while i < j do
 			local dst, src = list[i], list[j]
@@ -218,84 +110,32 @@ local function MergeMoves(slots, mainOnly)
 	return batch
 end
 
--- The target signature for every position: floaters from the top, sinkers at the bottom.
-local function PlanTargets(slots)
-	local items = {}
-	for index, s in ipairs(slots) do
-		local item = s.item
-		if item then
-			item.place = ns.Rules.Resolve(item)
-			item.index = index
-			items[#items + 1] = item
+-- The scramble's next round (the debug addon's test bench, Sort.Scramble): swaps from the front of its list, in
+-- order, up to the first that shares a slot with one already in the round (that one waits for the next round, so
+-- the swaps happen in the order given). Positions are normal-bag slots in on-screen order. A swap of two empty
+-- slots, or of two stacks of the same item (the game would merge them), does nothing and is dropped; so is one
+-- touching a slot the game has locked.
+local function ScrambleRound(all)
+	local batch, used = {}, {}
+	while scrambleSwaps[scrambleNext] do
+		local swap = scrambleSwaps[scrambleNext]
+		local sa, sb = all[swap[1]], all[swap[2]]
+		if used[swap[1]] or used[swap[2]] then
+			break
+		end
+		scrambleNext = scrambleNext + 1
+		if sa and sb and sa.zone == "main" and sb.zone == "main" and SigAt(sa) ~= SigAt(sb)
+			and not (sa.item and sa.item.isLocked) and not (sb.item and sb.item.isLocked) then
+			used[swap[1]], used[swap[2]] = true, true
+			-- The game moves from a slot with an item; if one side is empty, start from the other.
+			if sa.item then
+				batch[#batch + 1] = { kind = "swap", src = sa, dst = sb }
+			else
+				batch[#batch + 1] = { kind = "swap", src = sb, dst = sa }
+			end
 		end
 	end
-	local groupFirst = {}
-	for _, item in ipairs(items) do
-		if not groupFirst[item.sig] or item.index < groupFirst[item.sig] then
-			groupFirst[item.sig] = item.index
-		end
-	end
-	for _, item in ipairs(items) do
-		item.groupFirst = groupFirst[item.sig]
-	end
-	table.sort(items, Compare)
-
-	local emptySpace = ns.Rules.EmptySpace()
-	local floaters, sinkers = {}, {}
-	for _, item in ipairs(items) do
-		if item.place < emptySpace then
-			floaters[#floaters + 1] = item
-		else
-			sinkers[#sinkers + 1] = item
-		end
-	end
-	floaters = BestBands(floaters, 1, slots)
-	sinkers = BestBands(sinkers, #slots - #sinkers + 1, slots)
-
-	local targets = {}
-	for i, item in ipairs(floaters) do
-		targets[i] = item.sig
-	end
-	-- Sinkers fill the bottom, ending with the last entry's items in the very last slot.
-	local first = #slots - #sinkers
-	for i, item in ipairs(sinkers) do
-		targets[first + i] = item.sig
-	end
-	return targets
-end
-
--- The layout the sort is heading for in the normal bags, without moving anything (the Ordering's Your Bags panel):
--- per slot, in on-screen order, the item it will hold, or nil. The real stacks of each item are handed out in their
--- current order; merging and restacking aren't shown. With nothing ordered yet nothing sorts (AutoSort.lua), so the
--- preview is the bags as they are.
-function Sort.Preview()
-	local main = {}
-	for _, s in ipairs(ns.Bags.Read()) do
-		if s.zone == "main" then
-			main[#main + 1] = s
-		end
-	end
-	if not ns.Rules.HasEntries() then
-		local out = {}
-		for p, s in ipairs(main) do
-			out[p] = s.item
-		end
-		return out, #main, main
-	end
-	local targets = PlanTargets(main)
-	local stacks = {}
-	for _, s in ipairs(main) do
-		if s.item then
-			stacks[s.item.sig] = stacks[s.item.sig] or {}
-			table.insert(stacks[s.item.sig], s.item)
-		end
-	end
-	local out = {}
-	for p = 1, #main do
-		local sig = targets[p]
-		out[p] = sig and stacks[sig] and table.remove(stacks[sig], 1) or nil
-	end
-	return out, #main, main -- main: the slots in order, for which bag each place is in
+	return batch
 end
 
 -- The view's order (docs/REDESIGN.md, "Next"; the Slot probe in the debug addon): nothing moves, so every item gets
@@ -303,7 +143,7 @@ end
 -- subclass, item ID (copies of one item together), then bigger stacks away from Free Space, the partial stack
 -- nearest it. Below Free Space the order inside an entry reads from the bottom edge, as a combined entry's rules do
 -- (Rules.lua's Index), so a stack's place mirrors too. Items not ordered yet, attached to Free Space, are ordered the
--- same way. Returns what Preview returns: per normal-bag slot in on-screen order the item shown there or nil, the
+-- same way. Returns: per normal-bag slot in on-screen order the item shown there or nil, the
 -- slot count, and the slots.
 local function FromEdge(a, b)
 	if a.classID ~= b.classID then
@@ -370,209 +210,6 @@ function Sort.Arrange()
 	return out, #main, main
 end
 
--- Items in the normal bags move into empty slots of a special bag that accepts them: reagents into
--- the reagent bag (as Blizzard's sort used to do), herbs into an herb bag, and so on. Slots are
--- listed profession bags before the reagent bag, so an herb that's also a crafting reagent goes to
--- the herb bag first. Plain moves into empty slots, so they all go out in one round. What doesn't
--- fit anywhere stays in the normal bags and sorts there. Nothing leaves a special bag.
-local function TransferMoves(slots)
-	local batch, taken = {}, {}
-	local empties = {} -- zone -> list of empty slots, in zone order
-	local zoneOrder = {}
-	for _, s in ipairs(slots) do
-		if s.zone ~= "main" then
-			if not empties[s.zone] then
-				empties[s.zone] = {}
-				zoneOrder[#zoneOrder + 1] = s.zone
-			end
-			if not s.item then
-				table.insert(empties[s.zone], s)
-			end
-		end
-	end
-	for _, zone in ipairs(zoneOrder) do
-		local free = empties[zone]
-		local used = 0
-		for _, s in ipairs(slots) do
-			if used >= #free then
-				break
-			end
-			if s.zone == "main" and s.item and not taken[s] and ns.Bags.ShouldTransfer(s.item, free[1].info) then
-				used = used + 1
-				taken[s] = true
-				batch[#batch + 1] = { kind = "transfer", src = s, dst = free[used] }
-			end
-		end
-	end
-	return batch
-end
-
--- Placement plan. Work out where every slot's content must go (empty counts as content), which
--- splits the rearrangement into chains: A goes to B's slot, B to C's, ..., the last back to A's.
--- Shifting a chain along by one is the same as reversing it twice: reverse the whole chain, then
--- reverse all of it except the first slot. Each reversal is swaps from the ends inward, and no two
--- of them share a slot. So every chain, however long, is done in two rounds.
--- Returns a list of rounds, each a list of swaps with the slot contents they expect to find.
-local EMPTY = ""
-
-local function SigAt(s)
-	return s.item and s.item.sig or EMPTY
-end
-
-local function PlanPlacement(slots, targets)
-	local n = #slots
-	local cur, want = {}, {}
-	for p = 1, n do
-		cur[p] = SigAt(slots[p])
-		want[p] = targets[p] or EMPTY
-	end
-
-	-- dest[p] = where the content of p goes. Anything already right stays put; the rest is
-	-- matched in slot order to positions that want that content.
-	local dest, open, taken = {}, {}, {}
-	for p = 1, n do
-		if cur[p] == want[p] then
-			dest[p] = p
-		else
-			local list = open[want[p]]
-			if not list then
-				list = {}
-				open[want[p]] = list
-			end
-			list[#list + 1] = p
-		end
-	end
-	-- First, direct pairs: p holds what q wants and q holds what p wants. One swap fixes both,
-	-- and every pair found keeps the chains short, which means fewer moves.
-	local claimed = {}
-	for p = 1, n do
-		if not dest[p] then
-			for _, q in ipairs(open[cur[p]]) do
-				if not claimed[q] and not dest[q] and q ~= p and cur[q] == want[p] then
-					dest[p], dest[q] = q, p
-					claimed[q], claimed[p] = true, true
-					break
-				end
-			end
-		end
-	end
-	-- Then everything else, in slot order.
-	for p = 1, n do
-		if not dest[p] then
-			local list = open[cur[p]]
-			local i = taken[cur[p]] or 0
-			repeat
-				i = i + 1
-			until not claimed[list[i]]
-			taken[cur[p]] = i
-			claimed[list[i]] = true
-			dest[p] = list[i]
-		end
-	end
-
-	local round1, round2 = {}, {}
-	local function AddSwap(round, a, b)
-		if cur[a] == cur[b] then
-			return -- same content (or both empty): nothing to do
-		end
-		round[#round + 1] = { a = a, b = b, sigA = cur[a], sigB = cur[b] }
-		cur[a], cur[b] = cur[b], cur[a]
-	end
-
-	local chains, seen = {}, {}
-	for p = 1, n do
-		if not seen[p] and dest[p] ~= p then
-			local chain, q = {}, p
-			while not seen[q] do
-				seen[q] = true
-				chain[#chain + 1] = q
-				q = dest[q]
-			end
-			chains[#chains + 1] = chain
-		end
-	end
-	-- Round 1 swaps are all applied to cur before round 2 is planned, so round 2's expected
-	-- contents are what round 1 leaves behind.
-	for _, chain in ipairs(chains) do
-		local k = #chain
-		for i = 1, math.floor(k / 2) do
-			AddSwap(round1, chain[i], chain[k + 1 - i])
-		end
-	end
-	for _, chain in ipairs(chains) do
-		local k = #chain
-		for i = 1, math.floor((k - 1) / 2) do
-			AddSwap(round2, chain[1 + i], chain[k + 1 - i])
-		end
-	end
-
-	local rounds = {}
-	if #round1 > 0 then
-		rounds[#rounds + 1] = round1
-	end
-	if #round2 > 0 then
-		rounds[#rounds + 1] = round2
-	end
-	return rounds
-end
-
--- Plan each zone (normal bags, reagent bag) on its own and send their rounds together. A chain
--- that crossed zones could route a non-reagent through a reagent bag slot mid-sort, which the game
--- refuses; planned apart, every item stays inside its own zone the whole time.
-local function PlanZones(slots)
-	local zones, order = {}, {}
-	for index, s in ipairs(slots) do
-		local z = zones[s.zone]
-		if not z then
-			z = { slots = {}, map = {} }
-			zones[s.zone] = z
-			order[#order + 1] = s.zone
-		end
-		z.slots[#z.slots + 1] = s
-		z.map[#z.slots] = index
-	end
-	local combined = {}
-	for _, name in ipairs(order) do
-		local z = zones[name]
-		local rounds = ClassBag(z.slots[1]) and {} or PlanPlacement(z.slots, PlanTargets(z.slots))
-		for r, round in ipairs(rounds) do
-			combined[r] = combined[r] or {}
-			for _, swap in ipairs(round) do
-				-- Zone positions back to positions in the full slot list.
-				swap.a, swap.b = z.map[swap.a], z.map[swap.b]
-				table.insert(combined[r], swap)
-			end
-		end
-	end
-	return combined
-end
-
--- Placement treats stacks of the same item as interchangeable, so a partial stack can end up
--- in the middle of its group. Fix: drop a later, bigger stack onto it. The game tops the partial
--- up to full and leaves the remainder behind, so in effect the two counts swap.
-local function RestackMoves(slots)
-	local batch, used = {}, {}
-	for p, s in ipairs(slots) do
-		local item = s.item
-		if not used[p] and item and not ClassBag(s) and item.maxStack > 1 and item.count < item.maxStack then
-			-- Use the last bigger stack in the group, so the partial jumps straight to the end.
-			local best
-			local q = p + 1
-			while slots[q] and slots[q].zone == s.zone and slots[q].item and slots[q].item.sig == item.sig do
-				if not used[q] and slots[q].item.count > item.count then
-					best = q
-				end
-				q = q + 1
-			end
-			if best then
-				batch[#batch + 1] = { kind = "restack", src = slots[best], dst = s }
-				used[p], used[best] = true, true
-			end
-		end
-	end
-	return batch
-end
-
 -- Executing ----------------------------------------------------------------------------------
 
 -- success = the sort finished normally. msg says how it ended: for the trace and the watchers (the debug addon),
@@ -584,7 +221,6 @@ local function Stop(msg, success)
 		ticker = nil
 	end
 	waitingForUpdate = false
-	plan = nil
 	sending = nil
 	flying = nil
 	hurry = false
@@ -600,11 +236,11 @@ local function Stop(msg, success)
 	Sort.lastSendMs, Sort.lastMaxSwapMs = sendMs, maxSwapMs
 	local wasScramble = mode == "scramble"
 	local info = {
-		kind = wasScramble and "scramble" or mode == "merge" and "merge" or "auto",
+		kind = wasScramble and "scramble" or "merge",
 		lanes = table.concat(lanesPath or {}, ", "), startedAt = startedAt, seconds = GetTime() - (startedAt or 0),
 		moves = moves or 0, rounds = rounds or 0, cpuMs = cpuMs, finished = success or false, message = msg,
 	}
-	mode, scrambleTargets, scrambleCount, scramblePlanned = "sort", nil, 0, false
+	mode, scrambleSwaps, scrambleNext = "merge", nil, nil
 	ns.OnSortFinished(success)
 	Notify("finish", info)
 	if wasScramble and success then
@@ -645,15 +281,9 @@ function Sort.OnCombatStart()
 	end
 end
 
--- A move left the item on the cursor: the game refused it. A refused transfer into a special bag
--- means that bag doesn't take that item after all, so put it back, remember it for the session,
--- and carry on. Anything else stops the sort. Returns true if the sort can continue.
+-- A move left the item on the cursor: the game refused it. The run stops (Stop clears the cursor). Returns true if
+-- the run can continue: never, now that the moves into special bags are gone.
 local function HandleFailedMove(move, key)
-	if move.kind == "transfer" then
-		ClearCursor()
-		ns.Bags.refused[move.dst.zone .. ":" .. move.src.item.itemID] = true
-		return true
-	end
 	Stop("stopped: a move didn't go through: " .. key)
 	return false
 end
@@ -809,13 +439,6 @@ local function WaitingToLand(need)
 						ignored[key] = true
 					end
 					Trace("leaving the ignored swap's slots for the next sort")
-					-- An ignored move into a special bag: that bag doesn't take that item after all, as when the game
-					-- leaves it on the cursor (HandleFailedMove), so it isn't sent there again this session.
-					local move = f.move
-					if move.kind == "transfer" then
-						ns.Bags.refused[move.dst.zone .. ":" .. move.src.item.itemID] = true
-						Trace("refused for the session:", move.src.item.link or move.src.item.itemID, "in", move.dst.zone)
-					end
 				end
 			end
 		end
@@ -848,12 +471,7 @@ end
 -- Work, not a time estimate: estimates made the sweep finish early (then start a second one) or
 -- crawl long after the sort was done.
 local function ReportProgress(leftInRound)
-	local planned = 0
-	if plan then
-		for r = plan.round, #plan.rounds do
-			planned = planned + #plan.rounds[r]
-		end
-	end
+	local planned = scrambleSwaps and #scrambleSwaps - scrambleNext + 1 or 0
 	ns.OnSortProgress(movesDone, movesDone + leftInRound + planned)
 end
 
@@ -865,36 +483,6 @@ function ExecuteSwap(move)
 		C_Container.PickupContainerItem(src.bag, src.slot)
 	end
 	C_Container.PickupContainerItem(dst.bag, dst.slot)
-end
-
--- The next round of the placement plan, checked against the bags as they are now. If anything
--- doesn't match (the user moved something, loot arrived), drop the plan; the caller re-plans.
--- A round goes out whole: no slot appears twice in it, so it can never be more than half the slots.
-local function TakePlanned(slots)
-	local round = plan.rounds[plan.round]
-	if not round or #slots ~= plan.n then
-		plan = nil
-		return nil
-	end
-	local batch = {}
-	for _, swap in ipairs(round) do
-		local sa, sb = slots[swap.a], slots[swap.b]
-		if SigAt(sa) ~= swap.sigA or SigAt(sb) ~= swap.sigB then
-			plan = nil
-			return nil
-		end
-		-- The game moves from a slot with an item; if one side is empty, start from the other.
-		if sa.item then
-			batch[#batch + 1] = { kind = "place", src = sa, dst = sb }
-		else
-			batch[#batch + 1] = { kind = "place", src = sb, dst = sa }
-		end
-	end
-	plan.round = plan.round + 1
-	if not plan.rounds[plan.round] then
-		plan = nil
-	end
-	return batch
 end
 
 Sort.lastCpuMs, Sort.lastMoves, Sort.lastRounds = 0, 0, 0
@@ -978,59 +566,21 @@ function StepWork()
 		end
 	end
 
-	-- One phase per round: merge stacks, move items into special bags, place, restack.
-	-- Each phase changes what the next one plans from.
-	local batch = plan and TakePlanned(slots)
+	local batch
 	if mode == "scramble" then
-		-- A scramble is placement only, toward its targets, planned once. The normal bags come first
-		-- in the slot list, so their positions are the same in both lists.
-		if not batch and not scramblePlanned then
-			scramblePlanned = true
-			local mainSlots = {}
-			-- scrambleCount, not #scrambleTargets: empty slots are nil, and # stops at a gap.
-			for i = 1, scrambleCount do
-				mainSlots[i] = slots[i]
-			end
-			local placement = PlanPlacement(mainSlots, scrambleTargets)
-			if #placement > 0 then
-				plan = { rounds = placement, round = 1, n = #slots }
-				batch = TakePlanned(slots)
-			end
-		end
-		if not batch or #batch == 0 then
-			Stop(("scrambled: %d moves. To sort the real bags again, turn Full sort on in Debug > Tools."):format(moves),
-				true)
+		batch = ScrambleRound(all) -- by position, so from the whole list; it drops swaps on locked slots itself
+		if #batch == 0 then
+			Stop(("scrambled: %d moves. The bag still shows them in order."):format(moves), true)
 			return
 		end
-	elseif mode == "merge" then
-		batch = MergeMoves(slots, true)
+	else
+		batch = MergeMoves(slots)
 		if #batch == 0 then
 			Stop(moves == 0 and ("no stacks to merge, our code %.1f ms"):format(cpuMs)
 				or ("merged: %d moves in %d rounds, %.1f s, our code %.1f ms"):format(
 					moves, rounds, GetTime() - startedAt, cpuMs), true)
 			return
 		end
-	elseif not batch then
-		batch = MergeMoves(slots)
-		if #batch == 0 then
-			batch = TransferMoves(slots)
-		end
-		if #batch == 0 then
-			local placement = PlanZones(slots)
-			if #placement > 0 then
-				plan = { rounds = placement, round = 1, n = #slots }
-				batch = TakePlanned(slots) or {}
-			end
-		end
-		if #batch == 0 then
-			batch = RestackMoves(slots)
-		end
-	end
-	if #batch == 0 then
-		Stop(moves == 0 and ("already sorted, our code %.1f ms"):format(cpuMs)
-			or ("sorted: %d moves in %d rounds, %.1f s, our code %.1f ms"):format(
-				moves, rounds, GetTime() - startedAt, cpuMs), true)
-		return
 	end
 
 	local keys = {}
@@ -1091,8 +641,7 @@ Sort.sender:SetScript("OnUpdate", function(self)
 	Sort.lastFrames = (Sort.lastFrames or 0) + 1
 	HurryIfBagsOpen() -- bags opened mid-stream: the rest goes out unpaced
 	NoteLanes()
-	-- Paced only for an auto-sort that isn't hurrying. A button sort, or one that took over an auto-sort
-	-- (Sort.Start), sends the rest at once.
+	-- Paced only for an auto-sort that isn't hurrying; a hurried one or a scramble sends the rest at once.
 	local paced = quiet and not hurry
 	local budget = paced and Sort.BudgetMs() or math.huge
 	allowance = math.min(allowance + budget, MAX_SAVED_MS)
@@ -1118,7 +667,7 @@ Sort.sender:SetScript("OnUpdate", function(self)
 		-- plan again around it.
 		if IsLocked(move.src) or IsLocked(move.dst) then
 			Trace("locked since planning; planning again", SlotText(IsLocked(move.src) and move.src or move.dst))
-			sending, plan = nil, nil
+			sending = nil
 			self:Hide()
 			cpuMs = cpuMs + (debugprofilestop() - start)
 			return
@@ -1161,9 +710,9 @@ function Sort.IsRunning()
 	return ticker ~= nil
 end
 
--- isQuiet: an auto-sort (paced); otherwise the debug addon's scramble (Sort.Scramble), at full speed.
--- mergeOnly: merge partial stacks and stop (the stack consolidator; user, 2026-12-11).
-function Sort.Start(isQuiet, mergeOnly)
+-- isQuiet: the stack consolidator, from auto-sort (paced): merge partial stacks and stop (user, 2026-12-11).
+-- Otherwise the debug addon's scramble (Sort.Scramble), at full speed.
+function Sort.Start(isQuiet)
 	if ticker then
 		return
 	end
@@ -1172,7 +721,7 @@ function Sort.Start(isQuiet, mergeOnly)
 		return
 	end
 	quiet = isQuiet or false
-	mode = mergeOnly and "merge" or "sort"
+	mode = "merge"
 	movesDone = 0
 	allowance = Sort.BudgetMs() -- the sort's first swap can go straight away
 	movesByKind = {}
@@ -1180,7 +729,7 @@ function Sort.Start(isQuiet, mergeOnly)
 	Sort.lastFrames = 0
 	ns.Sound.MuteItemSounds()
 	moves, rounds, startedAt, lastKey, repeats = 0, 0, GetTime(), nil, 0
-	waitingForUpdate, cursorSince, plan, hurry, flying, skipTraced, ignored = false, nil, nil, false, nil, {}, {}
+	waitingForUpdate, cursorSince, hurry, flying, skipTraced, ignored = false, nil, false, nil, {}, {}
 	lanesNoted, lanesPath = nil, {}
 	Trace("start", quiet and "auto" or "scramble", mode)
 	NoteLanes()
@@ -1188,17 +737,17 @@ function Sort.Start(isQuiet, mergeOnly)
 	Notify("start")
 end
 
--- Test bench (the debug addon): rearrange the normal bags into targets (one item signature or nil per normal-bag
--- slot, in on-screen order; count = number of normal-bag slots) at full speed, from a seeded shuffle. In the engine
--- because it runs as a sort (the "scramble" mode in StepWork).
--- Returns false if a sort is already running (nothing started).
-function Sort.Scramble(targets, count)
+-- Test bench (the debug addon): swap items about in the normal bags at full speed, to check the bag view doesn't
+-- change with the real bags (user, 2026-12-11). swaps: a list of { a, b }, positions among the normal-bag slots in
+-- on-screen order, made in that order (ScrambleRound). In the engine because it runs like any other run.
+-- Returns false if a run is already going (nothing started).
+function Sort.Scramble(swaps)
 	if ticker then
 		return false
 	end
 	Sort.Start(false)
 	if ticker then
-		mode, scrambleTargets, scrambleCount, scramblePlanned = "scramble", targets, count, false
+		mode, scrambleSwaps, scrambleNext = "scramble", swaps, 1
 	end
 	return true
 end

@@ -50,8 +50,15 @@ again, first reversed, then in Disorder's order.
 - **The stack consolidator** (user: "yes stack consolidator"): auto-sort now runs merge-only sorts
   (`Sort.Start(true, true)`), under its usual rules, even with nothing ordered. The debug switch became Full sort,
   the old sorting (`91ece99`, debug `7a5c835`).
-- **The merger, overhauled:** normal bags only; Options is just "Merge partial stacks", on by default (off: nothing
-  moves); Timing gone, the wait and the pacing fixed; the Class Bags line gone.
+- **The merger, overhauled** (`3fe9a13`): normal bags only; Options is just "Merge partial stacks", on by default
+  (off: nothing moves); Timing gone, the wait and the pacing fixed; the Class Bags line gone. Tried in game: fine
+  (user, 2026-12-11).
+- **The full sort removed** (user, 2026-12-11: "remove the full sort, but keep the scramble"): the placement
+  planner (chains in two rounds, BestBands, the partial order, `Sort.Preview`), moves into profession and class
+  bags (`Bags.Fits`, `refused`, `SpecialBags`, `ShouldTransfer`), restacks, the quest-log trigger, the debug Full
+  sort switch, and dev/min_swaps.lua with the sim's bench and measuring. The scramble is now a seeded list of swaps
+  made in order (`Sort.Scramble(swaps)`, the debug addon's `ScrambleSwaps`), with no planner; dev/sim.lua checks
+  every swap lands as worked out and that the view shows the same items in the same places before and after.
 
 ## Decided for the overhaul (2026-12-11)
 
@@ -61,7 +68,7 @@ again, first reversed, then in Disorder's order.
 - **Timing goes:** merges are a few moves, so the wait and the pacing become fixed numbers in the code (built).
 - **Class bags and trade bags are out, as ideas too** (user: "we should never touch a class bag or trade bag right
   now"): the merger touches the normal bags only, the Class Bags line and the README's Profession Bags section are
-  gone (built); the special-bag code in the full sort and Bags.lua goes with the full sort. The bag view still
+  gone (built), and the special-bag code with the full sort (built). The bag view still
   places a profession bag's slots (last), display only.
 - **The Items grid goes** (talked over, not agreed in detail): Sort Order and the Types chips, with the real bag open
   beside them and laid out again on every edit; items added by dragging from the real bag; the highlights on the real
@@ -70,6 +77,6 @@ again, first reversed, then in Disorder's order.
 ## Stripped out so far
 
 Gone from the code: Hold out and keep-out rules, filling profession bags, edgewise placement for the view, the
-probe's reverse mode, the Timing settings, the Class Bags line. Still in the code, unused by players or about to go:
-the full sort (placement, transfers, restacks, scramble), swap lanes, special and class-bag handling, the Items
-grid.
+probe's reverse mode, the Timing settings, the Class Bags line, the full sort and everything only it used (above).
+Still in the code: swap lanes and their debug settings (merges and the scramble still use them), the Items grid
+(next: the Ordering window around the real bag).

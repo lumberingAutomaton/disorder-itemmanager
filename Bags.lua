@@ -1,10 +1,9 @@
 -- Bags: read the bags into a list of slots, grouped into zones.
 -- Zone "main" = the backpack and every general bag, in on-screen order (verified in game: backpack
--- slot 1 is top-left, the last bag's last slot bottom-right). Every special bag is its own zone
--- with a rule for what it accepts: a reagent bag takes crafting reagents; a profession bag (herb,
--- mining, soul, ...) takes items whose family matches its own. On Forever the reagent bag slot can
--- hold a profession bag (an herb bag, say), so a bag's type is read from the bag itself, never
--- assumed from its slot.
+-- slot 1 is top-left, the last bag's last slot bottom-right). Every other bag (reagent, profession, class) is its
+-- own zone, read but never touched: nothing merges or moves there (user, 2026-12-11), and the view orders the
+-- normal bags only. On Forever the reagent bag slot can hold a profession bag, so a bag's type is read from the bag
+-- itself, never assumed from its slot.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -16,17 +15,9 @@ local FIRST_BAG = Enum.BagIndex.Backpack
 local LAST_BAG = Enum.BagIndex.Bag_4
 local REAGENT_BAG = Enum.BagIndex.ReagentBag
 
-local CLASS_FAMILIES = 7 -- bag family bits 1, 2, 4: arrows, bullets, soul shards
 local CONTAINER_CLASS = Enum.ItemClass and Enum.ItemClass.Container or 1
 local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubclass.Reagent or 11
 
--- What kind of bag is in this bag slot. Returns nil for an empty slot, else a description:
--- { zone = "main" } for a general bag, { zone, kind = "reagent" } for a reagent bag, or
--- { zone, kind = "family", family } for a profession bag, or { zone, kind = "class", family } for a class bag.
--- Profession bags (and the reagent bag) are filled and sorted inside. Class bags (quiver, ammo pouch, soul bag) are
--- fill only (user, 2026-12-01): ammo and shards are moved in; nothing inside is sorted (Sort.lua). Blizzard's per-bag
--- "Ignore cleanup" setting is deliberately ignored: a bag that opts out works against the whole addon (the user's
--- call).
 -- A bag's icon, as the real bag shows it in that bag's empty slots (user, 2026-12-03): the backpack's from its button,
 -- any other bag's from the item in its bag slot.
 function Bags.Icon(bag)
@@ -38,6 +29,9 @@ function Bags.Icon(bag)
 	return inv and GetInventoryItemTexture("player", inv)
 end
 
+-- What kind of bag is in this bag slot: nil for an empty slot, { zone = "main" } for a general bag, else
+-- { zone = "bag" .. bag } (a reagent, profession or class bag). Blizzard's per-bag "Ignore cleanup" setting is
+-- deliberately ignored (the user's call).
 function Bags.Describe(bag)
 	if C_Container.GetContainerNumSlots(bag) == 0 then
 		return nil
@@ -53,63 +47,11 @@ function Bags.Describe(bag)
 			end
 		end
 	end
-	if subclass == REAGENT_SUBCLASS then
-		return { zone = "reagent", kind = "reagent", priority = 2 }
-	end
 	local _, family = C_Container.GetContainerNumFreeSlots(bag)
-	if family and family ~= 0 then
-		-- Class bags, family bits 1, 2 and 4: a quiver (arrows), an ammo pouch (bullets), a soul bag (soul shards).
-		-- Every other family is a profession bag (herb, enchanting, mining, ...).
-		local kind = bit.band(family, CLASS_FAMILIES) ~= 0 and "class" or "family"
-		return { zone = "bag" .. bag, kind = kind, family = family, priority = 1 }
+	if subclass == REAGENT_SUBCLASS or (family and family ~= 0) then
+		return { zone = "bag" .. bag }
 	end
 	return { zone = "main" }
-end
-
--- Does this item belong in a special bag of this description?
-function Bags.Fits(item, info)
-	if info.kind == "reagent" then
-		return item.isCraftingReagent
-	elseif info.kind == "family" or info.kind == "class" then
-		return bit.band(item.family or 0, info.family) ~= 0
-	end
-	return true
-end
-
--- Items a special bag refused this session (in case Forever's rule differs from what the item data
--- says), keyed "zone:itemID". They stay where they are.
-Bags.refused = {}
-
--- The special bags the player has right now: { bag, name, slots, kind = "reagent"|"family"|"class" }.
-function Bags.SpecialBags()
-	local list = {}
-	local bags = {}
-	for bag = FIRST_BAG, LAST_BAG do
-		bags[#bags + 1] = bag
-	end
-	if REAGENT_BAG then
-		bags[#bags + 1] = REAGENT_BAG
-	end
-	for _, bag in ipairs(bags) do
-		local info = Bags.Describe(bag)
-		if info and info.zone ~= "main" then
-			local inv = C_Container.ContainerIDToInventoryID(bag)
-			local bagItem = inv and GetInventoryItemID("player", inv)
-			list[#list + 1] = {
-				bag = bag,
-				name = bagItem and C_Item.GetItemNameByID(bagItem) or "bag",
-				slots = C_Container.GetContainerNumSlots(bag),
-				kind = info.kind,
-			}
-		end
-	end
-	return list
-end
-
--- Moved into a special bag that takes it: always (Hold out and the fill switch went 2026-12-11), unless that bag
--- refused it this session.
-function Bags.ShouldTransfer(item, info)
-	return Bags.Fits(item, info) and not Bags.refused[info.zone .. ":" .. item.itemID]
 end
 
 -- Facts about an item type that never change (class, names, stack size), looked up once per item
@@ -130,14 +72,7 @@ local function Static(itemID)
 			equipLoc = equipLoc,
 			maxStack = C_Item.GetItemMaxStackSizeByID(itemID),
 		}
-		local itemName, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isCraftingReagent = C_Item.GetItemInfo(itemID)
-		st.isCraftingReagent = isCraftingReagent or false
-		st.family = C_Item.GetItemFamily(itemID) or 0
-		-- A bag or quiver gets the family of what it holds (a quiver: arrows), but never goes in a special bag
-		-- itself (user, 2026-11-29: a spare quiver sent to the equipped one, "only arrows").
-		if equipLoc == "INVTYPE_BAG" or equipLoc == "INVTYPE_QUIVER" then
-			st.family = 0
-		end
+		local itemName = C_Item.GetItemInfo(itemID)
 		-- Only keep it once the game actually knew the item; otherwise look again next time.
 		if st.maxStack and itemName then
 			static[itemID] = st
@@ -176,8 +111,6 @@ function Bags.ReadSlot(bag, slot)
 		inEquipmentSet = inSet or false,
 		equipmentSets = inSet and setList or "", -- comma-separated set names
 		maxStack = st.maxStack,
-		isCraftingReagent = st.isCraftingReagent,
-		family = st.family,
 	}
 	-- Two slots are interchangeable only if they hold the same item in the same bind state and the
 	-- same equipment sets (sets remember the exact copy, so a set copy can't stand in for a spare).
@@ -187,8 +120,7 @@ function Bags.ReadSlot(bag, slot)
 end
 
 -- Every slot. Each entry: { bag, slot, zone, info, item = ReadSlot() or nil }, info being the bag's
--- description from Describe. Main-zone slots come first in on-screen order, then each special bag
--- (profession bags before the reagent bag). Also returns the locked slots (mid-move, or held by the game) as a
+-- description from Describe. Main-zone slots come first in on-screen order, then each other bag in bag order. Also returns the locked slots (mid-move, or held by the game) as a
 -- list, or false when none are.
 function Bags.Read()
 	local main, special, anyLocked = {}, {}, false
@@ -218,12 +150,6 @@ function Bags.Read()
 			specialBags[#specialBags + 1] = { bag = bag, info = info }
 		end
 	end
-	table.sort(specialBags, function(x, y)
-		if x.info.priority ~= y.info.priority then
-			return x.info.priority < y.info.priority
-		end
-		return x.bag < y.bag
-	end)
 	for _, sb in ipairs(specialBags) do
 		AddBag(special, sb.bag, sb.info)
 	end

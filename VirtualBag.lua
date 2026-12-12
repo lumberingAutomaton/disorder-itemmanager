@@ -1,5 +1,5 @@
 -- VirtualBag: the Ordering section's Items box (docs/REDESIGN.md; "Your Bags" until 2026-12-02). Your normal
--- bags laid out the way the Ordering will sort them (Sort.Preview: the sort's own planner, nothing moves), each group a
+-- bags laid out in the view's order (Sort.Arrange, as the real bag shows them), each group a
 -- tinted run of slots outlined on its outer edge: a colour per group, grey for an entry of a single item, sand for
 -- Free Space and what isn't ordered yet, drawn a little inside its slots so it never touches the runs beside it.
 -- Under the grid, Types: text chips for common kinds of item, each hidden once it has an entry (user, 2026-12-02).

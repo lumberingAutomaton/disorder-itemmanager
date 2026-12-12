@@ -165,12 +165,8 @@ ns.Bags = {
 		end
 		return slots
 	end,
-	Fits = function(item, info) return info.kind ~= "reagent" or item.isCraftingReagent == true end,
 	ReadSlot = function(_, slot) return contents[slot] or nil end,
 	Icon = function(bag) return "bag icon " .. bag end,
-	SpecialBags = function()
-		return reagentBag and { { bag = 5, name = "Reagent Bag", kind = "reagent" } } or {}
-	end,
 }
 -- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
 local sorts = 0
@@ -1163,21 +1159,22 @@ if debugToc then
 	ns.Sort.Arrange = realArrange
 	ContainerFrameCombinedBags, hooksecurefunc, AnchorUtil = realCombined, realHook, nil
 	print("bag view OK")
-	-- Debug > Tools > Full sort: off unless switched on (auto-sort only merges stacks, the bags shown in order); on
-	-- sets AutoSort.fullSort, kept in the debug save, and makes a sort pending.
-	local full = lanePage.fullSort
-	assert(full and not full:GetChecked() and not ns.AutoSort.fullSort, "Full sort isn't off by default, or has no switch")
-	local resumed = 0
-	local realResume = ns.AutoSort.Resume
-	ns.AutoSort.Resume = function() resumed = resumed + 1 end
-	full:SetChecked(true)
-	full.scripts.OnClick(full)
-	assert(ns.AutoSort.fullSort and DDB.fullSort and resumed == 1, "the Full sort switch didn't turn it on")
-	full:SetChecked(false)
-	full.scripts.OnClick(full)
-	assert(not ns.AutoSort.fullSort and not DDB.fullSort, "the Full sort switch didn't turn it off")
-	ns.AutoSort.Resume = realResume
-	print("full sort switch OK")
+	-- No Full sort switch any more (the full sort is gone, 2026-12-11).
+	assert(lanePage.fullSort == nil, "Debug > Tools still has the Full sort switch")
+	print("no full sort switch OK")
+	-- Debug > Testing's scramble: seeded swaps among the normal-bag slots, the same for the same seed and bags.
+	local nMain = #contents
+	for _, mode in ipairs(D.Bench.BENCH_MODES) do
+		local swaps = D.Bench.ScrambleSwaps(mode, 7)
+		local again = D.Bench.ScrambleSwaps(mode, 7)
+		assert(#swaps > 0 and #swaps == #again, mode .. ": no swaps, or not the same twice")
+		for k, sw in ipairs(swaps) do
+			assert(sw[1] >= 1 and sw[1] <= nMain and sw[2] >= 1 and sw[2] <= nMain and sw[1] ~= sw[2],
+				mode .. ": a swap outside the normal bags, or of a slot with itself")
+			assert(sw[1] == again[k][1] and sw[2] == again[k][2], mode .. ": the same seed gave other swaps")
+		end
+	end
+	print("scramble swaps OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
 	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",

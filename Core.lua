@@ -50,7 +50,6 @@ frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("BAG_UPDATE_DELAYED")
-frame:RegisterEvent("QUEST_LOG_UPDATE")
 frame:RegisterEvent("PLAYER_REGEN_DISABLED")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -96,8 +95,6 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		ns.SortButton.OnCombat(true)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		ns.SortButton.OnCombat(false)
-	elseif event == "QUEST_LOG_UPDATE" then
-		ns.AutoSort.OnQuestLogChanged()
 	elseif event == "BAG_UPDATE_DELAYED" then
 		ns.Sort.OnBagUpdateDelayed()
 		ns.AutoSort.OnBagUpdateDelayed()

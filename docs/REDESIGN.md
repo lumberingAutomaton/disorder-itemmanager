@@ -154,18 +154,18 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
   layouts.
 - **The stack consolidator** (user, 2026-12-11: "yes stack consolidator"): auto-sort, under its usual rules (bags
   closed and quiet, no combat or busy windows), runs merge-only sorts in the normal bags only, with nothing ordered
-  too. Options > Merge partial stacks, on by default, is its switch; Timing and Class Bags are gone. The full
-  sort stays, behind the debug addon's Full sort switch (`AutoSort.fullSort`), to clean up after a scramble.
+  too. Options > Merge partial stacks, on by default, is its switch; Timing and Class Bags are gone.
+- **The full sort removed** (user, 2026-12-11), the scramble kept as plain seeded swaps, to check the view doesn't
+  change with the real bags (HISTORY.md).
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?
 - **The order inside an entry** (decided 2026-12-11, built as `Sort.Arrange` for the probe): exact, no more
   edgewise moves: class, subclass, item ID, then bigger stacks away from Free Space (user: "bigger away from empty
   space"), the partial stack nearest it. Below Free Space it reads from the bottom edge, as a combined entry's rules
-  do. Items not ordered yet are ordered the same way. The Items grid still shows `Sort.Preview` (the real sort's
-  plan) on this branch.
+  do. Items not ordered yet are ordered the same way. The Items grid shows it too.
 - The reagent bag's own window: set aside for now (user, 2026-12-11: maybe later).
-- Keep the full sort, debug-only, for a while, or remove it.
-- Does the game really put new items into profession bags on loot, on Forever?
+- Does the game really put new items into profession bags on loot, on Forever? Yes for the reagent bag (seen
+  2026-12-11, above).
 
 # Done: Ordering by drag and drop
 
