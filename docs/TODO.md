@@ -169,6 +169,15 @@ For smaller, tighter code: nothing players use removed, no change in behaviour.
 
 Both repos, the user's call after days of use. The tag `before-redesign` is the old `main` in each.
 
+## Developer tools (backlog)
+
+- **A runner for the checks** (user, 2026-12-11: backlogged): `dev/run_checks.sh`, about 20 lines, running every
+  check and dev/sim.lua on a few seeds, each under hard limits (`timeout`, `ulimit -v`, say 60 s and 1 GB), with one
+  pass/fail line each. Why: a deliberately broken Sort.lua, made to see a test fail, looped forever and reached
+  10 GB before it was noticed, because it ran by hand with no limits. Until it's built, every check runs with those
+  limits. Per-check time budgets inside Lua (`debug.sethook`) were talked over and left out: the checks themselves
+  have never hung.
+
 ## To confirm in game
 
 ### Custom: the test list
