@@ -243,6 +243,14 @@ Most likely to show a problem first:
 
 - **The Ordering experience:** redesigned (above, `docs/REDESIGN.md`); Hold out removed 2026-12-11.
 
+- **Live updates while the bags are open, a possible option** (user, 2026-12-12: keep as is for now, backlog this).
+  Today the view's order is set when the bags open, so loot that arrives meanwhile waits in Free Space. The idea:
+  re-lay out after a bag change, but never while the mouse is over the bag or something is on the cursor; once the
+  mouse leaves, it tidies. Why not plain live updates: things shifting under the mouse mid-click (selling or using
+  the wrong item; user: "movement like that is bad"). Not a combat question: re-anchoring the buttons works in
+  combat (the probe). Cost is small (about 1.5 ms a layout, once per BAG_UPDATE_DELAYED). Open: the bag
+  rearranging in the corner of the eye while looting may distract, hence an option rather than the default.
+
 - **Category browser** (user, 2026-11-27): add entries for kinds of items you don't carry yet, from a list of every
   group, group/part and flag, without needing the items in the bags; today Ordering only knows what's in the bags
   or already has an entry. Also the nicer way to build an order from scratch. Liked, but a lot of work; with the
