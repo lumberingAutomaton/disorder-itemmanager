@@ -531,17 +531,34 @@ for b = 0, 5 do for s = 1, BAG_SIZES[b] do local t = bags[b][s]
 end
 
 -- The stack consolidator (merge-only, the managed-slots branch's auto-sort): afterwards no item has two partial
--- stacks outside class bags, item counts are unchanged (Run checks), and nothing else moved: every slot holds what
+-- stacks in the normal bags, the special bags are untouched, item counts are unchanged (Run checks), and nothing else moved: every slot holds what
 -- it held, the same item topped up or emptied by a merge.
 do
-	local before = {}
+	-- One item split between a special bag and the normal bags, both partial: the merger must leave both.
+	local split
+	for sb = 0, 5 do if IsSpecial(sb) and not split then for s = 1, BAG_SIZES[sb] do local t = bags[sb][s]
+		if t and t.maxStack > 1 and t.count >= 2 and not split then
+			for b = 0, 4 do if not IsSpecial(b) and not split then for e = 1, BAG_SIZES[b] do
+				if not bags[b][e] and not split then
+					local c = Copy(t)
+					c.count, t.count = 1, t.count - 1
+					bags[b][e], split = c, t.name
+				end
+			end end end
+		end
+	end end end
+	local before, beforeCount = {}, {}
 	for b = 0, 5 do for s = 1, BAG_SIZES[b] do local t = bags[b][s]
-		before[Key(b, s)] = t and t.itemID or false end end
+		before[Key(b, s)] = t and t.itemID or false
+		beforeCount[Key(b, s)] = t and t.count or 0 end end
 	local msg = Run(true, false, function() ns.Sort.Start(true, true) end)
 	local partials = {}
 	for b = 0, 5 do for s = 1, BAG_SIZES[b] do local t = bags[b][s]
 		local was = before[Key(b, s)]
 		assert(t == nil or t.itemID == was, ("merge-only moved something into %d/%d"):format(b, s))
+		-- Profession, reagent and class bags aren't touched (user, 2026-12-11).
+		assert(not IsSpecial(b) or (t and t.count or 0) == beforeCount[Key(b, s)],
+			("merge-only touched special bag slot %d/%d"):format(b, s))
 		if t and t.maxStack > 1 and t.count < t.maxStack and not IsSpecial(b) then
 			local k = t.link .. tostring(t.isBound)
 			assert(not partials[k], "merge-only left two partial stacks of " .. t.name)
@@ -551,7 +568,7 @@ do
 	local kinds = ns.Sort.lastMovesByKind
 	for kind in pairs(kinds) do assert(kind == "merge", "merge-only made " .. kind .. " moves") end
 	assert(LastFinish and LastFinish.kind == "merge", "merge-only didn't finish as a merge")
-	print("merge only: " .. msg)
+	print("merge only: " .. msg .. (split and ("; " .. split .. " split with a special bag, left alone") or ""))
 end
 print("first sort: " .. Run())
 Check(arg[3] == "show")
@@ -778,7 +795,7 @@ print("to the bottom: " .. Run())
 Check(false)
 -- Auto-sort path: streamed and quiet. Clearing the weight sends the bracers back down.
 ItemEntry(lastFloater.itemID, nil)
-DisorderItemManagerDB.streamBudgetMs = 1
+ns.Sort.testBudgetMs = 1
 Run(true)
 Check(false)
 print(("streamed: %d moves, %d rounds, over %d frames"):format(ns.Sort.lastMoves, ns.Sort.lastRounds, ns.Sort.lastFrames))

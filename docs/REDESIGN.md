@@ -153,8 +153,8 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
   probe did, always, with no debug addon; Items draws `Sort.Arrange` too. The debug addon keeps a log of the
   layouts.
 - **The stack consolidator** (user, 2026-12-11: "yes stack consolidator"): auto-sort, under its usual rules (bags
-  closed and quiet for Wait after changes, no combat or busy windows), runs merge-only sorts, paced by Smoothness,
-  so Timing is used again. It runs with nothing ordered too; a profession bag's stack is topped up first. The full
+  closed and quiet, no combat or busy windows), runs merge-only sorts in the normal bags only, with nothing ordered
+  too. Options > Merge partial stacks, on by default, is its switch; Timing and Class Bags are gone. The full
   sort stays, behind the debug addon's Full sort switch (`AutoSort.fullSort`), to clean up after a scramble.
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?

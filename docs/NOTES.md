@@ -12,9 +12,12 @@ lookup only. The player's guide is README.md.
 login), each place showing the slot whose item goes there in `Sort.Arrange`'s exact order (by entry, then class,
 subclass, item ID, bigger stacks away from Free Space, mirrored below it), the empty slots' buttons in the gaps;
 Items draws the same order. **Auto-sort is the stack consolidator** (user, 2026-12-11): under the same rules as
-below, but even with nothing ordered, it starts merge-only sorts (`Sort.Start(true, true)`: MergeMoves, then
-stop; special-bag stacks topped up first; the trace and watchers call it kind "merge"), paced by Timing. The full
-sort runs only with `AutoSort.fullSort` (the debug addon's Full sort switch, to clean up a scramble). What follows
+below, but even with nothing ordered, it starts merge-only sorts (`Sort.Start(true, true)`: MergeMoves in the
+normal bags only, then stop; the trace and watchers call it kind "merge"). Options > Merge partial stacks
+(`DisorderItemManagerDB.mergeStacks`, false = off; `AutoSort.MergeOn`) switches it off, and then nothing moves. The
+wait (1.1 s) and the pacing (0.3 ms) are fixed: Timing is gone, and class and trade bags are never touched (user,
+2026-12-11). The full sort runs only with `AutoSort.fullSort` (the debug addon's Full sort switch, to clean up a
+scramble). What follows
 about sorting describes `main`.
 
 **The Ordering** (Rules.lua). The rules are one list, top to bottom the way the bags sort
@@ -108,7 +111,7 @@ guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefiel
 **The settings window** (Settings.lua). `/dim` or the gear; always opens at Ordering. Opening it closes the real
 bags; the player may open them again, and nothing new sorts until it closes (AutoSort.lua).
 In combat it doesn't open; only `/dim` says so, in chat, where it was typed.
-A section list on the left: Ordering, Options (Timing, then Class Bags, shown only with one), History. A section can be greyed out in the list (`enabled` in its AddPage; it can't be picked then). Sections
+A section list on the left: Ordering, Options (Merge partial stacks), History. A section can be greyed out in the list (`enabled` in its AddPage; it can't be picked then). Sections
 register with `Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
 in combat. Where it was dragged is kept (`settingsPos`), else it opens in the middle of the screen.
 - Ordering (Ordering.lua): two boxes of the same kind (`Settings.UI.Box`, user 2026-12-02): **Sort Order** on the

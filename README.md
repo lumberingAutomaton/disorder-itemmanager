@@ -20,10 +20,9 @@ This is the point of **Disorder**: your bags sort themselves.
 - **Inside an entry,** items sit by their kind, then by item, copies of one item together, with bigger stacks
   away from the **Free Space** and the partial stack nearest it. To give an item a spot of its own, give it an
   entry of its own.
-- **Profession bags** fill themselves: the game puts new reagents, herbs and the like straight in.
-- **Partial stacks merge themselves** while your bags are closed: the stacks of one item are put together, a
-  profession bag's stack topped up first. It's the only thing **Disorder** moves, and it works even before your
-  **Sort Order** has anything in it.
+- **Partial stacks merge themselves** while your bags are closed: the stacks of one item in your normal bags
+  are put together. It's the only thing **Disorder** moves, it works even before your **Sort Order** has
+  anything in it, and you can turn it off in Options. Profession, reagent and class bags are left to the game.
 
 The gear takes the place of your bag's sort button. Click it, or type `/dim`, to open **Disorder**'s window at
 **Ordering**. The window closes your bags when it opens, and closes itself in combat.
@@ -95,24 +94,12 @@ Each item sorts with the most specific entry that matches it:
 
 An item nothing matches isn't ordered yet: it stays next to the **Free Space**, in the order it's in.
 
-## 3. Profession Bags
+## 3. Options
 
-The reagent bag and profession bags (herb, enchanting, mining, ...) each hold what they accept, wherever they
-sit. Items that belong there are moved in, and each bag is sorted on its own. There's nothing to set.
+**Merge partial stacks**, on unless you turn it off: about a second after your bags are closed and quiet, the
+partial stacks of one item in your normal bags are put together. Off, **Disorder** never moves an item.
 
-## 4. Options
-
-**Timing.** For merging partial stacks. Two numbers, and the defaults should suit nearly everyone:
-- **Wait after changes:** how long your bags must be quiet before stacks are merged (default 1.1 seconds), long
-  enough for a burst of looting to finish.
-- **Smoothness:** how much time per frame, on average, merging may spend moving items while your bags are
-  closed (default 0.3 ms). Lower is smoother but slower.
-
-**Class Bags.** The quiver, ammo pouch and soul bag, shown only if you have one: they're filled
-automatically with new ammo and shards, and what's inside is left as it is, since it's used up as you shoot
-or cast.
-
-## 5. History
+## 4. History
 
 A safety net of your rules (your **Sort Order**; not Options), newest first, each with a short summary
 like "24 ordered". Two kinds of entry, titled
@@ -152,7 +139,7 @@ what was dropped on the way; `docs/PREHISTORY.md` is the same for the sorter era
 finds its place, and History's saves for now), `Bags.lua` (reading the bags, profession and class bags), `Sound.lua`,
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
 helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Items**),
-`Options.lua` (Timing, Class Bags), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
+`Options.lua` (Merge partial stacks), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
 `BagView.lua` (the bag shown in your order), `Core.lua` (start-up, events, `/dim`).
 
 **The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon

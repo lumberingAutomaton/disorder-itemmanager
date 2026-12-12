@@ -28,11 +28,21 @@ ns.AutoSort = AutoSort
 
 local CHECK_EVERY = 0.25 -- seconds between checks while a sort is pending
 -- Seconds of no bag changes before sorting: long enough for a burst of looting to finish and for
--- the game to mark new quest items as quest items. Adjustable in the Timing section (DisorderItemManagerDB.autoSortDelay).
-local DEFAULT_DELAY = 1.1 -- tuned in game 2026-11-24: new quest items register within it; checks run every 0.25s
+-- the game to mark new quest items as quest items. Fixed since 2026-12-11 (user: Timing goes).
+local DELAY = 1.1 -- tuned in game 2026-11-24: new quest items register within it; checks run every 0.25s
 
 function AutoSort.Delay()
-	return DisorderItemManagerDB.autoSortDelay or DEFAULT_DELAY
+	return DELAY
+end
+
+-- Options > Merge partial stacks (user, 2026-12-11): on unless switched off (DisorderItemManagerDB.mergeStacks false).
+function AutoSort.MergeOn()
+	return DisorderItemManagerDB.mergeStacks ~= false
+end
+
+-- Anything for auto-sort to do: the full sort (debug only), or merging switched on.
+local function HasWork()
+	return AutoSort.fullSort or AutoSort.MergeOn()
 end
 
 local ready = false      -- false until shortly after login, while the bags are still loading in
@@ -101,6 +111,7 @@ function AutoSort.Blockers()
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
+	if not HasWork() then Add("merging partial stacks is off") end
 	if AutoSort.fullSort and not ns.Rules.HasEntries() then Add("nothing ordered yet") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
 	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
@@ -153,6 +164,9 @@ function AutoSort.OnEnteringWorld()
 end
 
 local function Pend()
+	if not HasWork() then
+		return -- nothing to do: no ticker waiting on a sort that never comes
+	end
 	pending = true
 	if not ticker then
 		ticker = C_Timer.NewTicker(CHECK_EVERY, Check)

@@ -178,11 +178,13 @@ local function ClassBag(s)
 	return s.info ~= nil and s.info.kind == "class"
 end
 
-local function MergeMoves(slots)
+-- mainOnly: the normal bags only (the stack consolidator; user, 2026-12-11: never touch a class bag or trade bag).
+local function MergeMoves(slots, mainOnly)
 	local partials, order = {}, {}
 	for _, s in ipairs(slots) do
 		local item = s.item
-		if item and not ClassBag(s) and item.maxStack > 1 and item.count < item.maxStack then
+		if item and not ClassBag(s) and not (mainOnly and s.zone ~= "main")
+			and item.maxStack > 1 and item.count < item.maxStack then
 			local list = partials[item.sig]
 			if not list then
 				list = {}
@@ -1001,7 +1003,7 @@ function StepWork()
 			return
 		end
 	elseif mode == "merge" then
-		batch = MergeMoves(slots)
+		batch = MergeMoves(slots, true)
 		if #batch == 0 then
 			Stop(moves == 0 and ("no stacks to merge, our code %.1f ms"):format(cpuMs)
 				or ("merged: %d moves in %d rounds, %.1f s, our code %.1f ms"):format(
@@ -1068,8 +1070,10 @@ end
 local DEFAULT_BUDGET_MS = 0.3 -- picked in game 2026-11-24: Drift clean-ups ~1s (was 2s+ at 0.1), worst second about -6%
 local MAX_SAVED_MS = 5 -- allowance can't pile up beyond this, so a quiet spell can't buy a burst
 
+-- Fixed since 2026-12-11 (user: Timing goes; merges are a few moves). Sort.testBudgetMs: dev/sim.lua's only.
+Sort.testBudgetMs = nil
 function Sort.BudgetMs()
-	return DisorderItemManagerDB.streamBudgetMs or DEFAULT_BUDGET_MS
+	return Sort.testBudgetMs or DEFAULT_BUDGET_MS
 end
 
 local allowance = 0

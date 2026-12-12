@@ -59,9 +59,19 @@ Pass(1)
 assert(started == 1 and lastMergeOnly == true, "the consolidator didn't run merge-only with nothing ordered")
 assert(not table.concat(A.Blockers(), ", "):find("nothing ordered yet", 1, true), "merging waits for an order")
 entries = true
+print("by default: merges stacks only, with or without an order")
+
+-- Options > Merge partial stacks off: nothing at all, no check left running, and it says why.
+DisorderItemManagerDB.mergeStacks = false
+A.OnBagUpdateDelayed()
+A.WindowClosed()
+Pass(10)
+assert(started == 1 and tick == nil, "auto-sort ran, or kept checking, with merging off")
+assert(table.concat(A.Blockers(), ", "):find("merging partial stacks is off", 1, true), "no reason for merging off")
+DisorderItemManagerDB.mergeStacks = nil
+print("merging off: nothing runs")
 started = 0
 A.fullSort = true
-print("by default: merges stacks only, with or without an order")
 
 -- An ordinary bag change sorts after the quiet wait, not before.
 A.OnBagUpdateDelayed()

@@ -1,7 +1,7 @@
 -- Clicks through the settings against mocked frames (no game needed): the window (opening closes the bags, nothing
 -- sorts while it's open, closing tells auto-sort), the Order section (the first open, Reset, rows, moving rows and
 -- Free Space, unset items, dragging out, Undo and Redo, hovering Items), Items (Types chips, drag then the menu, cancelling),
--- History, Options (Profession Bags, Class Bags) and the debug addon's sections.
+-- History, Options (Merge partial stacks) and the debug addon's sections.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua dev/setup_check.lua (from the addon folder).
 
@@ -193,8 +193,9 @@ ns.Sort.OnePerFrame = function()
 	return true
 end
 -- Auto-sort is told when the window opens and closes.
-local windowOpened, windowClosed = 0, 0
-ns.AutoSort = { Resume = function() end, Delay = function() return 1.1 end,
+local windowOpened, windowClosed, mergeResumed = 0, 0, 0
+ns.AutoSort = { Resume = function() mergeResumed = mergeResumed + 1 end, Delay = function() return 1.1 end,
+	MergeOn = function() return DisorderItemManagerDB.mergeStacks ~= false end,
 	Blockers = function() return { "bags are open" } end, IsPending = function() return true end,
 	WindowOpened = function() windowOpened = windowOpened + 1 end,
 	WindowClosed = function() windowClosed = windowClosed + 1 end }
@@ -958,25 +959,27 @@ for _, e in ipairs(W.History()) do assert(e ~= victim, "closing the window didn'
 assert(StaticPopupDialogs.SEDIMENT_RESTORE_RULES == nil, "Restore previous rules is still there")
 print("history section OK")
 
--- Options: Timing, and Class Bags only with a class bag. Profession Bags is a section of its own now (2026-12-04):
--- nothing of it is left in Options.
+-- Options: just Merge partial stacks, on by default (user, 2026-12-11); off saves mergeStacks = false, on clears it
+-- and makes a merge pending. No Timing, no Class Bags.
 local function TextObj(text)
 	for _, t in ipairs(allTexts) do if t.text == text and t.shown then return t end end
 end
-local realSpecialBags = ns.Bags.SpecialBags
-local function OptionsWith(bags)
-	ns.Bags.SpecialBags = function() return bags end
-	S.Open("Options")
-	S.Refresh()
+S.Open("Options")
+S.Refresh()
+local merge
+for _, f in ipairs(allFrames) do if f.merge then merge = f.merge end end
+assert(merge and merge:GetChecked() and ns.AutoSort.MergeOn(), "Merge partial stacks isn't on by default")
+local resumedBefore = mergeResumed
+merge:SetChecked(false)
+merge.scripts.OnClick(merge)
+assert(DisorderItemManagerDB.mergeStacks == false and not ns.AutoSort.MergeOn(), "switching merging off didn't save")
+merge:SetChecked(true)
+merge.scripts.OnClick(merge)
+assert(DisorderItemManagerDB.mergeStacks == nil and ns.AutoSort.MergeOn() and mergeResumed == resumedBefore + 1,
+	"switching merging on didn't clear the setting or make a merge pending")
+for _, gone in ipairs({ "Timing", "Class Bags", "Wait after changes", "Smoothness" }) do
+	assert(not TextObj(gone), "Options still shows " .. gone)
 end
-OptionsWith({})
-assert(not TextObj("Class Bags"), "Class Bags shows with no class bag")
-OptionsWith({ { name = "Quiver of the Night Watch", kind = "class" } })
-assert(TextObj("Class Bags") and TextObj("Quiver of the Night Watch"), "Class Bags doesn't show the quiver")
-for _, f in ipairs(allFrames) do
-	assert(not (f.label and f.label.text == "Fill automatically"), "Options still has the fill switch")
-end
-ns.Bags.SpecialBags = realSpecialBags
 print("options section OK")
 
 -- No Profession Bags section (Hold out went 2026-12-11): the section list is Ordering, Options, History.
