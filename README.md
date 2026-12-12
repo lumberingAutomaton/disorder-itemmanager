@@ -1,8 +1,8 @@
 # Disorder - Item Manager
 
-A bag sort for World of Warcraft: Forever that keeps your bags in your own order, by itself. You list the
-kinds of items you carry from top to bottom, and put the **Free Space** where new loot should land. Whenever
-your bags are closed, **Disorder** quietly puts everything where it belongs.
+A bag addon for World of Warcraft: Forever that shows your bags in your own order. You list the kinds of
+items you carry from top to bottom, and put the **Free Space** where new loot should land. Whenever you open
+your bags, **Disorder** shows everything where it belongs, without moving a thing.
 
 Writing convention: **Disorder**'s own nouns (**Disorder**, **Ordering**, **Sort Order**, **Items**,
 **Free Space**, **History**) are bold here and sand-coloured in the game; button names are `in code style`
@@ -12,22 +12,16 @@ here and gold in the game. "Rules" always means your whole set: your **Sort Orde
 
 This is the point of **Disorder**: your bags sort themselves.
 
-- **Auto-sort is always on**, once your **Sort Order** has something in it. About a second after your bags
-  change (loot, crafting, using something up), and only while they're closed, **Disorder** sorts them. It
-  moves items a little at a time so the game stays smooth. If you open your bags while it's running, it
-  finishes at full speed.
-- **It waits** while **Disorder**'s window is open, while you're in combat, while an item is on your cursor,
-  while a vendor, bank, mail, trade, auction or guild bank window is open, and at the end of a battleground
-  until you leave it, since the game doesn't let items move there.
-- **In combat** nothing can move. A sort that's running stops at once and finishes by itself once combat is
-  over. The gear in your bag turns red until then, and clicking it does nothing.
-- **Your order decides what comes before what; items under the same entry stay as they are.** A sort moves
-  as little as it can: an entry's items keep their order among themselves, identical stacks sit side by side
-  with the partial stack last, and when a new stack pushes an entry along, an item or two moves from one end
-  of it to the other instead of every item sliding over. To give an item a fixed spot, give it an entry of
-  its own. Every normal bag is sorted: Blizzard's per-bag "Ignore cleanup" option is ignored.
-- **It's quiet:** nothing in chat, the item clinks are muted while it sorts, and a cooldown sweep on the gear
-  and the backpack button shows it working.
+- **Your bags open in order**, once your **Sort Order** has something in it. **Disorder** arranges the slots
+  of Blizzard's Combined Backpack, not the items in them: nothing moves, so there's no waiting, no clinking and
+  nothing for the game to answer. Your real bags stay as the game fills them.
+- **While your bags are open, nothing jumps.** New loot shows up in the **Free Space**, and an item you use up
+  leaves a gap. Close and open your bags and everything is in its place again.
+- **Inside an entry,** items sit by their kind, then by item, copies of one item together, with bigger stacks
+  away from the **Free Space** and the partial stack nearest it. To give an item a spot of its own, give it an
+  entry of its own.
+- **Profession bags** fill themselves: the game puts new reagents, herbs and the like straight in.
+- Partial stacks of the same item aren't merged for now; a stack consolidator is planned.
 
 The gear takes the place of your bag's sort button. Click it, or type `/dim`, to open **Disorder**'s window at
 **Ordering**. The window closes your bags when it opens, and closes itself in combat.
@@ -35,9 +29,10 @@ The gear takes the place of your bag's sort button. Click it, or type `/dim`, to
 ## 2. Ordering
 
 Where you decide the order. **Sort Order**, on the left, is your list; **Items**, on the right, shows your bags
-the way that list will sort them. Nothing in your real bags moves until you close the window.
+the way your bag will show them.
 
-**Getting started.** The list starts with only the **Free Space**, and nothing sorts until you add something.
+**Getting started.** The list starts with only the **Free Space**, and your bags show as the game fills them
+until you add something.
 Drag an item, or one of the **Types** below the items, onto **Sort Order**. The first time you open
 **Ordering**, it turns on Blizzard's Combined Backpack if it's off, since **Disorder** sorts in that window's
 order.
@@ -105,7 +100,7 @@ sit. Items that belong there are moved in, and each bag is sorted on its own. Th
 
 ## 4. Options
 
-**Timing.** Two numbers, and the defaults should suit nearly everyone:
+**Timing.** Not used for now, since nothing sorts. Two numbers, and the defaults should suit nearly everyone:
 - **Wait after changes:** how long your bags must be quiet before they sort (default 1.1 seconds), long
   enough for a burst of looting to finish and new quest items to register.
 - **Smoothness:** how much time per frame, on average, sorting may spend moving items while your bags are
@@ -156,7 +151,7 @@ finds its place, and History's saves for now), `Bags.lua` (reading the bags, pro
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
 helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Items**),
 `Options.lua` (Timing, Class Bags), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
-`Core.lua` (start-up, events, `/dim`).
+`BagView.lua` (the bag shown in your order), `Core.lua` (start-up, events, `/dim`).
 
 **The debug addon** (developer tools: the sort trace, the test bench, swap lanes testing) is its own addon
 in its own repo, [disorder-itemmanager-debug](https://github.com/lumberingAutomaton/disorder-itemmanager-debug), so a

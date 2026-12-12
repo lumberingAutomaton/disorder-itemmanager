@@ -994,7 +994,8 @@ function StepWork()
 			end
 		end
 		if not batch or #batch == 0 then
-			Stop(("scrambled: %d moves. Close the window and your bags to let auto-sort clean up."):format(moves), true)
+			Stop(("scrambled: %d moves. To sort the real bags again, turn Auto-sort on in Debug > Tools."):format(moves),
+				true)
 			return
 		end
 	elseif not batch then

@@ -527,7 +527,7 @@ function VB.Refresh()
 	if not panel or not panel:IsVisible() then
 		return
 	end
-	local layout, n, places = ns.Sort.Preview()
+	local layout, n, places = ns.Sort.Arrange() -- the order the bag shows (BagView.lua)
 	local bagIcons = {}
 	local function BagIcon(p)
 		local bag = places and places[p] and places[p].bag

@@ -175,8 +175,8 @@ ns.Bags = {
 -- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
 local sorts = 0
 ns.Sort = { Start = function() sorts = sorts + 1 end, Cancel = function() ns.cancelled = true end,
-	-- Items' layout: the bags as they are (the sort's planner isn't loaded here).
-	Preview = function()
+	-- Items' layout: the bags as they are (Sort.lua isn't loaded here).
+	Arrange = function()
 		local out = {}
 		for i, slot in ipairs(ns.Bags.Read()) do
 			if slot.zone == "main" then out[i] = slot.item end -- with their bag and slot, as the real one
@@ -234,7 +234,7 @@ C_TooltipInfo = { GetItemByID = function(id)
 	return { lines = lines }
 end }
 for _, file in ipairs({ "Text.lua", "Custom.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua",
-	"History.lua" }) do
+	"History.lua", "BagView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
 DisorderItemManagerDB = {}
@@ -1000,7 +1000,7 @@ if debugToc then
 	DisorderItemManagerDB.sortTrace, DisorderItemManagerDB.lastScan = { "1.00 start auto" }, { rows = {} }
 	DisorderItemManagerDB.swapLanes = { hurry = 3 }
 	local D = {}
-	for _, file in ipairs({ "Debug.lua", "Bench.lua", "SlotProbe.lua" }) do
+	for _, file in ipairs({ "Debug.lua", "Bench.lua", "BagViewLog.lua" }) do
 		assert(loadfile(DEBUG .. file))("Disorder_ItemManager_Debug", D)
 	end
 	DisorderItemManagerDebugDB = nil
@@ -1110,11 +1110,11 @@ if debugToc then
 	assert(probe.third and probe.third.noUse == 0, "no third pass, or the Use line still missing")
 	C_TooltipInfo, C_Spell, C_Item.GetItemSpell = nil, nil, nil
 	print("tooltip probe OK")
-	-- Debug > Tools > Slot probe (2026-12-11, for REDESIGN.md's next idea): after Blizzard lays the Combined Backpack
-	-- out, its buttons are laid out again in Disorder's order, no item moved; switched off, Blizzard's order comes back.
-	-- Each place gets the button of the slot whose item Sort.Arrange puts there, the empty places the empty slots'
-	-- buttons; GridLayout fills from the bottom right, so it gets the list from the last place back. Here 1/2 is empty,
-	-- and Arrange puts 1/1's item first, then 0/1's, then a gap, then 0/2's.
+	-- The bag view (BagView.lua, the managed-slots branch): after Blizzard lays the Combined Backpack out, its buttons
+	-- are laid out again in Disorder's order, nothing moved. Each place gets the button of the slot whose item
+	-- Sort.Arrange puts there, the empty places the empty slots' buttons; GridLayout fills from the bottom right, so it
+	-- gets the list from the last place back. Here 1/2 is empty, and Arrange puts 1/1's item first, then 0/1's, then a
+	-- gap, then 0/2's. The debug addon's log (BagViewLog.lua) records each layout.
 	local laid
 	AnchorUtil = { GridLayout = function(list)
 		laid = {}
@@ -1126,8 +1126,7 @@ if debugToc then
 		return { bag = bag, slot = slot, GetBagID = function(b) return b.bag end, GetID = function(b) return b.slot end,
 			IsShown = function() return true end, GetPoint = function(b) return "BOTTOMRIGHT", nil, nil, b.at, 0 end }
 	end
-	local realCombined, realHook, realPrint2, realArrange = ContainerFrameCombinedBags, hooksecurefunc, ns.Print,
-		ns.Sort.Arrange
+	local realCombined, realHook, realArrange = ContainerFrameCombinedBags, hooksecurefunc, ns.Sort.Arrange
 	local combined = { shown = true, Items = { ProbeButton(1, 2), ProbeButton(1, 1), ProbeButton(0, 2), ProbeButton(0, 1) },
 		IsVisible = function(f) return f.shown end, GetInitialItemAnchor = function() end,
 		GetAnchorLayout = function() end }
@@ -1137,44 +1136,45 @@ if debugToc then
 		local orig = t[name]
 		t[name] = function(...) orig(...) fn(...) end
 	end
-	ns.Print = function() end
 	local places = { { bag = 0, slot = 1 }, { bag = 0, slot = 2 }, { bag = 1, slot = 1 }, { bag = 1, slot = 2 } }
 	ns.Sort.Arrange = function()
 		return { { bag = 1, slot = 1 }, { bag = 0, slot = 1 }, nil, { bag = 0, slot = 2 } }, 4, places
 	end
-	assert(not lanePage.slotProbeOrder, "Tools still has a second switch for the probe's order")
-	local switch = lanePage.slotProbe
-	assert(switch, "Tools has no Slot probe switch")
-	switch:SetChecked(true)
-	switch.scripts.OnClick(switch)
-	local DISORDER, BLIZZARD = "0/2 1/2 0/1 1/1", "1/2 1/1 0/2 0/1"
-	assert(DDB.slotProbe.on and laid and table.concat(laid, " ") == DISORDER,
+	assert(not lanePage.slotProbe and not lanePage.pauseAutoSort, "Tools still has the Slot probe's switches")
+	ns.BagView.Setup()
+	combined:UpdateItemLayout() -- the bags open
+	assert(laid and table.concat(laid, " ") == "0/2 1/2 0/1 1/1",
 		"not laid out in Disorder's order: " .. tostring(laid and table.concat(laid, " ")))
+	local log = DDB.bagViewLog
+	assert(log and log[#log]:find("layout: 4 buttons, 4 places, 0 not normal bags", 1, true),
+		"the debug addon didn't log the layout: " .. tostring(log and log[#log]))
+	ns.BagView.Setup() -- a second call doesn't hook twice
 	laid = nil
-	combined:UpdateItemLayout() -- the bags opened again
-	assert(laid and table.concat(laid, " ") == DISORDER, "the probe didn't follow Blizzard's next layout")
-	assert(DDB.slotProbe.log[#DDB.slotProbe.log]:find("layout: 4 buttons in Disorder's order, 4 places, 0 not normal bags",
-		1, true), "the probe didn't log the layout: " .. tostring(DDB.slotProbe.log[#DDB.slotProbe.log]))
-	switch:SetChecked(false)
-	switch.scripts.OnClick(switch)
-	assert(not DDB.slotProbe.on and table.concat(laid, " ") == BLIZZARD, "switching off didn't put Blizzard's order back")
+	combined:UpdateItemLayout()
+	assert(laid and table.concat(laid, " ") == "0/2 1/2 0/1 1/1" and #log == 2, "laid out twice, or not at all")
+	-- If working out the order fails, Blizzard's layout stays, and the log says so.
+	ns.Sort.Arrange = function() error("no bags") end
+	combined:UpdateItemLayout()
+	assert(table.concat(laid, " ") == "1/2 1/1 0/2 0/1" and log[#log]:find("layout failed:", 1, true),
+		"a failed order didn't leave Blizzard's layout: " .. tostring(log[#log]))
 	ns.Sort.Arrange = realArrange
-	ContainerFrameCombinedBags, hooksecurefunc, ns.Print, AnchorUtil = realCombined, realHook, realPrint2, nil
-	print("slot probe OK")
-	-- Debug > Tools > Pause auto-sort: sets AutoSort.testPaused, kept in the debug save; off, a sort is made pending.
-	local pause = lanePage.pauseAutoSort
-	assert(pause, "Tools has no Pause auto-sort switch")
+	ContainerFrameCombinedBags, hooksecurefunc, AnchorUtil = realCombined, realHook, nil
+	print("bag view OK")
+	-- Debug > Tools > Auto-sort: off unless switched on (the bags are shown in order); on sets AutoSort.enabled, kept
+	-- in the debug save, and makes a sort pending.
+	local auto = lanePage.autoSort
+	assert(auto and not auto:GetChecked() and not ns.AutoSort.enabled, "Auto-sort isn't off by default, or has no switch")
 	local resumed = 0
 	local realResume = ns.AutoSort.Resume
 	ns.AutoSort.Resume = function() resumed = resumed + 1 end
-	pause:SetChecked(true)
-	pause.scripts.OnClick(pause)
-	assert(ns.AutoSort.testPaused and DDB.pauseAutoSort, "Pause auto-sort didn't pause it")
-	pause:SetChecked(false)
-	pause.scripts.OnClick(pause)
-	assert(not ns.AutoSort.testPaused and not DDB.pauseAutoSort and resumed == 1, "unpausing didn't make a sort pending")
+	auto:SetChecked(true)
+	auto.scripts.OnClick(auto)
+	assert(ns.AutoSort.enabled and DDB.autoSort and resumed == 1, "the Auto-sort switch didn't turn it on")
+	auto:SetChecked(false)
+	auto.scripts.OnClick(auto)
+	assert(not ns.AutoSort.enabled and not DDB.autoSort, "the Auto-sort switch didn't turn it off")
 	ns.AutoSort.Resume = realResume
-	print("pause auto-sort OK")
+	print("auto-sort switch OK")
 	-- Debug: the copy box (WoW can't write the clipboard): shows the text, ready for Ctrl+C.
 	D.Bench.ShowCopyBox("Auto sort at 09:42:45: 12 moves")
 	assert(DisorderItemManagerCopy and DisorderItemManagerCopy.shown and DisorderItemManagerCopy.box.text == "Auto sort at 09:42:45: 12 moves",

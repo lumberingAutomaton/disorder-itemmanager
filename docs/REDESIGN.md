@@ -149,6 +149,9 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
     pause), Linen Cloth x2 looted went straight into the Runecloth Reagent Bag's empty first slot. So the game puts
     new matching loot in a reagent bag; no mover needed for it (the user's call, same day: a stack consolidator for
     merges, no profession bag mover).
+- **In the Item Manager** (2026-12-11, user: make it the default on `managed-slots`): BagView.lua does what the
+  probe did, always, with no debug addon; Items draws `Sort.Arrange` too; auto-sort is off (`AutoSort.enabled`).
+  The debug addon keeps a log of the layouts and an Auto-sort switch for cleaning up after a scramble.
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?
 - **The order inside an entry** (decided 2026-12-11, built as `Sort.Arrange` for the probe): exact, no more

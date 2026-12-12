@@ -15,7 +15,7 @@ local Print = ns.Print
 -- check and the Debug > Files section compare the two (dev/files_check.lua keeps this list equal to the .toc).
 ns.FILES = { "Text.lua", "Custom.lua", "Rules.lua", "Bags.lua", "Sound.lua", "Sort.lua", "AutoSort.lua", "Settings.lua",
 	"Ordering.lua", "VirtualBag.lua", "Options.lua", "History.lua", "SortButton.lua",
-	"Core.lua" }
+	"BagView.lua", "Core.lua" }
 ns.ADDON = ADDON
 
 -- The addon's insides, for the debug addon (Disorder_ItemManager_Debug), which loads after it and adds its tools from
@@ -75,6 +75,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		ns.Rules.SetCharacter(UnitName("player"))
 		ns.Rules.Snapshot() -- safety net; logout normally takes it (only if the rules aren't in History)
 		ns.SortButton.Setup()
+		ns.BagView.Setup()
 	elseif event == "PLAYER_LOGOUT" then
 		-- Logout, quit and /reload all fire this before WoW writes saved data: a Snapshot of the rules if
 		-- they've changed (user, 2026-11-25: logout rather than login; a crash skips it, but then the

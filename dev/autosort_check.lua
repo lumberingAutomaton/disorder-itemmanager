@@ -45,6 +45,17 @@ Pass(2.5)
 for _, f in ipairs(afters) do f() end
 afters = {}
 
+-- Off by default on the managed-slots branch (the bags are shown in order, BagView.lua): a bag change sorts nothing
+-- and leaves no check running; it says why. The rest of this check is auto-sort turned on (the debug addon's switch).
+assert(not A.enabled, "auto-sort is on by default")
+A.OnBagUpdateDelayed()
+A.WindowClosed()
+Pass(10)
+assert(started == 0 and tick == nil, "auto-sort sorted, or kept checking, while off")
+assert(table.concat(A.Blockers(), ", "):find("off: the bags are shown in order instead", 1, true), "no reason for off")
+A.enabled = true
+print("off by default: nothing sorts")
+
 -- An ordinary bag change sorts after the quiet wait, not before.
 A.OnBagUpdateDelayed()
 Pass(DELAY - 0.5)
@@ -146,17 +157,5 @@ inCombat = false
 Pass(0.25)
 assert(started == 8, "no sort after combat")
 print("window closed by combat: sorts after it")
-
--- Paused by the debug addon (AutoSort.testPaused, Debug > Tools, for the Slot probe): nothing sorts, and it says why;
--- unpaused, the pending sort runs.
-A.testPaused = true
-A.OnBagUpdateDelayed()
-Pass(10)
-assert(started == 8, "sorted while paused")
-assert(table.concat(A.Blockers(), ", "):find("paused in Debug > Tools", 1, true), "no pause reason")
-A.testPaused = nil
-Pass(0.25)
-assert(started == 9, "no sort after unpausing")
-print("paused by the debug addon: no sorting until unpaused")
 
 print("auto-sort OK")

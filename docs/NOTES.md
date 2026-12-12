@@ -6,6 +6,14 @@ HISTORY.md, for lookup only. The player's guide is README.md.
 
 ## How it works now
 
+**On the managed-slots branch** (2026-12-11; docs/REDESIGN.md, "Next"): nothing moves. **The bag view**
+(BagView.lua) lays the Combined Backpack's own buttons out again after Blizzard does (`UpdateItemLayout`, hooked at
+login), each place showing the slot whose item goes there in `Sort.Arrange`'s exact order (by entry, then class,
+subclass, item ID, bigger stacks away from Free Space, mirrored below it), the empty slots' buttons in the gaps;
+Items draws the same order. **Auto-sort is off** (`AutoSort.enabled`; the debug addon's Auto-sort switch turns it on
+to clean up a scramble), and with it the sort; the engine stays for the stack consolidator to come. What follows
+about sorting describes `main`.
+
 **The Ordering** (Rules.lua). The rules are one list, top to bottom the way the bags sort
 (`DisorderItemManagerDB.order`): entries, each holding one or more rules (`{ kind, key }`: item, flag, subclass,
 class; Quest Items holds the quest flag and the Quest class), and one divider, the Free Space ("Empty Space" until
@@ -193,8 +201,8 @@ debug addon's own save.
 
 **The debug addon** lives in its own repo, `../disorder-itemmanager-debug` (see its README). It works through the
 hooks above: `ns.SortTrace` (it defines it; Sort.lua and AutoSort.lua call it if present), `Sort.Watch`,
-`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.testPaused` (Pause auto-sort, for the Slot probe on
-`managed-slots`), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
+`Sort.testLanes` / `Sort.testOnePerFrame`, `AutoSort.enabled` (its Auto-sort switch, on
+`managed-slots`), `BagView.OnLayout` (its bag view log), `AutoSort.Blockers`, `Settings.AddGroup`. Players never have it.
 
 **Checks** (dev/; README has the list). All must pass after every change; the debug addon's parts run when its
 repo is beside this one.

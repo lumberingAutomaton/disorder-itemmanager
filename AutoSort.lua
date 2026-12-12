@@ -1,5 +1,6 @@
 -- AutoSort: keep the bags sorted by themselves. The only sort there is (the redesign, step 2: no sort button, no
--- Ordering edit sorts).
+-- Ordering edit sorts). Off on the managed-slots branch (AutoSort.enabled, below): the bags are shown in order
+-- instead (BagView.lua); kept for the stack consolidator to come (docs/REDESIGN.md).
 --
 -- Rules:
 -- - Any bag change (loot, crafting, using something up, selling) makes a sort pending.
@@ -14,13 +15,13 @@
 -- - The Disorder window open: nothing new starts; a sort already running carries on, out of sight (the window
 --   closes the bags). Closing the window makes a sort pending: at once if the bags are closed and nothing changed
 --   in them while the window was open, else the normal wait (user, 2026-12-02).
--- - Always on (user, 2026-11-26: auto-sort is the point of the addon; the on/off switch went in 0.20).
+-- - Always on on main (user, 2026-11-26: auto-sort is the point of the addon; the on/off switch went in 0.20).
 -- So whenever the bags are closed, they're in your order (the partial order: see Sort.lua's Compare).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["AutoSort.lua"] = true -- see ns.FILES (Core.lua) and the Files section
-local AutoSort = {}
+local AutoSort = { enabled = false }
 ns.AutoSort = AutoSort
 
 local CHECK_EVERY = 0.25 -- seconds between checks while a sort is pending
@@ -90,15 +91,15 @@ end
 
 -- Everything auto-sort is waiting for right now, as reasons in words (empty: nothing). The debug addon's Auto-sort
 -- status button shows them too. blocked.battleground is set when one of them is the end of a battleground.
--- AutoSort.testPaused (set by the debug addon, Debug > Tools > Pause auto-sort): nothing sorts while it's set, so the
--- bags stay as they are (the Slot probe, 2026-12-11).
+-- AutoSort.enabled: off on the managed-slots branch (2026-12-11, user: the bags are shown in order, BagView.lua, so
+-- nothing moves). The debug addon's Auto-sort switch turns it on, for testing; dev/autosort_check.lua too.
 function AutoSort.Blockers()
 	local blocked = {}
 	local function Add(reason)
 		blocked[#blocked + 1] = reason
 	end
 	if not ready then Add("login grace period") end
-	if AutoSort.testPaused then Add("paused in Debug > Tools") end -- the debug addon's switch; players never have it
+	if not AutoSort.enabled then Add("off: the bags are shown in order instead") end
 	if not ns.Rules.HasEntries() then Add("nothing ordered yet") end
 	if ns.Sort.IsRunning() then Add("a sort is running") end
 	if ns.Settings.IsOpen() then Add("the Disorder window is open") end
@@ -151,6 +152,9 @@ function AutoSort.OnEnteringWorld()
 end
 
 local function Pend()
+	if not AutoSort.enabled then
+		return -- off: no ticker waiting on a sort that never comes
+	end
 	pending = true
 	if not ticker then
 		ticker = C_Timer.NewTicker(CHECK_EVERY, Check)

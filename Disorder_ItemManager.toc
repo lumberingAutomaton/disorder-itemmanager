@@ -18,4 +18,5 @@ VirtualBag.lua
 Options.lua
 History.lua
 SortButton.lua
+BagView.lua
 Core.lua
