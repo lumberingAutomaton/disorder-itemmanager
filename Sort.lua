@@ -194,15 +194,13 @@ local function MergeMoves(slots)
 	for _, sig in ipairs(order) do
 		local list = partials[sig]
 		-- Stacks in special bags (reagent, profession) first, so they're the ones topped up and strays
-		-- from the normal bags get folded in. A stable move-to-front. Items kept out of special bags go
-		-- the other way: normal-bag stacks first, so stacks drain out of the special bag.
-		local keptOut = ns.Bags.KeepOut(list[1].item)
+		-- from the normal bags get folded in. A stable move-to-front.
 		local first = {}
 		for _, s in ipairs(list) do
-			if (s.zone ~= "main") ~= keptOut then first[#first + 1] = s end
+			if s.zone ~= "main" then first[#first + 1] = s end
 		end
 		for _, s in ipairs(list) do
-			if (s.zone ~= "main") == keptOut then first[#first + 1] = s end
+			if s.zone == "main" then first[#first + 1] = s end
 		end
 		list = first
 		local i, j = 1, #list
@@ -296,25 +294,76 @@ function Sort.Preview()
 	return out, #main, main -- main: the slots in order, for which bag each place is in
 end
 
--- Items kept out of special bags ("Keep in my normal bags") that are in one move to empty normal-bag
--- slots; placement then puts them in their place. Plain moves into empty slots, one round. If the normal bags
--- are full, the rest stay where they are until there's room.
-local function EvictMoves(slots)
-	local empties, batch = {}, {}
-	for _, s in ipairs(slots) do
-		if s.zone == "main" and not s.item then
-			empties[#empties + 1] = s
+-- The view's order (docs/REDESIGN.md, "Next"; the Slot probe in the debug addon): nothing moves, so every item gets
+-- an exact place instead of the partial order (user, 2026-12-11). By its entry's place, then within an entry: class,
+-- subclass, item ID (copies of one item together), then bigger stacks away from Free Space, the partial stack
+-- nearest it. Below Free Space the order inside an entry reads from the bottom edge, as a combined entry's rules do
+-- (Rules.lua's Index), so a stack's place mirrors too. Items not ordered yet, attached to Free Space, are ordered the
+-- same way. Returns what Preview returns: per normal-bag slot in on-screen order the item shown there or nil, the
+-- slot count, and the slots.
+local function FromEdge(a, b)
+	if a.classID ~= b.classID then
+		return a.classID < b.classID
+	end
+	if a.subclassID ~= b.subclassID then
+		return a.subclassID < b.subclassID
+	end
+	if a.itemID ~= b.itemID then
+		return a.itemID < b.itemID
+	end
+	if a.sig ~= b.sig then
+		return a.sig < b.sig
+	end
+	if a.count ~= b.count then
+		return a.count > b.count
+	end
+	return a.index < b.index
+end
+
+function Sort.Arrange()
+	local main = {}
+	for _, s in ipairs(ns.Bags.Read()) do
+		if s.zone == "main" then
+			main[#main + 1] = s
 		end
 	end
-	for _, s in ipairs(slots) do
-		if #batch >= #empties then
-			break
+	local out = {}
+	if not ns.Rules.HasEntries() then
+		for p, s in ipairs(main) do
+			out[p] = s.item
 		end
-		if s.zone ~= "main" and not ClassBag(s) and s.item and ns.Bags.KeepOut(s.item) then
-			batch[#batch + 1] = { kind = "evict", src = s, dst = empties[#batch + 1] }
+		return out, #main, main
+	end
+	local emptySpace = ns.Rules.EmptySpace()
+	local floaters, sinkers = {}, {}
+	for index, s in ipairs(main) do
+		local item = s.item
+		if item then
+			item.place, item.index = ns.Rules.Resolve(item), index
+			local list = item.place < emptySpace and floaters or sinkers
+			list[#list + 1] = item
 		end
 	end
-	return batch
+	table.sort(floaters, function(a, b)
+		if a.place ~= b.place then
+			return a.place < b.place
+		end
+		return FromEdge(a, b)
+	end)
+	table.sort(sinkers, function(a, b)
+		if a.place ~= b.place then
+			return a.place < b.place
+		end
+		return FromEdge(b, a) -- on screen top to bottom, so the bottom edge's first item comes last
+	end)
+	for i, item in ipairs(floaters) do
+		out[i] = item
+	end
+	local first = #main - #sinkers
+	for i, item in ipairs(sinkers) do
+		out[first + i] = item
+	end
+	return out, #main, main
 end
 
 -- Items in the normal bags move into empty slots of a special bag that accepts them: reagents into
@@ -925,8 +974,7 @@ function StepWork()
 		end
 	end
 
-	-- One phase per round: merge stacks, move kept-out items out of special bags, move items into special
-	-- bags, place, restack.
+	-- One phase per round: merge stacks, move items into special bags, place, restack.
 	-- Each phase changes what the next one plans from.
 	local batch = plan and TakePlanned(slots)
 	if mode == "scramble" then
@@ -951,9 +999,6 @@ function StepWork()
 		end
 	elseif not batch then
 		batch = MergeMoves(slots)
-		if #batch == 0 then
-			batch = EvictMoves(slots)
-		end
 		if #batch == 0 then
 			batch = TransferMoves(slots)
 		end

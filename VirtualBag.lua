@@ -145,7 +145,6 @@ end
 local function TintAlpha(c)
 	return c == SAND and 0.10 or c == GREY and 0.08 or 0.24
 end
-VB.ColourFor, VB.TintAlpha, VB.SAND, VB.GREY = ColourFor, TintAlpha, SAND, GREY -- for Profession Bags (HoldOut.lua)
 
 -- Groups -------------------------------------------------------------------------------------------------
 
@@ -253,8 +252,7 @@ end
 
 local SlotEnter, SlotLeave, SlotDown
 
--- Slot i of a grid of slots (Items', or Profession Bags' in HoldOut.lua with its own handlers), made the first time
--- it's asked for.
+-- Slot i of a grid of slots (Items'), made the first time it's asked for.
 local function GridSlot(pool, parent, i, enter, leave, down)
 	local s = pool[i]
 	if s then
@@ -306,13 +304,12 @@ end
 local function Slot(i)
 	return GridSlot(slots, grid, i)
 end
-VB.NewSlot = GridSlot
 VB.SLOT, VB.GAP, VB.COLS = SLOT, GAP, COLS
 
 -- Lay out and draw slots 1..n of a grid, COLS across, after `lead` empty cells. cells[p]: { item, group (a run is
 -- neighbours with the same group), colour, alpha (its tint's), bright (its run lit: gold over it), bagIcon (an empty
 -- slot's art) }.
--- slotOf(p) gives slot p. Shared with Profession Bags (HoldOut.lua).
+-- slotOf(p) gives slot p.
 local function Paint(slotOf, n, cells, lead)
 	for p = 1, n do
 		local s, d = slotOf(p), cells[p]
@@ -402,7 +399,6 @@ local function Paint(slotOf, n, cells, lead)
 		end
 	end
 end
-VB.Paint = Paint
 
 -- Types ----------------------------------------------------------------------------------------------------
 -- Text chips under the grid (user, 2026-12-02: as icons they couldn't say what they were), one per type not in the
@@ -649,7 +645,7 @@ local function Ghost()
 	return ghost
 end
 
--- What follows the pointer while dragging: an item's icon, or a chip with a name (a type, or a Held out entry).
+-- What follows the pointer while dragging: an item's icon, or a chip with a name (a type).
 local function GhostShow(icon, label)
 	local g = Ghost()
 	if label then
@@ -681,7 +677,6 @@ local function GhostHide()
 		ghost:Hide()
 	end
 end
-VB.GhostShow, VB.GhostMove, VB.GhostHide = GhostShow, GhostMove, GhostHide -- for Profession Bags (HoldOut.lua)
 
 local function CloseMenu()
 	if editor and editor:IsShown() then
@@ -934,15 +929,6 @@ function VB.ShowActions(row, head, actions)
 	ShowMenu(t, actions)
 end
 
--- Choices for something dropped elsewhere (Profession Bags' Held out, HoldOut.lua): the same menu at the pointer,
--- headed `head`, its choices { kind, key, label, run }; onClose runs when it closes, chosen or cancelled.
-function VB.ShowChoices(head, choices, onClose)
-	if menu and menu.pending then
-		return
-	end
-	ShowMenu({ type = "choices", head = head, onClose = onClose }, choices)
-end
-
 -- The Custom editor ------------------------------------------------------------------------------------------------
 -- The Custom chip let go on Sort Order (user, 2026-12-03): a small editor beside the pointer, in place of the menu.
 -- Look in Name and/or Tooltip; starts with, contains, ends with; how many items match, lit in Items while typing; Add.
@@ -1125,9 +1111,6 @@ lockWatch:SetScript("OnEvent", function()
 	C_Timer.After(0, function()
 		lockRedraw = false
 		VB.Refresh()
-		if ns.HoldOut then
-			ns.HoldOut.RefreshGrid() -- Profession Bags' grid shows locks too
-		end
 	end)
 end)
 VB.lockWatch = lockWatch -- for dev/setup_check.lua

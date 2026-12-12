@@ -123,8 +123,8 @@ dragging out with undo and redo, Hold out, locked items. Each built only on a ye
     (3) an Except box in the editor, so Customs needn't overlap. Not decided.
   - Saved as a new rule kind ("custom"), its key the boxes and ticks in a fixed text form, so History, Undo and
     combining handle it like any rule.
-- **Hold out as its own tab** (agreed with the user, 2026-12-04; built the same day, to try in game; NOTES.md has
-  how it works): a Profession Bags section laid out and worked like Ordering, Held out on the left, a grid of
+- **Hold out as its own tab** (removed 2026-12-11 on `managed-slots`, with the fill switch: user, not needed; was
+  agreed 2026-12-04 and built the same day): a Profession Bags section laid out and worked like Ordering, Held out on the left, a grid of
   everything the profession bags would take on the right; the Fill switch in its header; Options keeps Timing and
   Class Bags. Greyed out with no profession bag (user), still open with held-out rules left. Open: the grid doesn't
   scroll (a full reagent bag plus reagents in the normal bags could outgrow the box). The Ordering page's
@@ -212,14 +212,13 @@ Most likely to show a problem first:
   items red.
 - **Combat and chat** (2026-12-01): the gear turns red in combat and back after; an auto-sort cut short by combat
   finishes afterwards; nothing from Disorder in chat apart from `/dim` in combat.
-- **Class bags fill only** (2026-12-01): arrows move into the quiver even with the fill switch off; Options
+- **Class bags fill only** (2026-12-01): arrows move into the quiver; Options
   shows the quiver under Class Bags.
-- **Options' bag sections** (2026-12-01): Profession Bags with the reagent bag, Fill automatically and Held out;
-  Class Bags only with a class bag; with neither, neither shows.
+- **Options' bag sections** (2026-12-01): Class Bags only with a class bag.
 
 ## Player-facing polish (small, no new features)
 
-- **Hold out names.** The Held out list says "all Other" for Consumable/Other, a part without its group (seen on
+- **Hold out names** (moot: Hold out removed 2026-12-11). The Held out list says "all Other" for Consumable/Other, a part without its group (seen on
   Waylaid Crate: Earthly Expert Herbs, 2026-11-26), and "all Cloth". Name them like the entries:
   "Consumable/Other", no "all". (The popup had the same; it's gone.) Done 2026-12-04 with the Profession Bags
   section (History's lines too); to drop from this list once seen in game.
@@ -233,8 +232,7 @@ Most likely to show a problem first:
 
 ## Features (each its own discussion)
 
-- **The Ordering and Hold out experience:** being redesigned (above, `docs/REDESIGN.md`). The model underneath
-  stays; Hold out gets its own drag-and-drop section there.
+- **The Ordering experience:** redesigned (above, `docs/REDESIGN.md`); Hold out removed 2026-12-11.
 
 - **Category browser** (user, 2026-11-27): add entries for kinds of items you don't carry yet, from a list of every
   group, group/part and flag, without needing the items in the bags; today Ordering only knows what's in the bags
@@ -245,7 +243,8 @@ Most likely to show a problem first:
   spell (details below). Also (user, 2026-11-26): rules matched by name, e.g. name contains "Waylaid" for the
   Waylaid Crates the game files under Consumable/Other. Open: how a pattern rule is made and named in Ordering, and
   where it sits in the cascade (with the flags?).
-- **Signalling profession bag changes** (talked over 2026-12-04, parked by the user: may not feel needed later).
+- **Signalling profession bag changes** (talked over 2026-12-04, parked by the user: may not feel needed later;
+  written when Hold out existed, removed 2026-12-11).
   Two cases: a new kind of item starts going into a profession bag (it vanishes from the normal bags, the moment
   you'd hold it out), and an item can't go in (the bag is full, or the game refused it). Ideas: a "new" mark on the
   Profession Bags entry and a glow on the slot, cleared when seen (seen items kept by item ID, everything carried
@@ -257,7 +256,7 @@ Most likely to show a problem first:
   inside the Combined Backpack, where its gear already is: to confirm with one.
 - **A filter for Items** (user, 2026-12-03): type "cloth", "silk" or "bind" and Items shows only what matches (names,
   groups, binding). Not right now.
-- **Rules export / import.** Copy the rules (the Ordering and what's held out) as a text string to share or back up;
+- **Rules export / import.** Copy the rules (the Ordering) as a text string to share or back up;
   paste one to load it. Open: replace or merge on import; rules only, or the Options too. An import would save to
   History first, like Load.
 - **Presets for lazy folk.** A few selectable layouts, e.g. "Junk on top", "Junk on bottom", "Junk in the middle".

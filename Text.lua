@@ -40,11 +40,6 @@ ns.TEXT = {
 	RedoButton = "Redo",
 	SplitEntry = "Split",
 	AddCustom = "Add",             -- the Custom editor's button
-
-	-- The items kept out of profession bags (the reagent bag is one): the list on the Profession Bags section (user,
-	-- 2026-12-01: "held out" replaces "kept out"; "special bags" is gone from player text).
-	KeepOutList = "Held out",
-	HoldOutSection = "Profession Bags", -- the section where things are held out (user, 2026-12-04: its own tab)
 }
 
 -- L: the word, plain. Noun / Btn: a noun or a button name in a sentence, coloured.

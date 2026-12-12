@@ -456,14 +456,6 @@ for sb = 0, 5 do if IsSpecial(sb) then
 		local t = bags[sb][s]
 		if t then
 			assert(Fits(sb, t), ("%s in special bag %d, which doesn't take it"):format(t.name, sb))
-			do
-				-- Kept-out items don't stay in a special bag when the normal bags have room.
-				local keptOut = ns.Bags.KeepOut(ns.Bags.ReadSlot(sb, s))
-				local mainEmpty = false
-				for b = 0, 4 do if not IsSpecial(b) then for s2 = 1, BAG_SIZES[b] do
-					if not bags[b][s2] then mainEmpty = true end end end end
-				assert(not (keptOut and mainEmpty), ("%s kept out but still in special bag %d"):format(t.name, sb))
-			end
 			local w = ns.Rules.Resolve(ns.Bags.ReadSlot(sb, s))
 			if show then print(("S%d/%-2d w%-5s %-30s x%d"):format(sb, s, tostring(w), t.name, t.count)) end
 			if w < sink then
@@ -482,9 +474,7 @@ for sb = 0, 5 do if IsSpecial(sb) then
 	end
 	if hasEmpty then
 		for b = 0, 4 do if not IsSpecial(b) then for s = 1, BAG_SIZES[b] do local t = bags[b][s]
-			local keptOut = t and ns.Bags.KeepOut(ns.Bags.ReadSlot(b, s))
-			local filling = DisorderItemManagerDB.fillSpecialBags ~= false
-			assert(not (t and Fits(sb, t) and not keptOut and filling),
+			assert(not (t and Fits(sb, t)),
 				("%s left in the normal bags with room in special bag %d"):format(t and t.name or "", sb))
 		end end end
 	end
@@ -593,46 +583,6 @@ do
 	print("cleanup after scramble: " .. Run(true))
 	Check(false)
 	assert(LastFinish and LastFinish.kind == "auto" and LastFinish.finished, "the cleanup's finish wasn't reported")
-end
-
--- Keep-out test: mark every item currently in a special bag "keep in my normal bags", sort, and check
--- they all moved out (Check asserts it) and nothing kept out went back in. Then switch filling off:
--- nothing new may move into a special bag.
-do
-	-- Half by subclass (the user's case: "keep my cloth out"), half by item.
-	local kept, toggle = 0, false
-	for b = 0, 5 do if IsSpecial(b) then for s = 1, BAG_SIZES[b] do local t = bags[b][s]
-		if t then
-			local item = ns.Bags.ReadSlot(b, s)
-			toggle = not toggle
-			if toggle then ns.Bags.SetKeepOut("subclass", item.subKey, true) else ns.Bags.SetKeepOut("item", item.itemID, true) end
-			kept = kept + 1
-		end end end end
-	print(("keep-out test: %d items kept out (by subclass or item) -> %s"):format(kept, Run(false)))
-	Check(false)
-	for b = 0, 5 do if IsSpecial(b) then for s = 1, BAG_SIZES[b] do
-		assert(not (bags[b][s] and ns.Bags.KeepOut(ns.Bags.ReadSlot(b, s))), "a kept-out item is still in a special bag")
-	end end end
-	-- The old per-item format converts.
-	DisorderItemManagerDB.keepOut = { [123] = true }
-	assert(ns.Bags.KeepOutRule("item", 123), "old keep-out format didn't convert")
-	DisorderItemManagerDB.keepOut = nil
-	DisorderItemManagerDB.fillSpecialBags = false
-	local before = {}
-	for b = 0, 5 do if IsSpecial(b) then for s = 1, BAG_SIZES[b] do before[b * 100 + s] = bags[b][s] and bags[b][s].itemID end end end
-	Run(false)
-	for b = 0, 5 do if IsSpecial(b) then for s = 1, BAG_SIZES[b] do
-		local id = bags[b][s] and bags[b][s].itemID
-		if id then
-			local wasThere = false
-			for _, v in pairs(before) do if v == id then wasThere = true end end
-			assert(wasThere, "filling is off but an item moved into a special bag")
-		end
-	end end end
-	DisorderItemManagerDB.fillSpecialBags = nil
-	Run(false)
-	Check(false)
-	print("keep-out and fill-off tests passed")
 end
 
 -- Bags-open test: the same messy start sorted twice by auto-sort, once uninterrupted and once with the
@@ -1059,8 +1009,62 @@ do
 	print(("no entries: the preview is the bags as they are (%d slots, %d gaps kept)"):format(n, gaps))
 end
 
--- A class bag is fill only (user, 2026-12-01): what fits is moved in even with the fill switch off and even if kept
--- out of special bags; nothing is moved out of it. Bag 3 plays a class bag whose family the mining items share.
+-- Sort.Arrange, the view's exact order (REDESIGN.md, "Next"; user, 2026-12-11): every item once; entries in their
+-- order, floaters from the top, sinkers at the bottom, Free Space between; inside an entry by class, subclass, item
+-- ID, then bigger stacks away from Free Space (mirrored below it); and the same answer however the bags are shuffled.
+do
+	ShuffleMain()
+	local out, n = ns.Sort.Arrange()
+	local seen, items = {}, 0
+	for _, sl in ipairs(ns.Bags.Read()) do
+		if sl.zone == "main" and sl.item then items = items + 1 end
+	end
+	local sink = ns.Rules.EmptySpace()
+	local lastFloat, firstSink, shown = 0, n + 1, 0
+	for p = 1, n do
+		local it = out[p]
+		if it then
+			local key = it.bag .. "/" .. it.slot
+			assert(not seen[key], "Arrange showed a slot twice: " .. key)
+			seen[key], shown = true, shown + 1
+			if it.place < sink then lastFloat = p else firstSink = math.min(firstSink, p) end
+		end
+	end
+	assert(shown == items, ("Arrange showed %d items of %d"):format(shown, items))
+	assert(lastFloat < firstSink, "a sinker above a floater")
+	for p = 1, lastFloat do assert(out[p], "a gap among the floaters at " .. p) end
+	for p = firstSink, n do assert(out[p], "a gap among the sinkers at " .. p) end
+	-- Inside an entry: the order from the edge it fills from.
+	local function Before(a, b)
+		if a.classID ~= b.classID then return a.classID < b.classID end
+		if a.subclassID ~= b.subclassID then return a.subclassID < b.subclassID end
+		if a.itemID ~= b.itemID then return a.itemID < b.itemID end
+		if a.sig ~= b.sig then return a.sig < b.sig end
+		return a.count >= b.count
+	end
+	for p = 2, n do
+		local a, b = out[p - 1], out[p]
+		if a and b then
+			assert(a.place <= b.place, ("entries out of order at %d"):format(p))
+			if a.place == b.place then
+				local ok = a.place < sink and Before(a, b) or (a.place >= sink and Before(b, a))
+				assert(ok, ("inside an entry out of order at %d: %s, %s"):format(p, a.name or "?", b.name or "?"))
+			end
+		end
+	end
+	-- Shuffled again, the same items in the same places (the exact order depends only on what's carried).
+	local first = {}
+	for p = 1, n do first[p] = out[p] and (out[p].sig .. "x" .. out[p].count) or "-" end
+	ShuffleMain()
+	local again = ns.Sort.Arrange()
+	for p = 1, n do
+		assert(first[p] == (again[p] and (again[p].sig .. "x" .. again[p].count) or "-"), "Arrange depends on the shuffle at " .. p)
+	end
+	Run(true)
+	print(("arrange: %d items in an exact order, the same after a shuffle"):format(items))
+end
+
+-- A class bag is fill only (user, 2026-12-01): what fits is moved in; nothing is moved out of it. Bag 3 plays a class bag whose family the mining items share.
 if bag3Mining then
 	local keep = {}
 	for s = 1, BAG_SIZES[3] do keep[s] = bags[3][s]; bags[3][s] = nil end
@@ -1072,20 +1076,17 @@ if bag3Mining then
 	if freeB then
 		bags[freeB][freeS] = ore
 		simFamily3 = 1 + MINING
-		DisorderItemManagerDB.fillSpecialBags = false
-		ns.Bags.SetKeepOut("item", 9201, true)
 		Run(true)
 		local inClassBag = false
 		for s = 1, BAG_SIZES[3] do if bags[3][s] and bags[3][s].itemID == 9201 then inClassBag = true end end
-		assert(inClassBag, "a class bag wasn't filled with the switch off and the item kept out")
+		assert(inClassBag, "a class bag wasn't filled")
 		Run(true)
-		assert(ns.Sort.lastMoves == 0, "a kept-out item was moved back out of a class bag")
-		ns.Bags.SetKeepOut("item", 9201, false)
-		DisorderItemManagerDB.fillSpecialBags, simFamily3 = nil, nil
+		assert(ns.Sort.lastMoves == 0, "an item was moved back out of a class bag")
+		simFamily3 = nil
 		for b = 0, 4 do for s = 1, BAG_SIZES[b] do if bags[b][s] and bags[b][s].itemID == 9201 then bags[b][s] = nil end end end
 		for s = 1, BAG_SIZES[3] do bags[3][s] = keep[s] end
 		Run(true)
-		print("class bag: filled regardless of the switch and keep-out; nothing moved out")
+		print("class bag: filled; nothing moved out")
 	end
 else
 	print("class bag fill: skipped (no special bag 3 on this seed)")

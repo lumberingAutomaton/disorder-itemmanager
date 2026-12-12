@@ -11,7 +11,7 @@ local Flow, Text, HelpText, NewBox, LabeledBox, CheckRow = UI.Flow, UI.Text, UI.
 local GAP_HELP, GAP_GROUP, CONTROL_X, CONTENT_W, ROW_HEIGHT, CLICK_GUARD = UI.GAP_HELP, UI.GAP_GROUP, UI.CONTROL_X,
 	UI.CONTENT_W, UI.ROW_HEIGHT, UI.CLICK_GUARD
 local Changed, FormatNumber = UI.Changed, UI.FormatNumber
-local ItemLabel, KeepOutLabel = UI.ItemLabel, UI.KeepOutLabel
+local ItemLabel = UI.ItemLabel
 
 -- History: Created and Snapshot entries (Rules.lua), the pinned one first. Each row: Pin / Unpin on the left
 -- (far from x), Load and x on the right. x greys the row with Undo; the entry goes for good when the window
@@ -36,13 +36,6 @@ local function VersionTooltip(entry)
 				lines[#lines + 1] = r.kind == "default" and "Not ordered yet" or (Settings.RuleLabel(r.kind, r.key))
 			end
 		end
-	end
-	local ko = entry.keepOut or {}
-	for k in pairs(ko.subclasses or {}) do
-		lines[#lines + 1] = "|cff9ad1ff" .. L("KeepOutList") .. ":|r " .. KeepOutLabel({ kind = "subclass", key = k })
-	end
-	for k in pairs(ko.items or {}) do
-		lines[#lines + 1] = "|cff9ad1ff" .. L("KeepOutList") .. ":|r " .. ItemLabel(k)
 	end
 	return lines
 end

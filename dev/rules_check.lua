@@ -36,7 +36,7 @@ DisorderItemManagerDB = {}
 local W = Load()
 W.Init()
 assert(#DisorderItemManagerDB.order == 1 and DisorderItemManagerDB.order[1].divider, "new install isn't empty")
-assert(not W.HasRules() and not W.HasEntries(), "empty rules report as having rules")
+assert(not W.HasEntries(), "empty rules report as having rules")
 W.Init() -- a second load changes nothing
 assert(#DisorderItemManagerDB.order == 1, "a reload changed the order")
 
@@ -55,18 +55,17 @@ assert(DisorderItemManagerDB.weights == oldWeights and DisorderItemManagerDB.his
 local function Count() return #W.History() end
 W.SetCharacter("Rook")
 W.SetOrder(Order(1, 7))
-DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
 local before = Count()
 W.ClearAll() -- Start Fresh
-assert(not W.HasRules() and DisorderItemManagerDB.keepOut == nil, "Start Fresh left rules behind")
+assert(not W.HasEntries(), "Start Fresh left rules behind")
 assert(Count() == before + 1, "Start Fresh didn't take a Snapshot first")
 local saved = W.History()[1]
-assert(saved.kind == "snapshot" and saved.character == "Rook" and saved.order[1].rules[1].key == 7
-	and saved.keepOut.subclasses["7:5"], "the Snapshot lacks kind, character, order or keep-out")
+assert(saved.kind == "snapshot" and saved.character == "Rook" and saved.order[1].rules[1].key == 7,
+	"the Snapshot lacks kind, character or order")
 assert(W.EntryTitle(saved):match("^Rook — Snapshot — %a%a%a %d+, %d+:%d+$"), "title: " .. W.EntryTitle(saved))
-assert(W.VersionSummary(saved) == "1 ordered, 1 held out", "summary: " .. W.VersionSummary(saved))
+assert(W.VersionSummary(saved) == "1 ordered", "summary: " .. W.VersionSummary(saved))
 W.LoadVersion(saved)
-assert(First() == 7 and DisorderItemManagerDB.keepOut.subclasses["7:5"], "loading didn't bring rules back")
+assert(First() == 7, "loading didn't bring rules back")
 assert(W.ActiveSave() == saved, "the loaded entry isn't Active")
 assert(Count() == before + 1, "loading took a Snapshot of empty rules")
 

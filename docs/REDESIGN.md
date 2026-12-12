@@ -38,9 +38,9 @@ sort turns that into swaps and Items draws it as copies. Here the same answer pl
 - **Could go:** the moving half: Sort.lua's swaps, lanes, AutoSort.lua, Sound.lua, the progress sweep. It could stay
   for a while, switched off, until the view has proved itself.
 - **Changes meaning:**
-  - The partial order (items under an entry keep their order) was there to save moves. With none, it would mean
-    Blizzard's jumble inside each group; the view can use an exact order instead (by item, then stack size).
-  - Hold out has nothing to do if we stop moving items into profession bags.
+  - The partial order (items under an entry keep their order) was there to save moves. With none, the view uses an
+    exact order (below, "The order inside an entry").
+  - Hold out: removed (2026-12-11, user: not needed), with the fill switch.
   - The reagent bag has its own window on Forever, beside the Combined Backpack: a small sorted view of its own, or
     left alone (open).
 
@@ -133,13 +133,14 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
     swap changes. So Disorder has to re-apply its order after every bag change, and the hook catches it. Every one came
     out reversed. No taint log (taintLog wasn't on). Every case on the list has been tried; nothing went
     wrong.
-- **The probe's second step** (built 2026-12-11, to try in game): Slot probe in Disorder's order, a second switch,
-  places each slot's button where Items shows its item (`Sort.Preview`), the empty slots' buttons in the gaps; and
-  Pause auto-sort (`AutoSort.testPaused`), so a scramble stays scrambled underneath and only the view is sorted.
+- **The probe's second step** (built 2026-12-11, to try in game): Slot probe in Disorder's order places each slot's
+  button where its item goes, the empty slots' buttons in the gaps (a second switch at first, beside the reverse
+  mode; since the evening of 2026-12-11 the only mode, the reverse one gone, user: it got in the way); and Pause
+  auto-sort (`AutoSort.testPaused`), so a scramble stays scrambled underneath and only the view is sorted.
   The log gives each layout's time and the planner's. To try: pause auto-sort, scramble (Debug > Testing), close the
   window, open the bag: in order at once? Loot with it open (into the Free Space run?), use something up (a hole?),
-  reopen; the timings with full bags. Note: the order inside an entry is still the partial order's, so with the bags
-  scrambled underneath, items under one entry show in their scrambled order.
+  reopen; the timings with full bags. Since 2026-12-11 (evening) it uses the exact order below (`Sort.Arrange`), not
+  the partial order's `Sort.Preview`.
   - **First try (2026-12-11, 18:40):** scrambled (51 moves; auto-sort held off by the open Disorder window), then
     Slot probe in Disorder's order: the bag showed in the Ordering's order at once (user: "it's instant"), BoE Gear
     at the top, the Hearthstone in the last slot, the real bags still scrambled. Timings (18:48, 76 slots): 1.5 to
@@ -150,8 +151,12 @@ A comes first if it holds up; B is the fallback, and most of what A needs carrie
     merges, no profession bag mover).
 - Ordering's window: with the real bag showing the groups, drag items onto Sort Order straight from the real bag
   instead of from Items?
-- The order inside an entry: exact (by item, then stack size), or something else.
-- The reagent bag's own window, and Hold out.
+- **The order inside an entry** (decided 2026-12-11, built as `Sort.Arrange` for the probe): exact, no more
+  edgewise moves: class, subclass, item ID, then bigger stacks away from Free Space (user: "bigger away from empty
+  space"), the partial stack nearest it. Below Free Space it reads from the bottom edge, as a combined entry's rules
+  do. Items not ordered yet are ordered the same way. The Items grid still shows `Sort.Preview` (the real sort's
+  plan) on this branch.
+- The reagent bag's own window: set aside for now (user, 2026-12-11: maybe later).
 - Keep the sort, off, for a while, or remove it.
 - Does the game really put new items into profession bags on loot, on Forever?
 

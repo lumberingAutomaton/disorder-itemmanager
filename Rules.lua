@@ -12,7 +12,6 @@
 --   orderHistory   History (below), each entry holding an order. orderActiveId, orderPreviousId, orderNextId.
 --   itemNames      item ID -> name, learned whenever the game names an item, so an item entry never shows as
 --                  "item 6218" when the game hasn't loaded it this session.
---   keepOut        Keep out of special bags (Bags.lua).
 -- No backward compatibility (user, 2026-11-28): the weights format (weights, history, activeSaveId, ...) is
 -- neither read nor converted nor cleared; those rules are backed up in the SedimentSort repo.
 
@@ -133,22 +132,14 @@ function Rules.HasEntries()
 	return false
 end
 
--- Do these rules say anything (an entry, or a keep-out rule)?
-function Rules.HasRules()
-	if Rules.HasEntries() then
-		return true
-	end
-	local ko = DisorderItemManagerDB.keepOut
-	return ko ~= nil and ((ko.items and next(ko.items)) or (ko.subclasses and next(ko.subclasses))) and true or false
-end
 
 -- History ------------------------------------------------------------------------------------
--- A safety net of the rules (the order and keep-out), newest first, in DisorderItemManagerDB.orderHistory.
+-- A safety net of the rules (the order), newest first, in DisorderItemManagerDB.orderHistory.
 -- Two kinds of entry (user, 2026-11-25; a design with named rulesets was parked as "Profiles"):
 --   Created:  made by Start Fresh. Always a new entry, even if identical to another.
 --   Snapshot: made automatically at logout (and /reload), before Load and Start Fresh; only if no entry
 --             already holds the rules in use.
--- Each entry: { id, kind, character, time, pinned, deleted, order, keepOut }. One entry can be pinned: it's
+-- Each entry: { id, kind, character, time, pinned, deleted, order }. One entry can be pinned: it's
 -- listed first and never dropped. Of the rest, the newest 20 are kept. A delete only marks the entry (the row
 -- shows Undo) until the settings window closes (PurgeDeleted). Timing isn't part of an entry. Titles: "Rook —
 -- Snapshot — Nov 25, 10:32" (EntryTitle).
@@ -173,14 +164,12 @@ local function Serialize(v)
 	return "{" .. table.concat(parts, ",") .. "}"
 end
 
-local function VersionKey(order, keepOut)
-	keepOut = keepOut or {}
-	return Serialize(Clean(order or {})) .. "|"
-		.. Serialize({ items = keepOut.items or {}, subclasses = keepOut.subclasses or {} })
+local function VersionKey(order)
+	return Serialize(Clean(order or {}))
 end
 
 local function CurrentKey()
-	return VersionKey(DisorderItemManagerDB.order, DisorderItemManagerDB.keepOut)
+	return VersionKey(DisorderItemManagerDB.order)
 end
 
 local function Now()
@@ -199,7 +188,7 @@ end
 
 -- Are these the rules in use now?
 function Rules.IsCurrent(entry)
-	return VersionKey(entry.order, entry.keepOut) == CurrentKey()
+	return VersionKey(entry.order) == CurrentKey()
 end
 
 local function Prune(h)
@@ -260,7 +249,6 @@ local function AddEntry(kind)
 		character = Rules.character,
 		time = Now(),
 		order = Clean(db.order),
-		keepOut = db.keepOut and DeepCopy(db.keepOut) or nil,
 	})
 	Prune(h)
 	Rules.NoteActive()
@@ -275,7 +263,7 @@ function Rules.Snapshot()
 		Rules.NoteActive()
 		return nil, same
 	end
-	if not Rules.HasRules() then
+	if not Rules.HasEntries() then
 		return nil
 	end
 	return AddEntry("snapshot")
@@ -377,42 +365,29 @@ end
 function Rules.LoadVersion(entry)
 	Rules.Snapshot()
 	DisorderItemManagerDB.order = Clean(entry.order or {})
-	DisorderItemManagerDB.keepOut = entry.keepOut and DeepCopy(entry.keepOut) or nil
 	Changed()
 	Rules.NoteActive()
 end
 
--- How an entry reads in a list: "23 ordered, 1 held out" (no numbers: hovering the entry lists the order).
+-- How an entry reads in a list: "23 ordered" (hovering the entry lists the order).
 function Rules.VersionSummary(entry)
 	local n = 0
 	for _, e in ipairs(entry.order or {}) do
 		n = n + (e.rules and #e.rules or 0)
 	end
-	local ko, k = entry.keepOut or {}, 0
-	for _, t in ipairs({ ko.items or {}, ko.subclasses or {} }) do
-		for _ in pairs(t) do
-			k = k + 1
-		end
-	end
-	local text = ("%d ordered"):format(n)
-	if k > 0 then
-		text = text .. (", %d held out"):format(k) -- short: the row has little room; hover lists them
-	end
-	return text
+	return ("%d ordered"):format(n)
 end
 
--- Start Fresh: a Snapshot of the rules (if not saved), then an empty order (just the Empty Space) and no
--- keep-out rules.
+-- Reset: a Snapshot of the rules (if not saved), then an empty order (just Free Space).
 function Rules.ClearAll()
 	Rules.Snapshot()
 	DisorderItemManagerDB.order = { { divider = true } }
-	DisorderItemManagerDB.keepOut = nil
 	Changed()
 	Rules.NoteActive()
 end
 
 -- Undo and Redo ---------------------------------------------------------------------------------
--- For everything in the window (user, 2026-12-03): the order and what's held out. Each change while the window is
+-- For everything in the window (user, 2026-12-03): the order. Each change while the window is
 -- open puts the rules from before it on the Undo stack; Undo and Redo step back and forth; a new change clears
 -- Redo. Both stacks go when the window closes. A step is the whole set of rules, compared by VersionKey, so an
 -- edit that changes nothing isn't one.
@@ -421,7 +396,7 @@ local back, ahead, now -- the Undo stack, the Redo stack, the rules as they are 
 
 local function State()
 	local db = DisorderItemManagerDB
-	return { order = Clean(db.order), keepOut = db.keepOut and DeepCopy(db.keepOut) or nil, key = CurrentKey() }
+	return { order = Clean(db.order), key = CurrentKey() }
 end
 
 NoteChange = function()
@@ -438,12 +413,10 @@ NoteChange = function()
 	end
 	ahead, now = {}, s
 end
-Rules.NoteChange = NoteChange -- for changes made outside this file (Bags.SetKeepOut)
 
 local function Restore(s)
 	now = s -- first, so the write below isn't a step of its own
 	DisorderItemManagerDB.order = Clean(s.order)
-	DisorderItemManagerDB.keepOut = s.keepOut and DeepCopy(s.keepOut) or nil
 	Changed()
 	Rules.NoteActive()
 end

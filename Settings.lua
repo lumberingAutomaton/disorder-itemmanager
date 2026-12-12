@@ -4,8 +4,8 @@
 -- (AutoSort.lua). It closes in combat; where you drag it is remembered (DisorderItemManagerDB.settingsPos), else it
 -- opens in the middle of the screen.
 --
--- The sections live in their own files and register here (Settings.AddPage): Ordering.lua, HoldOut.lua (Profession
--- Bags), Options.lua (Timing, Class Bags), History.lua. Another addon can add a group of its own (Settings.AddGroup): the debug addon
+-- The sections live in their own files and register here (Settings.AddPage): Ordering.lua, Options.lua
+-- (Timing, Class Bags), History.lua. Another addon can add a group of its own (Settings.AddGroup): the debug addon
 -- adds Debug (Testing, Tools, Files). Shared layout helpers and labels are in Settings.UI.
 
 local _, ns = ...
@@ -24,12 +24,11 @@ local NAV_W = 140                         -- the section list
 local CONTENT_X = NAV_W + 24              -- where the settings pane starts
 local CONTENT_W = WIDTH - CONTENT_X - 14  -- the settings pane's width
 local NAV_GROUPS = {
-	{ header = "Disorder", items = { "Order", "HoldOut", "Options", "History" } }, -- user's order, 2026-11-25 / 27;
-	-- Profession Bags (Hold out) after Ordering, the one it's worked like (2026-12-04)
+	{ header = "Disorder", items = { "Order", "Options", "History" } }, -- user's order, 2026-11-25 / 27
 }
 -- The section ids above are internal; what the list and the page title show comes from Text.lua for the
 -- sections named after one of Sediment's nouns, so renaming the noun renames the section.
-local SECTION_TEXT = { Order = "OrderSection", HoldOut = "HoldOutSection", History = "SavedRules" }
+local SECTION_TEXT = { Order = "OrderSection", History = "SavedRules" }
 local function SectionLabel(id)
 	return SECTION_TEXT[id] and L(SECTION_TEXT[id]) or id
 end
@@ -220,12 +219,6 @@ local function CheckRow(page, place, gap, label, get, set, help)
 	return check, text
 end
 
--- A hold-out rule's name, as its entry is named ("Trade Goods/Cloth", or the item's; no "all", 2026-12-04), and
--- whether it covers a group/part rather than one item.
-local function KeepOutLabel(rule)
-	return (Settings.RuleLabel(rule.kind, rule.key)), rule.kind == "subclass"
-end
-
 
 -- A titled box (Ordering's two panes, Sort Order and Items: the same look, user 2026-12-02). The caller places and
 -- sizes it; box.title is its title, top left, for the content to anchor under.
@@ -266,12 +259,12 @@ Settings.UI = {
 	Flow = Flow, Text = Text, HelpText = HelpText, NewBox = NewBox, LabeledBox = LabeledBox, CheckRow = CheckRow,
 	Box = Box, LightBox = LightBox,
 	Changed = Changed, FormatNumber = FormatNumber,
-	ItemLabel = ItemLabel, ClassLabel = ClassLabel, SubclassLabel = SubclassLabel, KeepOutLabel = KeepOutLabel,
+	ItemLabel = ItemLabel, ClassLabel = ClassLabel, SubclassLabel = SubclassLabel,
 }
 
 -- The sections, registered by their files: name -> { build(page), onShow(), onHide() (leaving the section),
 -- onWindowHide() (the window closing), refresh(page) (instead of the page's refreshers), enabled() (false: its
--- entry in the section list is greyed out and can't be picked; Profession Bags without one) }.
+-- entry in the section list is greyed out and can't be picked) }.
 local pageDefs = {}
 function Settings.AddPage(name, def)
 	pageDefs[name] = def

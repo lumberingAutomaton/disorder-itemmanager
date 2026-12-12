@@ -23,10 +23,10 @@ local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubcla
 -- What kind of bag is in this bag slot. Returns nil for an empty slot, else a description:
 -- { zone = "main" } for a general bag, { zone, kind = "reagent" } for a reagent bag, or
 -- { zone, kind = "family", family } for a profession bag, or { zone, kind = "class", family } for a class bag.
--- Profession bags (and the reagent bag) are filled, sorted inside, and honour Keep out of special bags and the fill
--- switch. Class bags (quiver, ammo pouch, soul bag) are fill only (user, 2026-12-01): ammo and shards are moved in,
--- whatever the switch says; nothing inside is sorted (Sort.lua) and nothing is kept out of them. Blizzard's per-bag "Ignore cleanup"
--- setting is deliberately ignored: a bag that opts out works against the whole addon (the user's call).
+-- Profession bags (and the reagent bag) are filled and sorted inside. Class bags (quiver, ammo pouch, soul bag) are
+-- fill only (user, 2026-12-01): ammo and shards are moved in; nothing inside is sorted (Sort.lua). Blizzard's per-bag
+-- "Ignore cleanup" setting is deliberately ignored: a bag that opts out works against the whole addon (the user's
+-- call).
 -- A bag's icon, as the real bag shows it in that bag's empty slots (user, 2026-12-03): the backpack's from its button,
 -- any other bag's from the item in its bag slot.
 function Bags.Icon(bag)
@@ -80,66 +80,6 @@ end
 -- says), keyed "zone:itemID". They stay where they are.
 Bags.refused = {}
 
--- Kept out of special bags ("Keep ... in my normal bags" in the popup). People think in categories
--- ("my cloth"), so it works per subclass (all Cloth) as well as per item; either keeps an item out. Such
--- items are never moved into a special bag, and ones already in one are moved back out.
--- DisorderItemManagerDB.keepOut = { items = { [itemID] = true }, subclasses = { ["classID:subclassID"] = true } }
-local function KeepOutTable()
-	local ko = DisorderItemManagerDB.keepOut
-	if not ko then
-		return nil
-	end
-	if not ko.items then
-		-- Converted from the first, per-item-only version: { [itemID] = true }.
-		local items = {}
-		for k, v in pairs(ko) do
-			if type(k) == "number" then
-				items[k] = v
-			end
-		end
-		ko = { items = items, subclasses = {} }
-		DisorderItemManagerDB.keepOut = ko
-	end
-	ko.subclasses = ko.subclasses or {}
-	return ko
-end
-
-function Bags.KeepOut(item)
-	local ko = KeepOutTable()
-	return ko ~= nil and (ko.items[item.itemID] == true or ko.subclasses[item.subKey] == true)
-end
-
--- kind = "item" (key = itemID) or "subclass" (key = "classID:subclassID").
-function Bags.KeepOutRule(kind, key)
-	local ko = KeepOutTable()
-	return ko ~= nil and ((kind == "item" and ko.items[key]) or (kind == "subclass" and ko.subclasses[key])) == true
-end
-
-function Bags.SetKeepOut(kind, key, on)
-	local ko = KeepOutTable()
-	if not ko then
-		ko = { items = {}, subclasses = {} }
-		DisorderItemManagerDB.keepOut = ko
-	end
-	local t = kind == "item" and ko.items or ko.subclasses
-	t[key] = on and true or nil
-	ns.Rules.NoteChange() -- a step for Undo
-end
-
--- Every keep-out rule, for the settings window's Special bags tab: { kind = "subclass"|"item", key }.
-function Bags.KeepOutRules()
-	local ko, list = KeepOutTable(), {}
-	if ko then
-		for key in pairs(ko.subclasses) do
-			list[#list + 1] = { kind = "subclass", key = key }
-		end
-		for key in pairs(ko.items) do
-			list[#list + 1] = { kind = "item", key = key }
-		end
-	end
-	return list
-end
-
 -- The special bags the player has right now: { bag, name, slots, kind = "reagent"|"family"|"class" }.
 function Bags.SpecialBags()
 	local list = {}
@@ -166,24 +106,10 @@ function Bags.SpecialBags()
 	return list
 end
 
--- "Fill reagent and profession bags automatically" (Options; on unless switched off). Off: nothing is moved into
--- a reagent or profession bag; what's already in one stays and is still sorted there. Class bags fill regardless.
-function Bags.FillSpecialBags()
-	return DisorderItemManagerDB.fillSpecialBags ~= false
-end
-
--- Could this item ever go into a reagent or profession bag (whatever bags the player has)? For showing the
--- Keep out checkboxes; ammo and shards, which only a class bag takes, don't get them.
-function Bags.SpecialBagItem(item)
-	local family = item.family or 0
-	return item.isCraftingReagent or family - bit.band(family, CLASS_FAMILIES) ~= 0
-end
-
+-- Moved into a special bag that takes it: always (Hold out and the fill switch went 2026-12-11), unless that bag
+-- refused it this session.
 function Bags.ShouldTransfer(item, info)
-	if not Bags.Fits(item, info) or Bags.refused[info.zone .. ":" .. item.itemID] then
-		return false
-	end
-	return info.kind == "class" or (Bags.FillSpecialBags() and not Bags.KeepOut(item))
+	return Bags.Fits(item, info) and not Bags.refused[info.zone .. ":" .. item.itemID]
 end
 
 -- Facts about an item type that never change (class, names, stack size), looked up once per item

@@ -1,5 +1,5 @@
--- Options: one section (user, 2026-11-27): Timing on top, then Class Bags (user, 2026-12-01). Profession Bags has a
--- section of its own (HoldOut.lua, 2026-12-04).
+-- Options: one section (user, 2026-11-27): Timing on top, then Class Bags (user, 2026-12-01). Profession bags have no
+-- settings: they're filled and sorted (Bags.lua).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -32,8 +32,8 @@ local function BuildTiming(page, place)
 end
 
 -- Class Bags (user, 2026-12-01; "special bags" is gone from player text): the quiver, ammo pouch or soul bag, which
--- are filled and never sorted inside (Bags.lua). Shown only with one. Profession bags have their own section, where
--- things are held out of them (HoldOut.lua, 2026-12-04); their fill switch went with them.
+-- are filled and never sorted inside (Bags.lua). Shown only with one. Profession bags have no
+-- settings (Hold out and the fill switch went 2026-12-11).
 local function BuildClassBags(page, after)
 	local classHeading = Text(page, "GameFontNormalLarge", "Class Bags")
 	classHeading:SetPoint("TOPLEFT", after, "BOTTOMLEFT", 0, -GAP_GROUP * 2)

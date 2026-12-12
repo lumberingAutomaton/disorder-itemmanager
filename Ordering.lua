@@ -714,8 +714,8 @@ end
 
 -- Reset from the header button: it asks first.
 StaticPopupDialogs["DISORDER_ITEMMANAGER_START_FRESH"] = {
-	text = B("ClearAllButton") .. "? Your rules are saved to " .. N("SavedRules") .. ", then cleared, the "
-		.. L("KeepOutList") .. " list too, leaving just " .. N("LootGap") .. ".",
+	text = B("ClearAllButton") .. "? Your rules are saved to " .. N("SavedRules") .. ", then cleared, leaving just "
+		.. N("LootGap") .. ".",
 	button1 = YES,
 	button2 = NO,
 	OnAccept = function()

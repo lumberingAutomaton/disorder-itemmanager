@@ -44,23 +44,22 @@ no tooltip is read.
   (`Add`: a new entry, or into the entry); Escape, right-click on it, or a click outside (the menu's catcher)
   cancel, and Escape stops there. Closing the window closes it (`CloseMenu`).
 
-**History** (Rules.lua, History.lua). Saves of the rules (the order and keep-out; no settings) in `orderHistory`,
+**History** (Rules.lua, History.lua). Saves of the rules (the order; no settings) in `orderHistory`,
 newest first. Created (Reset) or Snapshot (at logout, before Load and Reset, and a login safety net),
 only when no save already holds the rules in use. One pinned save; the newest 20 others kept; x marks a save
 deleted until the window closes. Active and Previous by save id (`orderActiveId`, `orderPreviousId`).
 
 **The bags** (Bags.lua). Zones: the normal bags in on-screen order (backpack slot 1 top-left), then each special
 bag on its own: a reagent bag (container subclass 11, kind "reagent") takes crafting reagents, a profession bag
-(kind "family") takes items whose family matches its own, wherever it sits. Both are filled, sorted inside, and
-honour Hold out of Profession Bags (`keepOut`: items and subclasses) and the fill switch (`fillSpecialBags`). Class
-bags (quiver, ammo pouch, soul bag: family bits 1, 2, 4; kind "class") are fill only: what fits is moved in
-regardless of the switch and keep-out, and nothing inside is sorted or moved out. A bag or quiver item has no
+(kind "family") takes items whose family matches its own, wherever it sits. Both are filled and sorted inside
+(Hold out and the fill switch went 2026-12-11, user: not needed; old saves' `keepOut` and `fillSpecialBags` are
+ignored). Class bags (quiver, ammo pouch, soul bag: family bits 1, 2, 4; kind "class") are fill only: what fits is
+moved in, and nothing inside is sorted or moved out. A bag or quiver item has no
 family, so it never goes into a special bag. Moves a special bag refused are remembered for the session
 (`Bags.refused`). An item's identity (`sig`) is link + bound + equipment sets.
 Blizzard's per-bag "Ignore cleanup" is ignored on purpose.
 
-**The sort** (Sort.lua). Rounds, one phase per round: merge partial stacks, move kept-out items out of special
-bags, move items into special bags, place, restack (a partial stack last in its group). Placement is planned per
+**The sort** (Sort.lua). Rounds, one phase per round: merge partial stacks, move items into special bags, place, restack (a partial stack last in its group). Placement is planned per
 zone, toward the partial order (Compare: by place; within an entry items keep their order, identical stacks
 together, and a shifted entry moves whole groups end to end instead of sliding, BestBands); every rearrangement is
 chains, and any chain is done in two rounds of disjoint swaps (reverse it, then reverse all but its first slot).
@@ -98,8 +97,7 @@ guild bank window (IsVisible), not on a battleground's scoreboard (GetBattlefiel
 **The settings window** (Settings.lua). `/dim` or the gear; always opens at Ordering. Opening it closes the real
 bags; the player may open them again, and nothing new sorts until it closes (AutoSort.lua).
 In combat it doesn't open; only `/dim` says so, in chat, where it was typed.
-A section list on the left: Ordering, Profession Bags, Options (Timing, then Class Bags, shown only with one),
-History. A section can be greyed out in the list (`enabled` in its AddPage; it can't be picked then). Sections
+A section list on the left: Ordering, Options (Timing, then Class Bags, shown only with one), History. A section can be greyed out in the list (`enabled` in its AddPage; it can't be picked then). Sections
 register with `Settings.AddPage`; another addon adds a group with `Settings.AddGroup` (the debug addon's Debug group). Closes
 in combat. Where it was dragged is kept (`settingsPos`), else it opens in the middle of the screen.
 - Ordering (Ordering.lua): two boxes of the same kind (`Settings.UI.Box`, user 2026-12-02): **Sort Order** on the
@@ -124,30 +122,15 @@ in combat. Where it was dragged is kept (`settingsPos`), else it opens in the mi
   (user, 2026-12-03: dragging in adds, dragging out removes): Items lights up while it's held there (a gold border and
   wash, `VirtualBag.ShowRemoveTarget`), the line goes, and Free Space can't be taken out. Let go anywhere else off the
   list and nothing happens. No x on entries any more.
-- **Undo and Redo** (user, 2026-12-03), in the header left of Reset, for everything in the window: the order and
-  what's held out (Reset and History's Load included). `Rules.UndoStart` when the window opens, `UndoStop` when it
-  closes; every change between (Rules' `Changed`, `Bags.SetKeepOut`) puts the rules from before it on the Undo stack,
+- **Undo and Redo** (user, 2026-12-03), in the header left of Reset, for everything in the window: the order
+  (Reset and History's Load included). `Rules.UndoStart` when the window opens, `UndoStop` when it closes; every
+  change between (Rules' `Changed`) puts the rules from before it on the Undo stack,
   compared by VersionKey, so a no-op isn't a step. A new change clears Redo; both grey out when empty; up to 200
   steps. A step is one write, so a removed combined entry comes back whole. Undoing back to no entries means nothing
-  sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone, Options' Held out rows'
-  too (the list moved to Profession Bags, which has Undo and Redo in its header). History's own x with Undo is about
-  History entries, not rules.
+  sorts and Items shows the bags as they are. The greyed rows with their own Undo are gone. History's own x with Undo
+  is about History entries, not rules.
   Entries take no clicks. Gone in step 2: Select Mode, the outlines on the real bags, selecting an entry and its
   "Sort X as" choices, Apply, the Alt+right-click popup (Overlays.lua, Popup.lua).
-- **Profession Bags** (HoldOut.lua, user 2026-12-04): Hold out, worked like Ordering. **Held out** on the left
-  (`Settings.UI.Box`, 380 wide): one entry per rule, in no order (groups/parts first, then items, by name), named
-  as entries are ("Trade Goods/Cloth", no "all": `UI.KeepOutLabel`). **Items** on the right: every item a
-  profession bag you have would take (`Bags.Fits` against each reagent or profession bag; class bags take no part),
-  wherever it is, from the top left; held-out items first, in their entries' order, coloured by entry (grey for an
-  item), the rest sand; within a run by name. It doesn't show where items end up, so `Sort.Preview` is untouched.
-  Dragging an item onto Held out lights the box (`UI.LightBox`, shared with Items' remove target) and opens the
-  same menu as Ordering (`VirtualBag.ShowChoices`), headed "Hold out:", offering what would change something: the
-  item unless its group/part holds it out already, and its group/part; an item with neither doesn't drag. Dragging
-  an entry onto Items lets it go; anywhere else, nothing. Hovering an entry lights its run in gold; hovering an item
-  lights its entry. Locked items are red here too. The header: Fill Profession Bags (was in Options; tooltip
-  explains off), Undo, Redo. Greyed out in the section list with no reagent or profession bag and nothing held
-  out (user); with something held out it opens, so it can be let go. Slots, painting, the drag ghost and the menu
-  are VirtualBag's (`NewSlot`, `Paint`, `GhostShow`/`GhostMove`/`GhostHide`, `ShowChoices`).
 
 **Items** (VirtualBag.lua; "Your Bags" until 2026-12-02: it read as the real bags). Ordering's right box: the
 normal bags laid out as the order sorts them, from `Sort.Preview()` (the sort's own planner on the current bags,
@@ -170,7 +153,7 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
   or the mail) is red in Items, and its tooltip says "Locked right now: it moves once the game lets go of it."
   Seen working at a vendor (2026-12-04); the red softened then, 0.85/0.3/0.3 at 0.3 (user: "GREAT, but super red"),
   with a red outline just inside the slot's edge (`lockRing`).
-- **Lit slots** (user, 2026-12-04): a hovered entry's items, in Items and in Profession Bags, and the Custom editor's
+- **Lit slots** (user, 2026-12-04): a hovered entry's items in Items, and the Custom editor's
   preview get a see-through gold over the slot (`mark`, 1/0.82/0 at 0.35); the brighter tint they had was too hard to
   see. Its outline goes gold too (user, 2026-12-04): a hovered entry's run outline, and for the preview's scattered
   matches a gold outline round each slot, where a run's outline sits (`markRing`). A locked item that's lit shows
@@ -204,8 +187,8 @@ the list does nothing. This replaced menus ("zones") that opened mid-drag after 
 **Start-up** (Core.lua). Events, `/dim`, the check that every file loaded (`ns.FILES`, `ns.loadedFiles`), and the
 one global for the debug addon, `DisorderItemManager` (the namespace).
 
-**Saved** (`DisorderItemManagerDB`): order, orderHistory, orderActiveId, orderPreviousId, nextSaveId, itemNames,
-keepOut, fillSpecialBags, autoSortDelay, streamBudgetMs, settingsPos, laidOut. Nothing for debugging: that's the
+**Saved** (`DisorderItemManagerDB`): order, orderHistory, orderActiveId, orderPreviousId, orderNextId, itemNames,
+autoSortDelay, streamBudgetMs, settingsPos, laidOut. Nothing for debugging: that's the
 debug addon's own save.
 
 **The debug addon** lives in its own repo, `../disorder-itemmanager-debug` (see its README). It works through the
@@ -228,9 +211,8 @@ repo is beside this one.
   **History**, **Pinned**, **Free Space**, and History's tags Active, Previous, Created, Snapshot. Buttons in
   Title Case (Reset, Load, Pin).
 - Bags (user, 2026-12-01): **Profession Bags** (the reagent bag counts as one) and **Class Bags** (quiver, ammo
-  pouch, soul bag). "Special bags" never appears in player text; the code keeps its names (`special`, `keepOut`).
-  Keeping items out is **Hold out**: the list "Held out", History's "1 held out". Never "keep out" or "kept out".
-- "Rules" means the whole set (the Ordering plus what's held out), never one entry. The list's items are
+  pouch, soul bag). "Special bags" never appears in player text; the code keeps its name (`special`).
+- "Rules" means the whole set (the Ordering), never one entry. The list's items are
   "entries" in the README; "row" stays out of player-facing text (the game's word is still open: TODO.md). A
   History entry is "a save". The game's own names for groups, and a part with its group: "Trade Goods/Cloth".
   "Free Space", never "gap", "sink line" or the old "Empty Space". "Not set" lowercase in sentences.
@@ -282,8 +264,8 @@ Settled; don't re-propose without new information. The reasons are in HISTORY.md
   ordered (user, 2026-12-02).
 - Players get 6 lanes, one swap per frame, for both kinds of auto-sort; no player setting for it (user, 2026-11-29:
   leave it out for now, keep it on the testing side).
-- Class bags are fill only; profession bags are filled, sorted, and items can be held out of them (user,
-  2026-12-01).
+- Class bags are fill only; profession bags are filled and sorted (user, 2026-12-01). No Hold out and no fill switch
+  (user, 2026-12-11: not needed; the redesign leaves profession bags to the game, REDESIGN.md).
 - The sort says nothing in chat; combat shows on the gear (user, 2026-12-01).
 - Players never get debug code: it's a separate addon in a separate repo.
 - Considered and dropped (details in HISTORY.md, "Decided, built or dropped" and the benchmarks): a profession

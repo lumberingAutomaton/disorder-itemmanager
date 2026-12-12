@@ -171,24 +171,6 @@ ns.Bags = {
 	SpecialBags = function()
 		return reagentBag and { { bag = 5, name = "Reagent Bag", kind = "reagent" } } or {}
 	end,
-	KeepOutRules = function()
-		local ko, list = DisorderItemManagerDB.keepOut or {}, {}
-		for key in pairs(ko.subclasses or {}) do list[#list + 1] = { kind = "subclass", key = key } end
-		for key in pairs(ko.items or {}) do list[#list + 1] = { kind = "item", key = key } end
-		return list
-	end,
-	FillSpecialBags = function() return DisorderItemManagerDB.fillSpecialBags ~= false end,
-	-- Held out, as Bags.lua keeps it: a change is a step for Undo.
-	SetKeepOut = function(kind, key, on)
-		local db = DisorderItemManagerDB
-		db.keepOut = db.keepOut or { items = {}, subclasses = {} }
-		db.keepOut[kind == "item" and "items" or "subclasses"][key] = on and true or nil
-		ns.Rules.NoteChange()
-	end,
-	KeepOutRule = function(kind, key)
-		local ko = DisorderItemManagerDB.keepOut
-		return ko ~= nil and ko[kind == "item" and "items" or "subclasses"][key] == true
-	end,
 }
 -- Sorts started: none may start from the window (auto-sort is the only sort, and it waits for the window to close).
 local sorts = 0
@@ -251,7 +233,7 @@ C_TooltipInfo = { GetItemByID = function(id)
 	end
 	return { lines = lines }
 end }
-for _, file in ipairs({ "Text.lua", "Custom.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "HoldOut.lua", "Options.lua",
+for _, file in ipairs({ "Text.lua", "Custom.lua", "Rules.lua", "Settings.lua", "Ordering.lua", "VirtualBag.lua", "Options.lua",
 	"History.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -845,13 +827,9 @@ assert(RowIds() == orderBefore, "Undo didn't undo the combine: " .. RowIds())
 assert(not DragOnRow("class:4", "class:4") and not VB.menu.shown and RowIds() == orderBefore, "an entry dropped on itself did something")
 DragOnRow("gap", "class:2")
 assert(not VB.menu.shown and RowIds() ~= orderBefore and RowIds():find("gap", 1, true), "Free Space on an entry opened a menu or didn't move")
+local movedIds = RowIds()
 Click(P.undo)
 assert(RowIds() == orderBefore, "Undo didn't put Free Space back")
--- Held out changes are steps too.
-ns.Bags.SetKeepOut("subclass", "7:5", true)
-assert(ns.Bags.KeepOutRule("subclass", "7:5"), "held out didn't take")
-Click(P.undo)
-assert(not ns.Bags.KeepOutRule("subclass", "7:5") and RowIds() == orderBefore, "Undo didn't undo held out")
 -- Undo all the way back to the window opening: Undo greys out.
 local steps = 0
 while P.undo.enabled and steps < 500 do Click(P.undo) steps = steps + 1 end
@@ -859,9 +837,8 @@ assert(steps > 5 and not P.undo.enabled, "Undo still on with nothing left to und
 assert(RowIds() == "gap", "Undo all the way didn't reach the list as the window opened: " .. RowIds())
 steps = 0
 while P.redo.enabled and steps < 500 do Click(P.redo) steps = steps + 1 end
-assert(RowIds() == orderBefore and ns.Bags.KeepOutRule("subclass", "7:5") and not P.redo.enabled,
-	"Redo all the way didn't come back to the last change (Cloth held out): " .. RowIds())
-ns.Bags.SetKeepOut("subclass", "7:5", false)
+assert(RowIds() == movedIds and not P.redo.enabled,
+	"Redo all the way didn't come back to the last change (Free Space moved): " .. RowIds())
 -- Closing the window clears both: open again, nothing to undo or redo.
 Click(P.undo)
 DisorderItemManagerSettings:Hide()
@@ -871,21 +848,20 @@ windowClosed = 0 -- that close was this check's own
 LongerOrder()
 assert(RowIds() == FRESH, "longer order again: " .. RowIds())
 
--- Reset with rules (the header button asks first): saves them, keep-out included, and clears down to Free Space.
+-- Reset with rules (the header button asks first): saves them and clears down to Free Space.
 AddOnTop("item", 2002)
-DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
 local nBefore = #W.History()
 ns.lastPrint = nil
 StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.OnAccept()
 RunTimers()
-assert(not HasRule("item", 2002) and DisorderItemManagerDB.keepOut == nil, "Reset didn't clear")
+assert(not HasRule("item", 2002), "Reset didn't clear")
 local h = W.History()
-assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot" and h[2].keepOut.subclasses["7:5"],
+assert(#h == nBefore + 2 and h[1].kind == "created" and h[2].kind == "snapshot",
 	"Reset didn't save the rules first and add a Created entry")
 assert(RowIds() == "gap", "Reset didn't leave just Free Space: " .. RowIds())
 assert(#Chips() == 15, "Types didn't come back after Reset: " .. #Chips())
 assert(Plain(StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text) == "Reset? Your rules are saved to History, then "
-	.. "cleared, the Held out list too, leaving just Free Space.", "confirmation: " .. StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text)
+	.. "cleared, leaving just Free Space.", "confirmation: " .. StaticPopupDialogs.DISORDER_ITEMMANAGER_START_FRESH.text)
 assert(not (ns.lastPrint and Plain(ns.lastPrint):find("Combined")), "a notice although Combined Backpack was already on")
 assert(sorts == 0, "Reset sorted with the window open")
 LongerOrder()
@@ -1003,177 +979,11 @@ end
 ns.Bags.SpecialBags = realSpecialBags
 print("options section OK")
 
--- Profession Bags (2026-12-04): what's held out of profession bags, worked like Ordering. Held out on the left,
--- everything a profession bag would take on the right; drag an item onto Held out to hold it out (a menu: the item,
--- or its group/part), an entry onto Items to let it go.
-local H = ns.HoldOut
-local HP = H.pane
-local function NavEntry(label)
-	for _, f in ipairs(allFrames) do if f.selected and f.text and f.text.text == label then return f end end
+-- No Profession Bags section (Hold out went 2026-12-11): the section list is Ordering, Options, History.
+for _, f in ipairs(allFrames) do
+	assert(not (f.selected and f.text and f.text.text == "Profession Bags"), "Profession Bags is still in the section list")
 end
--- Greyed out with no profession bag and nothing held out; it can't be opened then.
-DisorderItemManagerDB.keepOut = nil
-S.Open("Order")
-local navEntry = NavEntry("Profession Bags")
-assert(navEntry, "no Profession Bags in the section list")
-assert(not navEntry.enabled, "Profession Bags isn't greyed out with no profession bag")
-S.Open("HoldOut")
-assert(S.currentTab == "Order", "a greyed-out section opened")
--- A class bag alone doesn't count: nothing is held out of one.
-ns.Bags.SpecialBags = function() return { { name = "Quiver", kind = "class" } } end
-S.Refresh()
-assert(not navEntry.enabled, "a quiver made Profession Bags pickable")
-ns.Bags.SpecialBags = realSpecialBags
--- Something held out, with no profession bag: it opens, so it can be let go.
-DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:7"] = true } }
-S.Refresh()
-assert(navEntry.enabled, "held-out rules without a profession bag left the section greyed out")
-DisorderItemManagerDB.keepOut = nil
--- With a reagent bag (a herb in it): it opens.
-reagentBag = { Item(2450, 7, 9, { isCraftingReagent = true }), false }
-S.Refresh()
-assert(navEntry.enabled, "a reagent bag didn't make Profession Bags pickable")
-Click(navEntry)
-assert(S.currentTab == "HoldOut" and HP.shown, "Profession Bags didn't open")
-assert(HP.listBox.title.text == "Held out" and HP.itemsBox.title.text == "Items", "the boxes' titles")
-assert(HP.none.shown, "an empty Held out list doesn't say so")
--- The grid: everything the reagent bag would take, wherever it is (the cloth and ore in the backpack, the herb in the
--- bag); nothing else.
-local function HoldSlots()
-	local out = {}
-	for _, f in ipairs(allFrames) do
-		if f.edges and f.shown and f.item and f.parent and f.parent.parent == HP.itemsBox then out[#out + 1] = f end
-	end
-	table.sort(out, function(a, b)
-		local ay, by = a.lastPoint[3], b.lastPoint[3]
-		if ay ~= by then return ay > by end
-		return a.lastPoint[2] < b.lastPoint[2]
-	end)
-	return out
-end
-local function HoldIds()
-	local ids = {}
-	for _, f in ipairs(HoldSlots()) do ids[#ids + 1] = f.item.itemID end
-	return table.concat(ids, " ")
-end
-assert(HoldIds() == "2450 2589 2589 2592 2770", "the grid: " .. HoldIds()) -- by name
-assert(HoldSlots()[1].lastPoint[2] == 0 and HoldSlots()[1].lastPoint[3] == 0, "the grid doesn't start top left")
-assert(HoldSlots()[1].tint.color[1] == VB.SAND[1], "an item that isn't held out isn't sand")
--- Dragging an item onto Held out: the box lights while it's held there, the menu opens on letting go, with the item
--- and its group/part; the box stays lit until it closes.
-local overList, overHoldItems = false, false
-HP.listBox.IsMouseOver = function() return overList end
-HP.itemsBox.IsMouseOver = function() return overHoldItems end
-local hx, hy, hDown = 0, 0, false
-local function HoldDrag(handle, onto)
-	GetCursorPosition = function() return hx, hy end
-	IsMouseButtonDown = function() return hDown end
-	hx, hy, hDown = 0, 300, true
-	overList, overHoldItems = false, false
-	handle.scripts.OnMouseDown(handle, "LeftButton")
-	local update = HP.scripts.OnUpdate
-	if not update then return false end
-	hx = 40
-	overList, overHoldItems = onto == "list", onto == "items"
-	update(HP)
-	if onto == "list" then assert(HP.listBox.lit and not HP.itemsBox.lit, "Held out didn't light while held over it") end
-	if onto == "items" then assert(HP.itemsBox.lit and not HP.listBox.lit, "Items didn't light while held over it") end
-	hDown = false
-	update(HP)
-	assert(not HP.scripts.OnUpdate, "the drag didn't end")
-	return true
-end
-local function HoldSlot(itemID)
-	for _, f in ipairs(HoldSlots()) do if f.item.itemID == itemID then return f end end
-end
-assert(HoldDrag(HoldSlot(2589), "list"), "pressing an item didn't start a drag")
-assert(VB.menu.shown and VB.menu.head.text == "Hold out:", "no Hold out menu after letting go over Held out")
-choices = {}
-for _, b in ipairs(MenuChoices()) do choices[#choices + 1] = b.label.text .. "=" .. b.kind.text end
-assert(table.concat(choices, "|") == "item2589=this item|Trade Goods/Cloth=group/part", "the menu: " .. table.concat(choices, "|"))
-assert(HP.listBox.lit, "Held out went dark while the menu is open")
-assert(not ns.Bags.KeepOutRule("subclass", "7:5"), "held out before choosing")
--- Escape cancels: nothing held out, the box dark again.
-VB.menu.scripts.OnKeyDown(VB.menu, "ESCAPE")
-assert(not VB.menu.shown and not HP.listBox.lit and not DisorderItemManagerDB.keepOut, "Escape didn't cancel")
--- Choosing the group/part holds it out: one entry, its items first in the grid, in its colour; one Undo step.
-HoldDrag(HoldSlot(2589), "list")
-MenuChoices()[2].scripts.OnClick(MenuChoices()[2], "LeftButton")
-assert(ns.Bags.KeepOutRule("subclass", "7:5") and not VB.menu.shown and not HP.listBox.lit, "choosing didn't hold it out")
-local function HoldRows()
-	local out = {}
-	for _, f in ipairs(allFrames) do if f.rule and f.shown and f.label and f.parent and f.parent.parent and f.parent.parent.parent == HP.listBox then out[#out + 1] = f end end
-	table.sort(out, function(a, b) return a.y < b.y end)
-	return out
-end
-local function HoldLabels()
-	local out = {}
-	for _, r in ipairs(HoldRows()) do out[#out + 1] = r.label.text end
-	return table.concat(out, "|")
-end
-assert(HoldLabels() == "Trade Goods/Cloth" and not HP.none.shown, "Held out: " .. HoldLabels())
-assert(HoldIds() == "2589 2589 2592 2450 2770", "held-out cloth isn't first: " .. HoldIds())
-assert(HoldSlots()[1].tint.color[1] ~= VB.SAND[1] and HoldSlots()[4].tint.color[1] == VB.SAND[1],
-	"the held-out run isn't coloured, or the rest isn't sand")
-assert(W.CanUndo() and HP.undo.enabled, "holding out wasn't a step for Undo")
--- Its tooltip says so; a cloth item has nothing left to choose, so it doesn't drag.
-instructions = {}
-local tipLines = {}
-local realNormal = GameTooltip_AddNormalLine
-GameTooltip_AddNormalLine = function(_, line) tipLines[#tipLines + 1] = line end
-HoldSlot(2592).scripts.OnEnter(HoldSlot(2592))
-GameTooltip_AddNormalLine = realNormal
-assert(tipLines[1] == "Held out by Trade Goods/Cloth: it stays in your normal bags.", "tooltip: " .. tostring(tipLines[1]))
-assert(#instructions == 0, "a held-out item still says to drag it")
-assert(HoldRows()[1].locked, "hovering a held-out item didn't light its entry")
-HoldSlot(2592).scripts.OnLeave(HoldSlot(2592))
-assert(not HoldDrag(HoldSlot(2592), "list"), "an item with nothing to choose started a drag")
--- The ore: just the item, as an entry of its own (grey, a single item).
-HoldDrag(HoldSlot(2770), "list")
-MenuChoices()[1].scripts.OnClick(MenuChoices()[1], "LeftButton")
-assert(HoldLabels() == "Trade Goods/Cloth|item2770", "groups/parts first, then items: " .. HoldLabels())
-assert(HoldSlots()[4].item.itemID == 2770 and HoldSlots()[4].tint.color[1] == VB.GREY[1], "a held-out item isn't grey")
--- Hovering an entry lights its run: gold over its items (2026-12-04), the rest not.
-local cloth = HoldRows()[1]
-assert(not HoldSlots()[1].mark.shown, "lit before hovering")
-cloth.scripts.OnEnter(cloth)
-assert(HoldSlots()[1].mark.shown and not HoldSlots()[4].mark.shown, "hovering an entry didn't light just its run")
-cloth.scripts.OnLeave(cloth)
-assert(not HoldSlots()[1].mark.shown, "still lit after hovering")
--- Dragging an entry: let go off Items does nothing; onto Items lets it go.
-HoldDrag(cloth, "nowhere")
-assert(ns.Bags.KeepOutRule("subclass", "7:5"), "letting go off Items let it go")
-HoldDrag(HoldRows()[1], "items")
-assert(not ns.Bags.KeepOutRule("subclass", "7:5") and HoldLabels() == "item2770", "dropping onto Items didn't let it go")
-assert(not HP.itemsBox.lit, "Items stayed lit")
--- Undo, from this section's header, brings it back.
-Click(HP.undo)
-assert(ns.Bags.KeepOutRule("subclass", "7:5") and HoldLabels() == "Trade Goods/Cloth|item2770", "Undo didn't bring it back")
--- History names them as the entries are: no "all".
-DisorderItemManagerDB.keepOut = { items = {}, subclasses = { ["7:5"] = true } }
-assert(Plain(select(1, ns.Settings.UI.KeepOutLabel({ kind = "subclass", key = "7:5" }))) == "Trade Goods/Cloth", "the held-out name")
--- A locked item is red here too, once the game says so.
-reagentBag[1].isLocked = true
-VB.lockWatch.scripts.OnEvent(VB.lockWatch, "ITEM_LOCK_CHANGED", 5, 1)
-RunTimers()
-assert(HoldSlot(2450).lock.shown, "a locked item in Profession Bags isn't red")
-reagentBag[1].isLocked = nil
--- Fill Profession Bags, in the header: off and back on (it used to save "off" either way).
-assert(Plain(HP.fill.label.text) == "Fill Profession Bags" and HP.fill.checked, "the fill switch")
-HP.fill.checked = false
-HP.fill.scripts.OnClick(HP.fill)
-assert(DisorderItemManagerDB.fillSpecialBags == false, "unticking didn't turn filling off")
-HP.fill.checked = true
-HP.fill.scripts.OnClick(HP.fill)
-assert(DisorderItemManagerDB.fillSpecialBags == nil, "ticking didn't turn filling back on")
-S.Refresh()
-assert(HP.fill.checked, "the box shows unticked after turning filling on")
--- Leaving the section ends a drag and closes the menu.
-HoldDrag(HoldSlot(2770) or HoldSlot(2450), "list")
-S.Open("Order")
-assert(not VB.menu.shown and not HP.listBox.lit, "leaving Profession Bags left its menu open")
-DisorderItemManagerDB.keepOut, reagentBag = nil, nil
-print("profession bags section OK")
+print("no profession bags section OK")
 
 -- The Debug group exists only with the debug addon: without it, its sections fall back to Ordering.
 S.Open("Files")
@@ -1301,7 +1111,10 @@ if debugToc then
 	C_TooltipInfo, C_Spell, C_Item.GetItemSpell = nil, nil, nil
 	print("tooltip probe OK")
 	-- Debug > Tools > Slot probe (2026-12-11, for REDESIGN.md's next idea): after Blizzard lays the Combined Backpack
-	-- out, its buttons are laid out again in reverse, no item moved; switched off, Blizzard's order comes back.
+	-- out, its buttons are laid out again in Disorder's order, no item moved; switched off, Blizzard's order comes back.
+	-- Each place gets the button of the slot whose item Sort.Arrange puts there, the empty places the empty slots'
+	-- buttons; GridLayout fills from the bottom right, so it gets the list from the last place back. Here 1/2 is empty,
+	-- and Arrange puts 1/1's item first, then 0/1's, then a gap, then 0/2's.
 	local laid
 	AnchorUtil = { GridLayout = function(list)
 		laid = {}
@@ -1313,7 +1126,8 @@ if debugToc then
 		return { bag = bag, slot = slot, GetBagID = function(b) return b.bag end, GetID = function(b) return b.slot end,
 			IsShown = function() return true end, GetPoint = function(b) return "BOTTOMRIGHT", nil, nil, b.at, 0 end }
 	end
-	local realCombined, realHook, realPrint2 = ContainerFrameCombinedBags, hooksecurefunc, ns.Print
+	local realCombined, realHook, realPrint2, realArrange = ContainerFrameCombinedBags, hooksecurefunc, ns.Print,
+		ns.Sort.Arrange
 	local combined = { shown = true, Items = { ProbeButton(1, 2), ProbeButton(1, 1), ProbeButton(0, 2), ProbeButton(0, 1) },
 		IsVisible = function(f) return f.shown end, GetInitialItemAnchor = function() end,
 		GetAnchorLayout = function() end }
@@ -1324,46 +1138,27 @@ if debugToc then
 		t[name] = function(...) orig(...) fn(...) end
 	end
 	ns.Print = function() end
+	local places = { { bag = 0, slot = 1 }, { bag = 0, slot = 2 }, { bag = 1, slot = 1 }, { bag = 1, slot = 2 } }
+	ns.Sort.Arrange = function()
+		return { { bag = 1, slot = 1 }, { bag = 0, slot = 1 }, nil, { bag = 0, slot = 2 } }, 4, places
+	end
+	assert(not lanePage.slotProbeOrder, "Tools still has a second switch for the probe's order")
 	local switch = lanePage.slotProbe
 	assert(switch, "Tools has no Slot probe switch")
 	switch:SetChecked(true)
 	switch.scripts.OnClick(switch)
-	local REVERSED, BLIZZARD = "0/1 0/2 1/1 1/2", "1/2 1/1 0/2 0/1"
-	assert(DDB.slotProbe.on and laid and table.concat(laid, " ") == REVERSED,
-		"the probe didn't reverse the open bag: " .. tostring(laid and table.concat(laid, " ")))
+	local DISORDER, BLIZZARD = "0/2 1/2 0/1 1/1", "1/2 1/1 0/2 0/1"
+	assert(DDB.slotProbe.on and laid and table.concat(laid, " ") == DISORDER,
+		"not laid out in Disorder's order: " .. tostring(laid and table.concat(laid, " ")))
 	laid = nil
 	combined:UpdateItemLayout() -- the bags opened again
-	assert(laid and table.concat(laid, " ") == REVERSED, "the probe didn't follow Blizzard's next layout")
-	assert(DDB.slotProbe.log[2] and DDB.slotProbe.log[2]:find("layout: 4 buttons reversed", 1, true),
-		"the probe didn't log the layout: " .. tostring(DDB.slotProbe.log[2]))
+	assert(laid and table.concat(laid, " ") == DISORDER, "the probe didn't follow Blizzard's next layout")
+	assert(DDB.slotProbe.log[#DDB.slotProbe.log]:find("layout: 4 buttons in Disorder's order, 4 places, 0 not normal bags",
+		1, true), "the probe didn't log the layout: " .. tostring(DDB.slotProbe.log[#DDB.slotProbe.log]))
 	switch:SetChecked(false)
 	switch.scripts.OnClick(switch)
 	assert(not DDB.slotProbe.on and table.concat(laid, " ") == BLIZZARD, "switching off didn't put Blizzard's order back")
-	-- In Disorder's order: each place gets the button of the slot whose item Sort.Preview puts there, the empty places
-	-- the empty slots' buttons; GridLayout fills from the bottom right, so it gets the list from the last place back.
-	-- Here 1/2 is empty, and the preview puts 1/1's item first, then 0/1's, then a gap, then 0/2's.
-	local realPreview = ns.Sort.Preview
-	local places = { { bag = 0, slot = 1 }, { bag = 0, slot = 2 }, { bag = 1, slot = 1 }, { bag = 1, slot = 2 } }
-	ns.Sort.Preview = function()
-		return { { bag = 1, slot = 1 }, { bag = 0, slot = 1 }, nil, { bag = 0, slot = 2 } }, 4, places
-	end
-	local orderSwitch = lanePage.slotProbeOrder
-	assert(orderSwitch, "Tools has no switch for Disorder's order")
-	orderSwitch:SetChecked(true)
-	orderSwitch.scripts.OnClick(orderSwitch)
-	assert(DDB.slotProbe.mode == "disorder", "the mode wasn't saved")
-	switch:SetChecked(true)
-	switch.scripts.OnClick(switch)
-	assert(laid and table.concat(laid, " ") == "0/2 1/2 0/1 1/1",
-		"not laid out in Disorder's order: " .. tostring(laid and table.concat(laid, " ")))
-	assert(DDB.slotProbe.log[#DDB.slotProbe.log]:find("in Disorder's order, 4 places, 0 not normal bags", 1, true),
-		"the log doesn't say Disorder's order: " .. tostring(DDB.slotProbe.log[#DDB.slotProbe.log]))
-	orderSwitch:SetChecked(false)
-	orderSwitch.scripts.OnClick(orderSwitch)
-	assert(table.concat(laid, " ") == REVERSED, "switching the mode back didn't reverse the open bag")
-	switch:SetChecked(false)
-	switch.scripts.OnClick(switch)
-	ns.Sort.Preview = realPreview
+	ns.Sort.Arrange = realArrange
 	ContainerFrameCombinedBags, hooksecurefunc, ns.Print, AnchorUtil = realCombined, realHook, realPrint2, nil
 	print("slot probe OK")
 	-- Debug > Tools > Pause auto-sort: sets AutoSort.testPaused, kept in the debug save; off, a sort is made pending.

@@ -6,8 +6,7 @@ your bags are closed, **Disorder** quietly puts everything where it belongs.
 
 Writing convention: **Disorder**'s own nouns (**Disorder**, **Ordering**, **Sort Order**, **Items**,
 **Free Space**, **History**) are bold here and sand-coloured in the game; button names are `in code style`
-here and gold in the game. "Rules" always means your whole set: your **Sort Order** plus what you hold out
-of profession bags.
+here and gold in the game. "Rules" always means your whole set: your **Sort Order**.
 
 ## 1. Sorting
 
@@ -58,8 +57,7 @@ order.
 - **Split** a combined entry by right-clicking it.
 - **Remove** an entry by dragging it onto **Items**.
 - `Undo` and `Redo` step back and forth through your changes until you close the window.
-- `Reset` clears the list down to the **Free Space**, and what's held out too. It asks first, and saves your
-  rules to **History**.
+- `Reset` clears the list down to the **Free Space**. It asks first, and saves your rules to **History**.
 
 **The Free Space** moves the same way, and where you put it decides the layout:
 - at the top: everything packs toward the bottom of your bags;
@@ -103,17 +101,7 @@ An item nothing matches isn't ordered yet: it stays next to the **Free Space**, 
 ## 3. Profession Bags
 
 The reagent bag and profession bags (herb, enchanting, mining, ...) each hold what they accept, wherever they
-sit. Items that belong there are moved in, and each bag is sorted on its own. To keep something in your normal
-bags instead, hold it out:
-- **Items**, on the right, shows everything your profession bags would take. Drag an item onto **Held out**, on
-  the left, then choose just that item or its whole kind (every cloth, say). Any already in a profession bag
-  move back out.
-- Drag an entry from **Held out** onto **Items** to let it go again.
-- **Fill Profession Bags**, at the top: turn it off and nothing is moved in. What's already there stays and is
-  still sorted.
-
-What's held out applies to all your characters. The section is greyed out if you have no profession bag and
-hold nothing out.
+sit. Items that belong there are moved in, and each bag is sorted on its own. There's nothing to set.
 
 ## 4. Options
 
@@ -129,8 +117,8 @@ or cast.
 
 ## 5. History
 
-A safety net of your rules (your **Sort Order** and what's held out; not Options), newest
-first, each with a short summary like "24 ordered, 1 held out". Two kinds of entry, titled
+A safety net of your rules (your **Sort Order**; not Options), newest first, each with a short summary
+like "24 ordered". Two kinds of entry, titled
 like "Rook — Snapshot — Nov 25, 10:32" (the character you were on):
 - **Created**: added when `Reset` clears your rules.
 - **Snapshot**: taken automatically when you log out (or `/reload`), and before `Load` or `Reset`, but
@@ -166,7 +154,7 @@ for lookup.
 **The files**, one per feature, in load order: `Text.lua` (the words), `Custom.lua` (Custom rules), `Rules.lua` (the rules and how an item
 finds its place, and History's saves for now), `Bags.lua` (reading the bags, profession and class bags), `Sound.lua`,
 `Sort.lua` (the sort engine), `AutoSort.lua`, `Settings.lua` (the window, its section list and shared
-helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Items**), `HoldOut.lua` (Profession Bags),
+helpers; each section registers itself), `Ordering.lua`, `VirtualBag.lua` (**Items**),
 `Options.lua` (Timing, Class Bags), `History.lua`, `SortButton.lua` (the gear over the sort button, the progress sweep),
 `Core.lua` (start-up, events, `/dim`).
 
