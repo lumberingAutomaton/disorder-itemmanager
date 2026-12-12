@@ -211,6 +211,11 @@ Most likely to show a problem first:
 
 ### Everything else
 
+- **Lockbox cursor in the bag view** (user, 2026-12-12; the lockboxes are gone for now, try when one turns up): the
+  cursor didn't change over a Strong Iron Lockbox ("Requires Pick Lock") in the bag, though its tooltip showed. To
+  tell whether it's us: the same with both Disorder addons off at character select. Ask what was being done (Pick
+  Lock cast, a key, or just pointing). Disorder only re-anchors the buttons (BagView.lua); it sets no scripts or
+  cursors on them.
 - **Lanes stress test:** fast changes while a sort runs, with the bags open; then look in the trace for "gave up on
   swap: stuck". 6 lanes, one per frame, has looked solid in everyday play.
 - **Class bags and spare bags** (2037a6c, "hard to test"): arrows in the quiver left alone while hunting, new
