@@ -1,4 +1,4 @@
--- Names: a rule's name as the player reads it (an item, a flag, a group, a group/part, a Custom), and its icon for
+-- Names: a rule's name as the player reads it (an item, a flag, a group, a group/part, a custom rule), and its icon for
 -- items.
 
 local _, ns = ...
@@ -27,7 +27,7 @@ local function SubclassLabel(key)
 	local classID, subclassID = key:match("^(%-?%d+):(%-?%d+)$")
 	classID, subclassID = tonumber(classID), tonumber(subclassID)
 	local sub = classID and subclassID and C_Item.GetItemSubClassInfo(classID, subclassID)
-	-- Group/Part, like a folder path (user, 2026-11-25): "Armor/Cloth" and "Trade Goods/Cloth" can't be confused.
+	-- Group/Part, like a folder path: "Armor/Cloth" and "Trade Goods/Cloth" can't be confused.
 	return ("%s/%s"):format(classID and ClassLabel(classID) or "?", sub or key)
 end
 

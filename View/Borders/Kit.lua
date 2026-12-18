@@ -22,8 +22,7 @@ function Borders.Ends(shape, reaches)
 	return out
 end
 
--- Corners (user, 2026-12-16: the cut corners looked chipped, worst in white; of four tried in game, this "looks
--- best"): at an outer corner both lines stop DIAG pixels short, joined by a short line at 45 degrees, drawn smooth.
+-- Corners (cut corners looked chipped, worst in white; of four tried in game, this looked best): at an outer corner both lines stop DIAG pixels short, joined by a short line at 45 degrees, drawn smooth.
 local DIAG = 3
 
 -- A line `w` wide, its outer edge `at` outside the icon: how far each side's piece reaches past the slot at each end,
@@ -52,7 +51,7 @@ end
 
 -- Show the 45 degree pieces at the shape's outer corners, for a line `w` wide `at` outside the icon, colour c, alpha a;
 -- each from where the one side stops to where the other does, no further: a pixel drawn twice shows as a bright dot
--- in a see-through line (user, 2026-12-16: the dots at the panel's row corners, in the quiet white).
+-- in a see-through line (as at the panel's row corners, in the quiet white).
 local CORNER_AT = { { "TOPLEFT", 1, -1 }, { "TOPRIGHT", -1, -1 }, { "BOTTOMRIGHT", -1, 1 }, { "BOTTOMLEFT", 1, 1 } }
 function Borders.DrawCorners(list, shape, w, at, c, a)
 	local d = DIAG

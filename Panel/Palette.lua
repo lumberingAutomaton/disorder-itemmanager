@@ -1,13 +1,13 @@
--- Palette: what's added from (the bag customizer, step 4b, 2026-12-16). Above the bag, as wide as
--- it, open with the bag panel (BagPanel.lua). A chip for each of Types not in the order yet (hidden once its first
--- rule has an entry: it shows in the list then), then Custom, always there. Three across.
--- A chip is a small row, as the list's (user, 2026-12-16): one icon, an item in the bag it would take, and its name;
+-- Palette: what's added from, titled L("TypesStrip"). Above the bag, as wide as it, open with the bag panel
+-- (BagPanel.lua). A chip for each preset not in the order yet (hidden once its first rule has an entry: it shows in the
+-- list then), then the custom rule chip, always there. Three across.
+-- A chip is a small row, as the list's: one icon, an item in the bag it would take, and its name;
 -- dimmed when it would take nothing in the bag, as a row is when the bag holds none of its items. Neutral grey: it has
 -- no colour until it has a place.
 -- - Hover: what it would take marked in the bag (BagBorders.Mark), the rest faded; a tooltip as an entry's
 --   (Tooltip.Entry), for what it would take.
 -- - Drag onto the list (SortingView.HoldStart: shown as a row's drag is): between entries it goes in straight away;
---   onto an entry, Combine or Cancel. Custom opens the editor where it lands, its preview marked in the bag.
+--   onto an entry, combine or cancel. The custom rule chip opens the editor where it lands, its preview marked in the bag.
 -- What a chip would take: adding it, the items whose deciding rule would be one of its (Takes).
 
 local _, ns = ...
@@ -78,7 +78,7 @@ end
 
 local HideTip = ns.Tooltip.Hide
 
--- The chip's tooltip: as an entry's, for what it would take; Custom says what it is.
+-- The chip's tooltip: as an entry's, for what it would take; the custom rule chip's says what it is.
 local function ShowTip(c)
 	if c.custom then
 		GameTooltip:SetOwner(c, "ANCHOR_TOP")
@@ -144,7 +144,7 @@ local function Release(c, dragged)
 		t.onClose = ns.SortingView.HoldDone
 		ns.CustomEditor.Show(t)
 	elseif t.type == "gap" then
-		-- Between entries it goes straight in: its one choice needs no asking (as Types, user 2026-12-02).
+		-- Between entries it goes straight in: its one choice needs no asking.
 		ns.SortingView.HoldDone()
 		Adding.Add(t, c.choice)
 	else
@@ -168,8 +168,8 @@ local function Down(c, button)
 	if button ~= "LeftButton" or Pressed() or InCombatLockdown() or GetCursorInfo() or ns.Popup.IsOpen() then
 		return
 	end
-	if ns.BagPanel.View() ~= "Order" then
-		ns.BagPanel.ShowView("Order") -- picked up on Options or Load: back to the list to drop it
+	if ns.BagPanel.View() ~= "order" then
+		ns.BagPanel.ShowView("order") -- picked up on another view: back to the list to drop it
 	end
 	pd.Press(c)
 end
@@ -248,7 +248,7 @@ local function Place(rows)
 	frame:SetHeight(HEAD + rows * (CHIP_H + GAP) - GAP + PAD)
 end
 
--- The chips again: Types not in the order yet, then Custom; what each would take; three across.
+-- The chips again: the presets not in the order yet, then the custom rule chip; what each would take; three across.
 function Palette.Refresh()
 	if not (frame and frame:IsShown()) then
 		return
@@ -309,7 +309,7 @@ function Palette.Close()
 	frame:Hide()
 end
 
--- Dimmed while the panel shows Options or Load: nothing drops there (step 5a, 2026-12-16).
+-- Dimmed while the panel shows another view than sorting: nothing drops there.
 function Palette.SetDimmed(on)
 	if frame then
 		frame:SetAlpha(on and 0.4 or 1)

@@ -1,11 +1,11 @@
--- BagView: the bags shown in the Ordering's order, nothing moved (the managed-slots branch, 2026-12-11). Every time
+-- BagView: the bags shown in the order, nothing moved. Every time
 -- Blizzard lays the Combined Backpack out (its UpdateItemLayout: when the bags open or the frame shows, and when a bag
 -- changes in a bag slot), its own item buttons are laid out again so each place shows the slot whose item goes there
 -- (BagView.Arrange's exact order), the empty slots in the gaps. The items stay where the game put them; a button finds
--- its item by its bag and slot, not by where it sits, so use, drag, split, sell and mail work as ever (tried in game
--- with the Slot probe, 2026-12-11: in and out of combat, nothing blocked, about 1.5 ms an open).
+-- its item by its bag and slot, not by where it sits, so use, drag, split, sell and mail work as ever (tried in game:
+-- in and out of combat, nothing blocked, about 1.5 ms an open).
 --
--- Nothing is laid out while the bag is open: a new item shows in an empty slot's place (the Free Space run), and an
+-- Nothing is laid out while the bag is open: a new item shows in an empty slot's place (the free space's run), and an
 -- item used up leaves a hole, until the bag opens again.
 --
 -- With each layout: the category borders (BagBorders.lua) and the game's quest borders (QuestBorders.lua).
@@ -24,10 +24,10 @@ local function Told(buttons, note, ms)
 	end
 end
 
--- The view's order: nothing moves, so every item gets an exact place (user, 2026-12-11). By its entry's place, then
--- within an entry: class, subclass, item ID (copies of one item together), then bigger stacks away from Free Space, the
--- partial stack nearest it. Below Free Space the order inside an entry reads from the bottom edge, as a combined
--- entry's rules do (Place.lua's Index), so a stack's place mirrors too. Items not ordered yet, attached to Free Space,
+-- The view's order: nothing moves, so every item gets an exact place. By its entry's place, then within an entry:
+-- class, subclass, item ID (copies of one item together), then bigger stacks away from the free-space line, the
+-- partial stack nearest it. Below the line the order inside an entry reads from the bottom edge, as a combined
+-- entry's rules do (Place.lua's Index), so a stack's place mirrors too. Items not ordered yet, attached to the line,
 -- are ordered the same way.
 local function FromEdge(a, b)
 	if a.classID ~= b.classID then
@@ -106,7 +106,7 @@ end
 
 -- The buttons top left first: BagView.Arrange gives, for each place in the normal bags in on-screen order, the item
 -- that goes there, read from its slot, so that place gets the slot's button. The empty places get the empty slots'
--- buttons, in their own order; buttons of slots Disorder doesn't sort as normal bags (a profession bag in a bag slot)
+-- buttons, in their own order; buttons of slots the addon doesn't sort as normal bags (a profession bag in a bag slot)
 -- come last. Also returns a note for BagView.OnLayout.
 local function InOrder(buttons)
 	local layout, n, places = BagView.Arrange()
@@ -172,8 +172,8 @@ function BagView.LaidOut()
 	return items, groups
 end
 
--- Blizzard lays the bag out twice for each open, in the same frame (from showing it and from building it;
--- 2026-12-13): the second time, the same buttons get the order already worked out, and nothing else is
+-- Blizzard lays the bag out twice for each open, in the same frame (from showing it and from building
+-- it): the second time, the same buttons get the order already worked out, and nothing else is
 -- redone (the borders are on the buttons, so they go with them). Halves an open's cost (about 1.5 ms a layout with
 -- borders off, 1.9 with On hover, 3.9 with Always, 76 buttons). A layout in another frame, or of other buttons, is
 -- worked out afresh.
@@ -191,7 +191,7 @@ local function SameLayout(buttons)
 	return true
 end
 
--- After Blizzard's layout: the same grid and anchor, the buttons in Disorder's order. GridLayout fills from the
+-- After Blizzard's layout: the same grid and anchor, the buttons in the addon's order. GridLayout fills from the
 -- bottom right (Direction BottomRightToTopLeft), so the list goes in from the last place back. If working out the
 -- order fails, Blizzard's own layout stays.
 local function Relayout(frame)
@@ -234,7 +234,7 @@ local function Relayout(frame)
 	Told(order, note, debugprofilestop() - start)
 end
 
--- Lay the open bag out again now, worked out afresh (the bag customizer, on each change). Only our own re-anchoring
+-- Lay the open bag out again now, worked out afresh (the bag panel, on each change). Only our own re-anchoring
 -- runs, not Blizzard's layout. Nothing if the bag isn't open.
 function BagView.LayOutNow()
 	local frame = ContainerFrameCombinedBags
@@ -245,9 +245,9 @@ function BagView.LayOutNow()
 end
 
 -- At login (Core.lua): follow the Combined Backpack's layout. Without one (another client, or the bags not combined)
--- nothing changes; the first open of Ordering turns the Combined Backpack on.
--- Disorder's top-to-bottom order is the Combined Backpack's, so Reset all settings and the panel's first open turn
--- Blizzard's Combined Backpack on if it's off (user, 2026-11-25: when they start, never at login): the call Blizzard's
+-- nothing changes; the panel's first open turns the Combined Backpack on.
+-- The addon's top-to-bottom order is the Combined Backpack's, so resetting all settings and the panel's first open
+-- turn Blizzard's Combined Backpack on if it's off (when the player starts, never at login): the call Blizzard's
 -- own bag menu makes.
 function BagView.EnsureCombined()
 	if GetCVar("combinedBags") ~= nil and not GetCVarBool("combinedBags") then

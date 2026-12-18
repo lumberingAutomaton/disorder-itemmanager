@@ -1,7 +1,7 @@
--- List: the order as a drag-and-drop list (the Sorting view's: SortingView.lua): rows top to bottom the way the bags
--- sort, Free Space among them; drag a row to move it, onto another to combine (the view asks first), off the panel to
--- remove it. Entries with gaps between them (user, 2026-12-01: adding to an entry and adding between entries were hard
--- to tell apart): on an entry adds to it, in a gap makes a new entry there; a gap above the first entry too. Rows are
+-- List: the order as a drag-and-drop list (the sorting view's: SortingView.lua): rows top to bottom the way the bags
+-- sort, the free-space line among them; drag a row to move it, onto another to combine (the view asks first), off the panel to
+-- remove it. Entries with gaps between them (or adding to an entry and adding between entries are hard to
+-- tell apart): on an entry adds to it, in a gap makes a new entry there; a gap above the first entry too. Rows are
 -- named and identified by Entries.lua; the edits are Rules'.
 
 local _, ns = ...
@@ -11,8 +11,8 @@ local List = {}
 ns.List = List
 local Entries = ns.Entries
 
--- The entries as rows, top to bottom, Free Space among them; dragging to move, onto another to combine. Made by the
--- Sorting view (SortingView.lua) for its list. spec:
+-- The entries as rows, top to bottom, the free-space line among them; dragging to move, onto another to combine. Made
+-- by the sorting view (SortingView.lua) for its list. spec:
 --   host        a frame for the press's OnUpdate and the shared fields (scroll, dropLine, gapBand, rowCount)
 --   scroll, child, width     the scroll frame, its scroll child, the rows' width
 --   rowHeight, rowGap        a row's height and the gap between rows (a drop between entries lands in a gap)
@@ -22,15 +22,15 @@ local Entries = ns.Entries
 --   Onto(t, id, entry)       let go on another entry
 --   RightClick(row), Enter(row), Leave(row)
 --   ontoShare                the middle share of a row that means "onto"; the rest of the row, top and bottom, means
---                            the gap beside it (the panel: 0.6, user 2026-12-15)
+--                            the gap beside it (the panel: 0.6)
 --   Lift(row, lifted)        draw a row as picked up or not
 --   MarkOnto(row)            optional: the row a drop would join (nil: none), to draw it so
 --   MarkHome(row)            optional: the dragged row's own place, the pointer back over it (nil: not)
 --   DragStart(row), DragEnd() optional: a drag begins and ends (the panel: the copy that follows the pointer)
--- Drag any row, the Empty Space included; a gold line shows where it will land; the list scrolls near its edges.
--- While dragging, only the line marks the spot: the rows' hover glow is off and the dragged row is dimmed (user,
--- 2026-11-25: the glow made the line hard to see). Drag starts once the mouse has moved a little, watched by the
--- list itself rather than WoW's drag start, which was hard to trigger (user, 2026-11-25).
+-- Drag any row, the free-space line included; a gold line shows where it will land; the list scrolls near its edges.
+-- While dragging, only the line marks the spot: the rows' hover glow is off and the dragged row is dimmed (the
+-- glow made the line hard to see). Drag starts once the mouse has moved a little, watched by the list itself rather
+-- than WoW's drag start, which was hard to trigger.
 function List.New(spec)
 	local me = { rows = {} }
 	local host, scroll, child = spec.host, spec.scroll, spec.child
@@ -71,7 +71,7 @@ function List.New(spec)
 	end
 
 	-- Where a dragged entry would go: "out" (removed), onto another entry (combined), a gap (moved there), or its own
-	-- place ("home": stays). Free Space only moves: anywhere along the list picks the nearest gap. nil: off the list.
+	-- place ("home": stays). The free-space line only moves: anywhere along the list picks the nearest gap. nil: off the list.
 	local function EntryTarget()
 		if dragging ~= nil and draggingId ~= Entries.GAP_ID and spec.OverOut and spec.OverOut() then
 			return "out"
@@ -198,7 +198,7 @@ function List.New(spec)
 		row.label = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		row.label:SetJustifyH("LEFT")
 		row.label:SetWordWrap(false)
-		-- The Empty Space row: a line either side of its label.
+		-- The free-space line's row: a line either side of its label.
 		row.lines = {}
 		for k = 1, 2 do
 			local t = row:CreateTexture(nil, "ARTWORK")
@@ -301,7 +301,7 @@ function List.New(spec)
 			if row.id and row.id ~= Entries.GAP_ID and within >= edge and within < H - edge then
 				return { type = "onto", pos = row.position, row = row, id = row.id }
 			end
-			local slot = within < H / 2 and k - 1 or k -- the Empty Space: the nearer gap
+			local slot = within < H / 2 and k - 1 or k -- the free-space line: the nearer gap
 			return { type = "gap", at = slot }
 		end
 		local slot = math.max(0, math.min(n, d < 0 and 0 or k)) -- the gap below entry k (or above the first)

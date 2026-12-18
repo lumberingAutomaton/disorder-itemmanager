@@ -1,6 +1,5 @@
 -- Offline simulation of what still moves items (Sort.lua's engine): the stack consolidator's merges, and swaps from
--- a plan of the sim's own, and of the view's order (BagView.Arrange). Not loaded by the game. The full sort was
--- removed 2026-12-11.
+-- a plan of the sim's own, and of the view's order (BagView.Arrange). Not loaded by the game.
 -- Usage: lua Tests/sim.lua [seed]
 -- Shuffles the items in Tests/sim_bags.lua into simulated bags, runs the real code against mocked game APIs, and
 -- checks the result.
@@ -51,7 +50,7 @@ for _, r in ipairs(scan) do
 		isCraftingReagent = r.classID == 7, refuse = r.name == "Simple Wood", family = FAMILIES[r.name] or 0,
 	}
 end
--- Split some full stacks into partials so the merge step gets exercised; only as many as the normal bags have room
+-- Some full stacks split into partials so the merge step gets exercised; only as many as the normal bags have room
 -- for (with a mining bag in slot 3 they have 16 fewer slots, and the special bags take items only by chance), RESERVE
 -- of their slots left empty for the checks below to split stacks into.
 local RESERVE = 8
@@ -280,8 +279,8 @@ local function Total()
 	return n
 end
 
--- Every sort reports its finish (Sort.Watch), with what it did and how it ended: the sort says nothing in chat (user,
--- 2026-12-01), so this is where its result is read.
+-- Every sort reports its finish (Sort.Watch), with what it did and how it ended: the sort says nothing in chat, so
+-- this is where its result is read.
 -- An outside tool's watcher that errors, watching first: what it throws is kept (Errors.lua), never raised, and the
 -- run and the watchers after it carry on.
 ns.Sort.Watch(function() error("a broken watcher", 0) end)
@@ -497,7 +496,7 @@ print("merge with the bags opened mid-merge: merged")
 
 -- Scrambles -------------------------------------------------------------------------------------
 
--- The point of the scramble (user, 2026-12-11): the real bags change, the view doesn't. Every swap is made in order
+-- The point of the scramble: the real bags change, the view doesn't. Every swap is made in order
 -- (the bags end up as worked out here), and BagView.Arrange shows the same items in the same places as before.
 do
 	local view, n = ViewKey()
@@ -556,7 +555,7 @@ do
 	print("stuck slot: merged around it without a word, and merged once it unlocked")
 end
 
--- A swap the game ignores (user, 2026-11-29: at the end of a battleground): the scramble leaves those two slots
+-- A swap the game ignores (as at the end of a battleground): the scramble leaves those two slots
 -- where they are and finishes everything else without a word.
 do
 	local spots = MainSpots()
@@ -636,9 +635,9 @@ do
 	print(("no entries: the view is the bags as they are (%d slots, %d gaps kept)"):format(n, gaps))
 end
 
--- BagView.Arrange, the view's exact order (REDESIGN.md, "Next"; user, 2026-12-11): every item once; entries in their
--- order, floaters from the top, sinkers at the bottom, Free Space between; inside an entry by class, subclass, item
--- ID, then bigger stacks away from Free Space (mirrored below it); and the same answer however the bags are shuffled.
+-- BagView.Arrange, the view's exact order: every item once; entries in their order, floaters from the top, sinkers
+-- at the bottom, the free-space line between; inside an entry by class, subclass, item ID, then bigger stacks away
+-- from the line (mirrored below it); and the same answer however the bags are shuffled.
 do
 	ShuffleMain()
 	local out, n = ns.BagView.Arrange()
@@ -692,6 +691,6 @@ end
 
 print(("in-flight check: %d waits for the game timed out"):format(NotLanded))
 assert(NotLanded == 0, "a swap didn't land the way Sort.lua predicted")
--- Nothing writes to chat (user, 2026-12-01).
+-- Nothing writes to chat.
 assert(#messages == 0, "something wrote to chat: " .. tostring(messages[1]))
 print("OK")

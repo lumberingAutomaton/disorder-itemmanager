@@ -1,7 +1,7 @@
 -- Bags: read the bags into a list of slots, grouped into zones.
 -- Zone "main" = the backpack and every general bag, in on-screen order (verified in game: backpack
 -- slot 1 is top-left, the last bag's last slot bottom-right). Every other bag (reagent, profession, class) is its
--- own zone, read but never touched: nothing merges or moves there (user, 2026-12-11), and the view orders the
+-- own zone, read but never touched: nothing merges or moves there, and the view orders the
 -- normal bags only. On Forever the reagent bag slot can hold a profession bag, so a bag's type is read from the bag
 -- itself, never assumed from its slot.
 
@@ -18,7 +18,7 @@ local REAGENT_BAG = Enum.BagIndex.ReagentBag
 local CONTAINER_CLASS = Enum.ItemClass and Enum.ItemClass.Container or 1
 local REAGENT_SUBCLASS = Enum.ItemContainerSubclass and Enum.ItemContainerSubclass.Reagent or 11
 
--- A bag's icon, as the real bag shows it in that bag's empty slots (user, 2026-12-03): the backpack's from its button,
+-- A bag's icon, as the real bag shows it in that bag's empty slots: the backpack's from its button,
 -- any other bag's from the item in its bag slot.
 function Bags.Icon(bag)
 	if bag == FIRST_BAG then

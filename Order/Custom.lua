@@ -1,15 +1,15 @@
--- Custom: rules the player writes as text. A Custom matches an item by its name, its tooltip, or either: starts with,
+-- Custom: rules the player writes as text. A custom rule matches an item by its name, its tooltip, or either: starts with,
 -- contains, ends with, case-insensitive plain text, every box filled in matching some line. Its key is the boxes and
--- ticks in a fixed text form, so History, Undo and combining handle it like any rule. It ranks just under single items
+-- ticks in a fixed text form, so saves, undo and combining handle it like any rule. It ranks just under single items
 -- (Rules.lua); when two match one item, the higher entry wins.
 --
--- Tooltips are read by item ID with C_TooltipInfo (the probe, 2026-12-04: about 0.06 ms an item, and none of other
--- addons' lines, which a hidden tooltip picks up), the first time a Custom asks about the item; the text is kept
+-- Tooltips are read by item ID with C_TooltipInfo (measured in game: about 0.06 ms an item, and none of other
+-- addons' lines, which a hidden tooltip picks up), the first time a custom rule asks about the item; the text is kept
 -- for the session only. Two things can arrive late, and each is asked for and read again when it does:
 --   - the item itself (a tooltip with no lines): it matches nothing until ITEM_DATA_LOAD_RESULT;
 --   - its use spell's text (the item is there but its "Use:" line isn't; which items, changes from login to login):
 --     C_Spell.IsSpellDataCached says so, RequestLoadSpellData brings SPELL_DATA_LOAD_RESULT about 13 ms later.
--- Each Custom's answer per item is remembered, so sorting checks it as cheaply as a group.
+-- Each custom rule's answer per item is remembered, so sorting checks it as cheaply as a group.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -59,7 +59,7 @@ end
 function Custom.Label(key)
 	local spec = Custom.Parse(key)
 	if not spec then
-		return "Custom"
+		return ns.L("CustomRule")
 	end
 	local label = spec.starts .. "…"
 	if spec.contains ~= "" then
@@ -157,9 +157,9 @@ local BOXES = {
 	{ "e", function(line, text) return line:sub(-#text) == text end },
 }
 
--- Does this Custom match this item? The lines looked in: the name (one line), the tooltip (every line under the
--- name), or both. Each box filled in must match some line, not necessarily the same one (user, 2026-12-04: "if any
--- line starts with X and any line ends with Y, it's a match"). An item not loaded yet matches nothing.
+-- Does this custom rule match this item? The lines looked in: the name (one line), the tooltip (every line under the
+-- name), or both. Each box filled in must match some line, not necessarily the same one (any line starting
+-- with X and any line ending with Y is a match). An item not loaded yet matches nothing.
 local function Match(spec, itemID)
 	local r = Read(itemID)
 	if not r then
@@ -243,8 +243,8 @@ function Custom.OnItemLoaded(itemID, ok)
 	end
 end
 
--- Reading again (user, 2026-12-16: a Custom missed "This Item Begins a Quest" until a /reload; the guess: a tooltip
--- read before all its lines were there, kept as it was): when the bag panel or the Custom editor opens, every item
+-- Reading again (a custom rule can miss a line, like "This Item Begins a Quest", until a /reload; the guess: a
+-- tooltip read before all its lines were there, kept as it was): when the bag panel or the custom rule editor opens, every item
 -- kept is read again, about 0.06 ms each. One that reads differently is replaced, its answers dropped, and noted in
 -- Custom.changes (the last 20, for outside tools), so the guess can be checked; then the bag is laid out again.
 Custom.changes = {}

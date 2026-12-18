@@ -1,15 +1,14 @@
--- SavesView: the bag panel's Saves tab (the bag customizer's step 5a, 2026-12-16, then called the Load
--- view). The saves (Saves.lua), pinned first, as rows in the Sorting view's style,
--- each with three icons for whose save it is (CharacterIcons.lua: user, item icons "won't mean anything to anyone").
--- The Sorting view's metaphor (user):
+-- SavesView: the bag panel's saves view. The saves (Saves.lua), pinned first, as rows in the sorting view's style,
+-- each with three icons for whose save it is (CharacterIcons.lua: item icons wouldn't mean anything to anyone).
+-- Used as the sorting view is:
 -- - Point at a save: the bag lays itself out in that order and its options (Preview.lua: nothing saved, nothing moves,
---   no Undo step), "Preview: ..." over it (user, 2026-12-16: no outline round the bag, the items moving and the tag are
---   enough); moving off puts it back.
--- - Click: load it (no Load button: the preview shows it already). Not an Undo step (step 5b): what was in use is
---   saved first, the way back.
--- - Drag off the panel: delete it, the copy red and reading Delete (DragCopy), as Order's remove. The
+--   no undo step), "Preview: ..." over it (no outline round the bag: the items moving and the tag are enough); moving
+--   off puts it back.
+-- - Click: load it (no load button: the preview shows it already). Not an undo step: what was in use is saved first,
+--   the way back.
+-- - Drag off the panel: delete it, the copy red and reading L("DiscardSave") (DragCopy), as an entry's removal. The
 --   row stays greyed; a click brings it back, until the panel closes (Saves.PurgeDeleted).
--- - Right-click: pin or unpin. One pin, as before (several maybe later, user).
+-- - Right-click: pin or unpin. One pin.
 -- The tooltip says the rest; no paragraph on the page.
 
 local _, ns = ...
@@ -20,7 +19,7 @@ ns.SavesView = SavesView
 local L = ns.L
 local Look = ns.Look
 
-local ROW_H, ROW_GAP = Look.ROW.H, Look.ROW.GAP -- as the Sorting view's rows
+local ROW_H, ROW_GAP = Look.ROW.H, Look.ROW.GAP -- as the sorting view's rows
 local ROW_W, BAR_W = 306, 24 -- the rows' width with no scroll bar, and what the bar takes
 local CLICK_GUARD = 0.3 -- clicks right after the list redrew are ignored (rows may have moved)
 
@@ -41,7 +40,7 @@ local function Kind(entry)
 	return L("EntrySnapshot")
 end
 
--- A row's title: whose save it is, the full name (its kind, Snapshot or Created, isn't shown: user, 2026-12-16). A save
+-- A row's title: whose save it is, the full name (its kind isn't shown). A save
 -- with no name: its kind.
 local function Title(entry)
 	return entry.character or Kind(entry)
@@ -64,7 +63,7 @@ local function ShowTip(row)
 		return
 	end
 	GameTooltip:SetOwner(row, "ANCHOR_LEFT")
-	-- What to do, a line each (user, 2026-12-16: the sentences before were "vague and abstract"); only what works on
+	-- What to do, a line each, plainly; only what works on
 	-- this save: one in use has nothing to preview or apply, a deleted one only comes back.
 	GameTooltip:SetText(Title(e), 1, 0.82, 0, 1, true)
 	if e.deleted then
@@ -113,7 +112,7 @@ local function Draw(row, e, previous)
 		tag = "|cff9ad1ff" .. L("SaveBefore") .. "|r"
 	end
 	row.tag:SetText(tag)
-	-- The time and the size (user, 2026-12-16: the count says more than Snapshot or Created, which aren't shown).
+	-- The time and the size (the count says more than its kind, which isn't shown).
 	row.info:SetText(When(e) .. " · " .. ns.Saves.VersionSummary(e))
 	if e.deleted then
 		row.plate:SetColorTexture(0.06, 0.06, 0.07, 0.8)
@@ -177,7 +176,7 @@ local function DragStart(row)
 	row:SetAlpha(0.3)
 end
 
--- Let go: a save dragged off the panel is deleted (Undo-able: it shows greyed until the panel closes); a click
+-- Let go: a save dragged off the panel is deleted (undoable: it shows greyed until the panel closes); a click
 -- loads it.
 local function Release(row, dragged)
 	if dragged then
@@ -234,8 +233,7 @@ local function Row(i)
 	Look.MakePics(row)
 	row.title = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	row.title:SetPoint("TOPLEFT", Look.ROW.TEXT_X, -4)
-	-- Active or Previous, or Deleted: at the title line's end (user's screenshot, 2026-12-16: on the line under
-	-- it, the size was cut off).
+	-- In use, the one before, or deleted: at the title line's end (on the line under it, the size was cut off).
 	row.tag = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	row.tag:SetPoint("TOPRIGHT", -6, -6)
 	row.tag:SetJustifyH("RIGHT")
@@ -301,7 +299,7 @@ function SavesView.Refresh()
 		bar:SetShown(not fits)
 	end
 	-- The template puts the bar just outside the scroll frame's right edge: with it shown, the edge comes in to make room
-	-- inside the panel, as the Sorting list's does (it sat on the panel's border: user's screenshot, 2026-12-17).
+	-- inside the panel, as the sorting view's list does (or it sits on the panel's border).
 	scroll:SetPoint("BOTTOMRIGHT", fits and 0 or -22, 0)
 	local w = fits and ROW_W or ROW_W - BAR_W
 	child:SetSize(w, need)

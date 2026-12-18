@@ -1,6 +1,6 @@
--- CharacterIcons: a save's three icons for whose save it is (the Saves view's rows and their drag copy): faction,
+-- CharacterIcons: a save's three icons for whose save it is (the saves view's rows and their drag copy): faction,
 -- race and class of the character the save kept (Saves.CharacterInfo). Each a spec: { atlas } or { file, coords };
--- false for none. Race by the game's atlas (Forever has them: user's /dump, 2026-12-17).
+-- false for none. Race by the game's atlas (Forever has them).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}

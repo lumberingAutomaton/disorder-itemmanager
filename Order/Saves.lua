@@ -1,12 +1,11 @@
 -- Saves: a safety net of setups, the order (Rules.lua) and its options, newest first, in
--- DisorderItemManagerDB.orderHistory (the bag panel's Saves view: SavesView.lua). Two kinds (user, 2026-11-25; named
--- rulesets were parked as "Profiles"):
---   Created:  made by Reset all settings. Always a new save, even if identical to another.
---   Snapshot: made by itself at logout (and /reload), and before a Load or a Reset; only if no save already holds the
+-- DisorderItemManagerDB.orderHistory (the bag panel's saves view: SavesView.lua). Two kinds:
+--   created:  made by resetting all settings. Always a new save, even if identical to another.
+--   snapshot: made by itself at logout (and /reload), and before loading a save or a reset; only if no save already holds the
 --             setup in use.
 -- Each save: { id, kind, character, who, options, time, pinned, deleted, order }. One can be pinned: listed first and
 -- never dropped. Of the rest, the newest HISTORY_KEEP are kept. A delete only marks a save (shown greyed, a click
--- brings it back) until the panel closes (PurgeDeleted). No compatibility for older saves (user, 2026-12-17).
+-- brings it back) until the panel closes (PurgeDeleted). No compatibility for older saves.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -17,9 +16,9 @@ local Rules = ns.Rules
 
 local HISTORY_KEEP = 20
 
--- Options ---------------------------------------------------------------------------------------------------------
+-- Settings --------------------------------------------------------------------------------------------------------
 
--- The options a save holds with its order (step 5b, 2026-12-16: "saves store everything"). nil is each one's default.
+-- The options a save holds with its order: a save stores everything. nil is each one's default.
 Saves.OPTION_KEYS = { "mergeStacks", "categoryBorders", "categoryBordersShow", "hideGameQuestBorders" }
 
 function Saves.CurrentOptions()
@@ -34,8 +33,8 @@ local function OptionsKey(opts)
 	return Rules.Serialize(opts or {})
 end
 
--- Put a save's options in place. A look that isn't installed any more (looks are files, which can be taken out:
--- user, 2026-12-16) keeps the current one. Saves.OptionsApplied (Options.lua) redraws what shows them.
+-- Put a save's options in place. A look that isn't installed any more (looks are files, which can be taken out)
+-- keeps the current one. Saves.OptionsApplied (Options.lua) redraws what shows them.
 function Saves.ApplyOptions(opts)
 	local db = DisorderItemManagerDB
 	for _, k in ipairs(Saves.OPTION_KEYS) do
@@ -52,8 +51,8 @@ end
 -- Whose save ------------------------------------------------------------------------------------------------------
 
 -- A character's full name: on Forever UnitName gives the first name and the surname apart (elsewhere the second is the
--- realm), joined by the game's own separator, a space if it has none. Two characters can share a first name (user,
--- 2026-12-16), so saves keep the full name.
+-- realm), joined by the game's own separator, a space if it has none. Two characters can share a first name, so
+-- saves keep the full name.
 function Saves.FullName(unit)
 	local first, surname = UnitName(unit)
 	if type(surname) ~= "string" or surname:match("^%s*$") then
@@ -64,7 +63,7 @@ function Saves.FullName(unit)
 	return first .. (type(sep) == "string" and sep ~= "" and sep or " ") .. surname:match("^%s*(.-)%s*$")
 end
 
--- Faction, race, sex and class, as the game names them: the Saves view's icons for a save.
+-- Faction, race, sex and class, as the game names them: the saves view's icons for a save.
 function Saves.WhoIs(unit)
 	local _, race = UnitRace(unit)
 	local _, class = UnitClass(unit)
@@ -72,7 +71,7 @@ function Saves.WhoIs(unit)
 end
 
 -- The character saves are labelled with (set at login; the order itself is account-wide): the full name, and `info`
--- (faction, race, sex, class, as the game names them) for the icons the Saves view gives each save (user, 2026-12-16).
+-- (faction, race, sex, class, as the game names them) for the icons the saves view gives each save.
 function Saves.SetCharacter(name, info)
 	Saves.character, Saves.who = name, info
 end
@@ -130,9 +129,9 @@ local function SaveById(id)
 	end
 end
 
--- Which save is Active, and which was Active before it (Previous: what you'd roll back to). Kept by id (orderActiveId,
+-- Which save is in use, and which was in use before it (the one you'd roll back to). Kept by id (orderActiveId,
 -- orderPreviousId; table references don't survive a reload), noted whenever the order or the saves change. While the
--- setup matches no save (edited, not saved yet), the last Active one stays noted, so it's Previous: the setup from
+-- setup matches no save (edited, not saved yet), the last one in use stays noted, so it's the one before: the setup from
 -- before the edits.
 function Saves.NoteActive()
 	local db = DisorderItemManagerDB
@@ -145,7 +144,7 @@ end
 
 Rules.Watch(Saves.NoteActive)
 
--- At load: deletes not undone before the last logout go; Active noted.
+-- At load: deletes not undone before the last logout go; the save in use noted.
 function Saves.Init()
 	Saves.PurgeDeleted()
 	Saves.NoteActive()
@@ -169,7 +168,7 @@ local function AddEntry(kind)
 	return h[1]
 end
 
--- A Snapshot of the setup in use, unless a save already holds it (then that one is returned second) or there's
+-- A snapshot of the setup in use, unless a save already holds it (then that one is returned second) or there's
 -- nothing to keep (no entries, every option its default).
 function Saves.Snapshot()
 	for _, e in ipairs(Saves.History()) do
@@ -184,12 +183,12 @@ function Saves.Snapshot()
 	return AddEntry("snapshot")
 end
 
--- A Created save (Reset all settings): always new.
+-- A created save (resetting all settings): always new.
 function Saves.Created()
 	return AddEntry("created")
 end
 
--- One pin at a time: pinning a save unpins any other (user, 2026-11-25).
+-- One pin at a time: pinning a save unpins any other.
 function Saves.Pin(entry)
 	for _, e in ipairs(Saves.History()) do
 		e.pinned = nil
@@ -201,8 +200,8 @@ function Saves.Unpin(entry)
 	entry.pinned = nil
 end
 
--- The saves as the Saves view lists them: the pinned one first, then the rest newest first. Saves waiting to be
--- deleted stay in place (shown greyed).
+-- The saves as the saves view lists them: the pinned one first, then the rest newest first. A save waiting to
+-- be deleted stays in place (shown greyed).
 function Saves.HistoryForDisplay()
 	local list, pinned = {}, nil
 	for _, e in ipairs(Saves.History()) do
@@ -220,7 +219,7 @@ end
 
 local MONTHS = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 
--- "2026-11-25 10:32" -> "Nov 25, 10:32".
+-- "YYYY-MM-DD hh:mm" -> "Mon D, hh:mm".
 function Saves.ShortTime(t)
 	local _, m, d, hm = (t or ""):match("^(%d+)%-(%d+)%-(%d+) (%d+:%d+)$")
 	if not m then
@@ -247,8 +246,8 @@ function Saves.PurgeDeleted()
 	end
 end
 
--- What you'd roll back to (the Saves view marks it Previous): the save that was Active before the current one; or,
--- while the setup matches no save, the last Active one. Falls back to the newest save that isn't in use.
+-- What you'd roll back to (the saves view marks it): the save that was in use before the current one; or, while the
+-- setup matches no save, the last one in use. Falls back to the newest save that isn't in use.
 function Saves.PreviousSave()
 	Saves.NoteActive()
 	local active = Saves.ActiveSave()
@@ -263,8 +262,8 @@ function Saves.PreviousSave()
 	end
 end
 
--- Put a save back, order and options. The setup in use gets a Snapshot first (if not saved), so loading can be undone
--- by loading that. Not an Undo step: Undo and Redo start over.
+-- Put a save back, order and options. The setup in use gets a snapshot first (if not saved), so loading can be undone
+-- by loading that. Not an undo step: undo and redo start over.
 function Saves.LoadVersion(entry)
 	Saves.Snapshot()
 	Saves.ApplyOptions(entry.options or {})
@@ -281,8 +280,8 @@ function Saves.VersionSummary(entry)
 	return ("%d ordered"):format(n)
 end
 
--- Reset all settings (step 5b): a Snapshot of the setup (if not saved), then an empty order (just Free Space) and every
--- option its default. Not an Undo step, as Load.
+-- Resetting all settings: a snapshot of the setup (if not saved), then an empty order (just the free-space line) and
+-- every option its default. Not an undo step, as loading isn't.
 function Saves.ClearAll()
 	Saves.Snapshot()
 	Saves.ApplyOptions({})

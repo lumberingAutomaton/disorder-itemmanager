@@ -1,14 +1,14 @@
--- Rules: the order, a list of entries top to bottom (each one or more rules: an item, a Custom, a flag, a group/part,
--- a group) with Free Space among them, and every edit of it. Where an item goes by it: Place.lua. Saves of it, and of
--- the options: Saves.lua. Undo and Redo: Undo.lua. The order is account-wide.
+-- Rules: the order, a list of entries top to bottom (each one or more rules: an item, a custom rule, a flag, a
+-- group/part, a group) with the free-space line among them, and every edit of it. Where an item goes by it: Place.lua.
+-- Its saves, with the options: Saves.lua. Its undo and redo: Undo.lua. The order is account-wide.
 --
--- Saved (DisorderItemManagerDB), since the list version (user, 2026-11-28):
+-- Saved (DisorderItemManagerDB):
 --   order          the list: { rules = { { kind, key }, ... } } per entry (Quest Items holds two rules), and one
---                  { divider = true }, Free Space. Items not ordered yet aren't stored: they attach to it.
+--                  { divider = true }, the free-space line. Items not ordered yet aren't stored: they attach to it.
 --   itemNames      item ID -> name, learned whenever the game names an item, so an item entry never shows as
 --                  "item 6218" when the game hasn't loaded it this session.
--- No backward compatibility (user, 2026-11-28): the weights format (weights, history, activeSaveId, ...) is
--- neither read nor converted nor cleared; those rules are backed up in the SedimentSort repo.
+-- No backward compatibility: an older format (weights, history, activeSaveId, ...) is neither read nor converted nor
+-- cleared.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -16,7 +16,7 @@ ns.loadedFiles["Order/Rules.lua"] = true -- see ns.FILES (Core.lua)
 local Rules = {}
 ns.Rules = Rules
 
-local FLAG_LABELS = { -- Title Case, like the game's own group names (user, 2026-11-25)
+local FLAG_LABELS = { -- Title Case, like the game's own group names
 	equipmentSet = "Equipment Set",
 	quest = "Quest Items",
 	gray = "Gray Quality",
@@ -46,7 +46,7 @@ local function DeepCopy(t)
 	return copy
 end
 
--- The list as saved: entries with their rules, one Empty Space; nothing else (no positions, no "not ordered
+-- The list as saved: entries with their rules, one free-space line; nothing else (no positions, no "not ordered
 -- yet" entry, no extra fields a caller may have added).
 local function Clean(list)
 	local out, divided = {}, false
@@ -74,8 +74,8 @@ local function Clean(list)
 	return out
 end
 
--- Watchers (Rules.Watch): told after every change to the order, from anywhere (an edit, Undo, Load, Reset), in the
--- order they asked: Undo.lua (a step), Saves.lua (which save is Active), the bag panel (lays the bag out again, a frame
+-- Watchers (Rules.Watch): told after every change to the order, from anywhere (an edit, undo, loading a save, a reset), in
+-- the order they asked: Undo.lua (a step), Saves.lua (which save is in use), the bag panel (lays the bag out again, a frame
 -- later). Every change saves a new list, never edits the one in place (Place.lua's index relies on it).
 local watchers = {}
 
@@ -101,7 +101,7 @@ function Rules.FlagLabel(flag)
 	return FLAG_LABELS[flag] or flag
 end
 
--- Item names (user, 2026-11-27: "runed copper rod named like item 2218"): the game names an item only once it
+-- Item names (an entry must never read "item 2218"): the game names an item only once it
 -- has loaded it this session, so every name we see is kept.
 function Rules.RememberName(itemID, name)
 	local names = DisorderItemManagerDB.itemNames
@@ -115,7 +115,7 @@ function Rules.ItemName(itemID)
 	return names and names[itemID]
 end
 
--- Is anything ordered (any entry besides the Empty Space)?
+-- Is anything ordered (any entry besides the free-space line)?
 function Rules.HasEntries()
 	for _, e in ipairs(DisorderItemManagerDB.order) do
 		if e.rules then
@@ -128,7 +128,7 @@ end
 
 -- Comparing -------------------------------------------------------------------------------------------------------
 
--- The same text for the same contents, whatever order pairs() visits them in (saves and Undo compare setups so).
+-- The same text for the same contents, whatever order pairs() visits them in (saves and undo compare setups so).
 function Rules.Serialize(v)
 	if type(v) ~= "table" then
 		return tostring(v)
@@ -148,7 +148,7 @@ function Rules.Serialize(v)
 end
 
 -- An order's key: the same for the same order as saved. Kept per order table: an order is never edited in place (see
--- Watchers below), so its key can't go stale; the Saves view asks for every save's on each redraw.
+-- Watchers below), so its key can't go stale; the saves view asks for every save's on each redraw.
 local keys = setmetatable({}, { __mode = "k" })
 function Rules.OrderKey(order)
 	if not order then
@@ -162,7 +162,7 @@ function Rules.OrderKey(order)
 	return key
 end
 
--- Free Space and the unset items --------------------------------------------------------------------------------
+-- The free-space line and the unset items -----------------------------------------------------------------------
 
 local function FindRule(list, kind, key)
 	for i, e in ipairs(list) do
@@ -194,9 +194,9 @@ local function TakeOut(list, kind, key)
 	end
 end
 
--- Everything not ordered yet (the "default" rule) is attached to the Empty Space, on its own entry, on the side
--- that has items: just below it when nothing is above it, else just above it. It isn't a row you move (user,
--- 2026-11-24/25: a movable "Everything else" put random stuff among the packed items).
+-- Everything not ordered yet (the "default" rule) is attached to the free-space line, on its own entry, on the side
+-- that has items: just below it when nothing is above it, else just above it. It isn't a row you move (a
+-- movable one put random stuff among the packed items).
 function Rules.PinDefault(list)
 	TakeOut(list, "default")
 	local rung = { rules = { { kind = "default" } } }
@@ -210,7 +210,7 @@ function Rules.PinDefault(list)
 end
 
 -- Runs fn with `list` standing in for the order, then puts the real one back: what an edit would do, without making
--- it (the Custom editor's preview). Not a change, so not a step for Undo.
+-- it (the custom rule editor's preview). Not a change, so not an undo step.
 function Rules.TryOrder(list, fn)
 	local db = DisorderItemManagerDB
 	local order = db.order
@@ -222,7 +222,7 @@ function Rules.TryOrder(list, fn)
 	end
 end
 
--- A copy of the order, as saved, and saving one (each a change: one Undo step).
+-- A copy of the order, as saved, and saving one (each a change: one undo step).
 function Rules.CopyOrder()
 	return Clean(DisorderItemManagerDB.order)
 end
@@ -234,9 +234,9 @@ end
 
 -- Editing ---------------------------------------------------------------------------------------------------------
 -- Every edit of the order goes through here, on the list as saved. Positions are places in that list, which is also
--- the bag panel's list: entries and Free Space, top to bottom (the unset items' entry isn't one: it's attached to Free
--- Space, PinDefault). Free Space's position is the layout (user, 2026-11-25): entries above it pack from the top,
--- entries below it from the bottom. Each edit is one change, so one Undo step.
+-- the bag panel's list: entries and the free-space line, top to bottom (the unset items' entry isn't one: it's
+-- attached to the line, PinDefault). The line's position is the layout: entries above it pack from the top, entries
+-- below it from the bottom. Each edit is one change, so one undo step.
 
 -- A rule's key, the same everywhere: "class:7", "flag:quest", "custom:n::well fed:".
 function Rules.RuleKey(kind, key)
@@ -248,7 +248,7 @@ function Rules.RankingList()
 	return Rules.PinDefault(DeepCopy(DisorderItemManagerDB.order))
 end
 
--- Move an entry, or Free Space, from one place to another (`to` is where it ends up: drag and drop). Returns true if
+-- Move an entry, or the free-space line, from one place to another (`to` is where it ends up: drag and drop). Returns true if
 -- it moved.
 function Rules.MoveRow(from, to)
 	local list = Rules.CopyOrder()
@@ -261,7 +261,8 @@ function Rules.MoveRow(from, to)
 	return true
 end
 
--- Take the entry at pos out (dragged off the panel, or Remove). Free Space can't be. Returns true if it went.
+-- Take the entry at pos out (dragged off the panel, or removed from its menu). The free-space
+-- line can't be. Returns true if it went.
 function Rules.RemoveEntry(pos)
 	local list = Rules.CopyOrder()
 	local e = list[pos]
@@ -305,8 +306,8 @@ end
 
 -- The order with `rules` added as one entry, without saving it: into the gap after place `at`
 -- ({ type = "gap", at = n }, 0 for above the first), or onto the entry at `pos` after its rules
--- ({ type = "onto", pos = n }). nil if the target is neither. Save it with SetOrder, or try it with TryOrder (the Custom
--- editor's preview).
+-- ({ type = "onto", pos = n }). nil if the target is neither. Save it with SetOrder, or try it with TryOrder (the custom
+-- rule editor's preview).
 function Rules.WithAdded(target, rules)
 	local list, copy = Rules.CopyOrder(), {}
 	for _, r in ipairs(rules) do

@@ -1,8 +1,7 @@
--- Options: one switch, Merge partial stacks (user, 2026-12-11). Timing went the same day (merges are a few moves;
--- the wait and the pacing are fixed in AutoSort.lua and Sort.lua), and Class Bags with every idea of touching class
--- or trade bags. Category borders (Off, Glow, Glass) and Hide the game's quest borders came 2026-12-12
--- (BagView.lua), off unless turned on. Since step 6b (2026-12-16) built only into the bag panel's Options view, its
--- help cut to a line where one's needed (user, 2026-12-15: "not sure we need all that prose").
+-- Options: the settings view's switches. Merging partial stacks (the wait and the pacing are fixed in AutoSort.lua
+-- and Sort.lua: merges are a few moves; class and trade bags are never touched); the category borders' look and where
+-- they show, and hiding the game's quest borders (BagView.lua), off unless turned on; resetting all settings. Help
+-- is a line where one's needed, no more.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -11,7 +10,7 @@ local Options = {}
 ns.Options = Options
 local Pages = ns.Pages
 
--- Every page built (the bag panel's Options view). A switch redraws them all.
+-- Every page built (the bag panel's settings view). A switch redraws them all.
 local built = {}
 
 -- Redraw one page's switches.
@@ -27,7 +26,7 @@ local function RefreshAll()
 	end
 end
 
--- A save's options put in place (Load, Reset all settings: Rules.ApplyOptions): the bag and every page show them.
+-- A save's options put in place (loading a save, resetting all settings: Saves.ApplyOptions): the bag and every page show them.
 ns.Saves.OptionsApplied = function()
 	ns.BagBorders.Refresh()
 	ns.QuestBorders.Refresh()
@@ -50,7 +49,7 @@ local function BuildOptionsPage(page)
 			DisorderItemManagerDB.mergeStacks = false
 		end
 	end, "Puts partial stacks together while your bags are closed.")
-	-- Category borders: Off, then every look (Borders/Looks.lua: pluggable, user 2026-12-15), as radio buttons.
+	-- Category borders: off, then every look (Borders/Looks.lua: pluggable), as radio buttons.
 	place(Pages.Text(page, "GameFontNormal", "Category borders"), 12, 4)
 	local choices = { { nil, "Off" } }
 	for _, look in ipairs(ns.Borders.Looks()) do
@@ -67,7 +66,7 @@ local function BuildOptionsPage(page)
 			RefreshAll() -- the others go off; this one stays on if clicked again
 		end)
 	end
-	-- When they show: Always or On hover (user, 2026-12-13), greyed out while borders are Off.
+	-- When they show: always or on hover, greyed out while borders are off.
 	place(Pages.Text(page, "GameFontNormal", "Show"), 8, 4)
 	page.borderShow = {}
 	for _, choice in ipairs({ { nil, "Always" }, { "hover", "On hover" } }) do
@@ -91,13 +90,14 @@ local function BuildOptionsPage(page)
 			DisorderItemManagerDB.hideGameQuestBorders = on or nil
 			ns.QuestBorders.Refresh()
 		end, "The ! on items that start a quest stays.")
-	-- Reset all settings at the bottom (step 5b, 2026-12-16), no question (user: a Snapshot is taken first, as for
-	-- Load; Saves brings it back).
+	-- Resetting all settings at the bottom, no question (a snapshot is taken first, as for loading a save; the saves
+	-- view brings it back).
 	page.reset = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
 	page.reset:SetSize(150, 22)
 	page.reset:SetPoint("BOTTOMLEFT", 2, 4)
 	page.reset:SetText(ns.L("ResetAllButton"))
-	-- The setup saved first, then just Free Space and every default (Saves.ClearAll), a Created save of that, and
+	-- The setup saved first, then just the free-space line and every default (Saves.ClearAll), a created save of
+	-- that, and
 	-- Blizzard's Combined Backpack on if it's off.
 	page.reset:SetScript("OnClick", function()
 		if InCombatLockdown() then

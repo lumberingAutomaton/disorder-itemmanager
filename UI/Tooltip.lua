@@ -1,4 +1,4 @@
--- Tooltip: an entry's tooltip, shared by the Sorting list and the palette's chips, and hiding it.
+-- Tooltip: an entry's tooltip, shared by the sorting view's list and the palette's chips, and hiding it.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -6,8 +6,8 @@ ns.loadedFiles["UI/Tooltip.lua"] = true -- see ns.FILES (Core.lua)
 local Tooltip = {}
 ns.Tooltip = Tooltip
 
--- An entry's tooltip (the Sorting list), or a Types chip's (Palette.lua, the same lines for what it would take): its name; with more
--- than one part, each on a line with its icon and how many different items of it the bag holds; the total; a hint.
+-- An entry's tooltip (the sorting view's list), or a palette chip's (Palette.lua, the same lines for what it would
+-- take): its name; with more than one part, each on a line with its icon and how many different items of it the bag holds; the total; a hint.
 function Tooltip.Entry(owner, anchor, title, parts, counts, total, hint)
 	GameTooltip:SetOwner(owner, anchor)
 	GameTooltip:SetText(title, 1, 0.82, 0, 1, true)

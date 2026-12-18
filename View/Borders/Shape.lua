@@ -5,7 +5,7 @@ ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["View/Borders/Shape.lua"] = true -- see ns.FILES (Core.lua)
 local Borders = ns.Borders
 
--- The Combined Backpack's own size (user, 2026-12-03: 1:1 with the real bag): 37-pixel buttons, 5 apart, 10 across.
+-- The Combined Backpack's own size (1:1 with the real bag): 37-pixel buttons, 5 apart, 10 across.
 local COLS, GAP = 10, 5
 Borders.COLS, Borders.GAP = COLS, GAP
 

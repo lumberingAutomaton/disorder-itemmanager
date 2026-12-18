@@ -53,7 +53,7 @@ Pass(1)
 assert(started == 1, "auto-sort didn't merge after the wait")
 print("bag change: merges after the quiet wait, nothing ordered")
 
--- Options > Merge partial stacks off: nothing at all, no check left running, and it says why.
+-- The settings' Merge partial stacks off: nothing at all, no check left running, and it says why.
 DisorderItemManagerDB.mergeStacks = false
 A.OnBagUpdateDelayed()
 Pass(10)

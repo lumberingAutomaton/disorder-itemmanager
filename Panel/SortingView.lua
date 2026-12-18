@@ -1,12 +1,12 @@
--- SortingView: the bag panel's Sorting tab (BagPanel.lua), a view like Options and Saves: the order's entries as rows
--- a bag icon tall, each with a few of its items' icons and its name, Free Space among them (the bag customizer, step 2,
--- 2026-12-15); drag to move, onto another entry to combine, off the panel to remove; right-click for Split and Remove.
--- Dragging (user, 2026-12-15: the pickup didn't show, and combining at once felt bad): a copy of the row follows the
+-- SortingView: the bag panel's sorting view (BagPanel.lua), a view like the settings and the saves: the order's entries
+-- as rows a bag icon tall, each with a few of its items' icons and its name, the free-space line among them; drag to
+-- move, onto another entry to combine, off the panel to remove; right-click to split or remove.
+-- Dragging (so the pickup shows, and combining never happens unasked): a copy of the row follows the
 -- pointer (DragCopy.lua) and its place shows empty, lit when the pointer is back over it; only the middle 60% of a row
--- means onto it (ONTO_SHARE), its rim in the dragged entry's colour; letting go there asks first, in the menu: Combine
--- or Cancel. Each row in its group's colour and look, as the bag draws it (Borders.Draw, the row one box; step 3); one
--- highlight shared with the bag (below, "One highlight"). Items carried from the bag land here (Carry.lua), and Types
--- chips (Palette.lua, through HoldStart and the rest).
+-- means onto it (ONTO_SHARE), its rim in the dragged entry's colour; letting go there asks first, in the menu: combine
+-- or cancel. Each row in its group's colour and look, as the bag draws it (Borders.Draw, the row one box); one
+-- highlight shared with the bag (below, "One highlight"). Items carried from the bag land here (Carry.lua), and the
+-- palette's chips (Palette.lua, through HoldStart and the rest).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -42,7 +42,7 @@ local chipHeld        -- a palette chip is being dragged (SortingView.HoldStart)
 -- Rows ----------------------------------------------------------------------------------------------------------
 
 -- The bag's items by row: from the last layout's groups (BagView.LaidOut), each group an entry's place in the order.
--- With them each row's group and its colour there (the bag customizer's step 3: one source for both).
+-- With them each row's group and its colour there (one source for both).
 local function CollectIcons()
 	icons, held, groupOf, rowOf, colourOf = {}, {}, {}, {}, {}
 	local items, groups = ns.BagView.LaidOut()
@@ -79,8 +79,8 @@ end
 
 local function MakeRow(row)
 	row.panelRow = true -- for Tests/setup_check.lua
-	-- Hovered or lit: a wash of the row's own colour (Draw sets it), not the game's gold (user, 2026-12-15: the gold
-	-- made the coloured rows look odd).
+	-- Hovered or lit: a wash of the row's own colour (Draw sets it), not the game's gold (the gold made the coloured
+	-- rows look odd).
 	Look.MakePlate(row)
 	Look.MakePics(row)
 	-- An item from the bag let go on the row (a drag), or a click with one held (Carry.lua).
@@ -90,7 +90,8 @@ end
 
 local Rim, Wash = Look.Rim, Look.Wash
 
--- A row's colour as shown: its group's in the bag, softened as the looks soften it; Free Space sand; none: neutral.
+-- A row's colour as shown: its group's in the bag, softened as the looks soften it; the free-space line sand; none:
+-- neutral.
 local function ShownColour(row)
 	if row.entry and row.entry.divider then
 		return SAND
@@ -137,8 +138,8 @@ local function Draw(row, e)
 	end
 	row.plate:Show()
 	row.look = row.look or ns.Borders.MakeEdges(row, -1) -- under the name (sublevel 0), over the icons, as in the bag
-	-- Shown as the bag shows its group (user, 2026-12-16: with On hover the bag showed nothing at rest while every row
-	-- kept its colour): with Show: On hover, only the lit row has its colour and look; the rest plain.
+	-- Shown as the bag shows its group: with borders shown on hover, only the lit row has its colour and look; the rest
+	-- plain.
 	local lit = litId ~= nil and litId == row.id
 	local c = not row.dim and (lit or ns.Display.ActiveShow() ~= "hover") and colourOf[row.id]
 	Look.PlateStyle(row, row.dim and "dim" or "normal", row.label)
@@ -158,9 +159,8 @@ end
 
 -- The tooltip ---------------------------------------------------------------------------------------------------
 -- Hovering an entry: everything in it, one part a line with its icon and how many different items of it the bag
--- holds, by the rule each item went by (Place.Explain) (user, 2026-12-15: a combined entry's name is cut short; a
--- tooltip for now, not click to expand). Different items, not stacks added up (user, 2026-12-15: three potions
--- showing as "37 in your bag" told an odd story): "3 in your bag".
+-- holds, by the rule each item went by (Place.Explain) (a combined entry's name is cut short). Different items, not
+-- stacks added up (three potions showing as "37 in your bag" tell an odd story): "3 in your bag".
 
 local function PartCounts(id, parts)
 	local counts, seen, total = {}, {}, 0
@@ -184,7 +184,7 @@ local function PartCounts(id, parts)
 end
 
 local function ShowTip(row)
-	if list.Dragging() or not (row.entry and row.entry.rules) then -- Free Space has no rules
+	if list.Dragging() or not (row.entry and row.entry.rules) then -- the free-space line has no rules
 		return
 	end
 	local parts = ns.Entries.EntryParts(row.entry)
@@ -221,8 +221,7 @@ local function Lift(row, lifted)
 	end
 end
 
--- The row a drop would join: in the dragged entry's colour (user, 2026-12-15: drop targets in the picked-up entry's
--- colour), its name as it was ("Combine with" in place of the name was confusing).
+-- The row a drop would join: in the dragged entry's colour, its name as it was ("Combine with" in place of the name was confusing).
 local function MarkOnto(row)
 	if marked and marked ~= row and marked.entry then
 		local was = marked
@@ -242,8 +241,8 @@ local function MarkOnto(row)
 	end
 end
 
--- The dragged row's empty place with the pointer back over it: lit, a drop there leaves it where it was (user,
--- 2026-12-15: "it should light up since it's now a drop target too").
+-- The dragged row's empty place with the pointer back over it: lit, a drop there leaves it where it was (it's a
+-- drop target too).
 local function MarkHome(row)
 	local d = dragColour
 	if home and home ~= row and home.lifted then
@@ -266,7 +265,7 @@ end
 
 local function DragStart(row)
 	HideTip()
-	-- Everything the drag shows in the dragged entry's colour (user, 2026-12-15).
+	-- Everything the drag shows in the dragged entry's colour.
 	SetDragColour(ShownColour(row))
 	ns.BagBorders.Point(groupOf[row.id]) -- the dragged entry's group stays lit in the bag
 	local textures = {}
@@ -278,8 +277,8 @@ local function DragStart(row)
 		colour = dragColour, like = row, divider = divider })
 end
 
--- Off the panel, letting go removes it: the copy turns red and reads Remove (user, 2026-12-16), back as it was over
--- the panel again. Free Space can't be removed (the list never asks for it).
+-- Off the panel, letting go removes it: the copy turns red and reads L("RemoveEntry"), back as it was
+-- over the panel again. The free-space line can't be removed (the list never asks for it).
 local function OverOut()
 	return not ns.BagPanel.IsMouseOver()
 end
@@ -288,11 +287,11 @@ local function ShowOut(on)
 	ns.DragCopy.Out(on)
 end
 
--- Right-click an entry: Split, for a combined one, and Remove, in the window's menu; the entry lit while it asks.
+-- Right-click an entry: split, for a combined one, and remove, in the panel's menu; the entry lit while it asks.
 local function RightClick(row)
 	local e = row.entry
 	if chipHeld or InCombatLockdown() or ns.Popup.IsOpen() or not (e and e.rules and row.id) then
-		return -- Free Space has no rules, and no menu
+		return -- the free-space line has no rules, and no menu
 	end
 	local id = row.id
 	local actions = {}
@@ -316,8 +315,8 @@ local function DragEnd()
 end
 
 -- Let go on another entry: while the menu asks, it stays lit in the dragged entry's colour, the dragged row's place
--- empty and its copy where it was let go, under the menu (user, 2026-12-15: the row back in its place while asked
--- was "not great"). Combine joins the dragged one into it.
+-- empty and its copy where it was let go, under the menu (the row back in its place while asked
+-- looked wrong). Combining joins the dragged one into it.
 local function Onto(t, id, e)
 	list.ShowTarget(t)
 	local from
@@ -366,7 +365,7 @@ local function ShowDropTarget(t, force)
 	end
 end
 
--- From the palette (step 4b) --------------------------------------------------------------------------------------
+-- From the palette -----------------------------------------------------------------------------------------------
 -- A chip dragged over the list (Palette.lua does the dragging): shown as a row's drag is, the copy the row it would
 -- become, in neutral grey (a chip has no colour until it has a place).
 
@@ -385,8 +384,8 @@ function SortingView.HoldMove()
 	return t
 end
 
--- Let go: with `keep`, the copy stays where it was let go and the target stays shown while a menu or the Custom editor
--- asks; HoldDone ends it either way.
+-- Let go: with `keep`, the copy stays where it was let go and the target stays shown while a menu or the custom rule
+-- editor asks; HoldDone ends it either way.
 function SortingView.HoldEnd(keep)
 	if keep then
 		ns.DragCopy.Stay()
@@ -406,8 +405,8 @@ end
 -- One highlight ------------------------------------------------------------------------------------------------
 -- Hovering a row lights its group in the bag; pointing at an item in the bag lights its row, scrolled to. The bag
 -- keeps the lit group (BagBorders.Point, Unpoint, OnLit), so the rule is the bag's: kept within a group, switched at
--- once, out HOLD after leaving. Lit: its look brighter, as Always shows it in the bag (user, 2026-12-15: option (a),
--- brighter, to start; (b), the others fading too, liked overall).
+-- once, out HOLD after leaving. Lit: its look brighter, as borders shown always show it in the bag, and
+-- the others fading.
 
 local function EnterRow(row)
 	if not chipHeld then
@@ -471,8 +470,8 @@ function SortingView.Build(frame, panelPad, header, width)
 		ShowTarget = ShowDropTarget,
 		SetColour = SetDragColour,
 		Busy = function() return chipHeld or list.Dragging() end,
-		Showing = function() return ns.BagPanel.View() == "Order" end,
-		ShowList = function() ns.BagPanel.ShowView("Order") end,
+		Showing = function() return ns.BagPanel.View() == "order" end,
+		ShowList = function() ns.BagPanel.ShowView("order") end,
 		IsMouseOver = ns.BagPanel.IsMouseOver,
 	})
 	local watch = CreateFrame("Frame", nil, frame)
@@ -491,7 +490,7 @@ function SortingView.ContentHeight()
 	return (panel.rowCount or 0) * (ROW_H + ROW_GAP) + ROW_GAP
 end
 
--- The scroll bar only when the list doesn't fit; the rows take its width when it's hidden (user, 2026-12-16).
+-- The scroll bar only when the list doesn't fit; the rows take its width when it's hidden.
 function SortingView.Fit(fits)
 	if panel.fits ~= fits then
 		panel.fits = fits

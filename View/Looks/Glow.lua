@@ -1,10 +1,10 @@
 -- Glow, a look for the category borders (Borders/Looks.lua): a line on the icon's outermost pixels with a glow
--- inside it, fading out over the icon's edge (2026-12-12).
--- - The line: LINE_W wide, its outer edge LINE_AT outside the icon (0: on it; 1 pixel out "was a bad call"). 2 pixels,
---   after 3, 2 and 1 were tried. Outer corners as Borders.LineEnds finishes them (Borders.Corner: cut, square or at 45
---   degrees, 2026-12-16).
+-- inside it, fading out over the icon's edge.
+-- - The line: LINE_W wide, its outer edge LINE_AT outside the icon (0: on it; 1 pixel out looked wrong). 2 pixels,
+--   after 3, 2 and 1 were tried. Outer corners as Borders.LineEnds and Borders.DrawCorners finish them (at 45
+--   degrees).
 -- - The glow: GLOW_W wide inside the line, GLOW_A strong at the line fading to nothing, added to what's under it.
--- - Lit (the group pointed at, with Show: Always): the line at full, the glow LIT_GLOW_A. With the bag panel open, lit
+-- - Lit (the group pointed at, with borders shown always): the line at full, the glow LIT_GLOW_A. With the bag panel open, lit
 --   glows STRONG_GLOW_A and the other groups fade (FADED_LINE_A, FADED_GLOW_A).
 
 local _, ns = ...
@@ -13,10 +13,10 @@ ns.loadedFiles["View/Looks/Glow.lua"] = true -- see ns.FILES (Core.lua)
 local B = ns.Borders
 
 local LINE_W, LINE_AT, GLOW_W, GLOW_A, LIT_GLOW_A = 2, 0, 6, 0.35, 0.55
--- While the bag panel is open: lit stronger, the other groups faded (user, 2026-12-15).
+-- While the bag panel is open: lit stronger, the other groups faded.
 local STRONG_GLOW_A, FADED_LINE_A, FADED_GLOW_A = 0.8, 0.3, 0.08
--- Quiet (how.quiet: the white the Sorting view draws with no look chosen; user, 2026-12-16: "WAY too bright"): a dim
--- line and no glow at rest, a clear line and a soft glow lit, the others nearly gone.
+-- Quiet (how.quiet: the white the sorting view draws with no look chosen, which at full strength was far too bright):
+-- a dim line and no glow at rest, a clear line and a soft glow lit, the others nearly gone.
 local QUIET = { line = 0.3, glow = 0, litLine = 0.85, litGlow = 0.3, fadedLine = 0.1, fadedGlow = 0 }
 local LINE_OUT = LINE_AT - LINE_W -- the line's inner edge, outside the icon (negative: inside it)
 local GAP = B.GAP
@@ -24,9 +24,10 @@ local GAP = B.GAP
 local Glow = { id = "glow", name = "Glow", blurb = "Glow outlines them.", order = 10 }
 Glow.LINE_W, Glow.LINE_OUT = LINE_W, LINE_OUT
 
--- How far each side's glow reaches past the slot at each end (top and bottom, then the sides; the line's: Borders.LineEnds). Every glow runs from the line's inner edge, so at an outer corner the top or bottom and the side overlap,
--- the corner lit twice (user, 2026-12-16, trying it: when the top and bottom glows stopped at the side ones, each
--- corner showed a hard seam where the two fades met).
+-- How far each side's glow reaches past the slot at each end (top and bottom, then the sides; the line's:
+-- Borders.LineEnds). Every glow runs from the line's inner edge, so at an outer corner the top or bottom and the side
+-- overlap, the corner lit twice (when the top and bottom glows stopped at the side ones, each corner showed a
+-- hard seam where the two fades met).
 Glow.REACHES = {
 	glowTB = { outer = LINE_OUT, inner = GAP - LINE_OUT, on = GAP },
 	glowLR = { outer = LINE_OUT, inner = GAP - LINE_OUT, on = GAP },

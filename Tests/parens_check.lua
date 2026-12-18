@@ -3,7 +3,7 @@
 -- (strings starting with "^") don't either. The only exceptions are the ones the user approved, by name (APPROVED).
 -- Run: lua Tests/parens_check.lua (from the addon folder).
 
--- Approved by the user, 2026-12-01: status words after a greyed row with Undo.
+-- Approved: status words after a greyed row that can be undone.
 local APPROVED = { "(removed)", "(deleted)" }
 
 local function Files()

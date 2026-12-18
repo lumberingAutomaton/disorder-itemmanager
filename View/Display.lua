@@ -1,5 +1,6 @@
--- Display: the border settings in force right now (Options > Category borders, Show, Hide the game's quest borders):
--- the player's own, a save's while the Saves view previews it, or the Sorting tab's editing, which shows every group
+-- Display: the border settings in force right now (the settings' category borders, where they
+-- show, hiding the game's quest borders): the player's own, a save's while the saves view previews it, or the sorting
+-- view's editing, which shows every group
 -- even with borders off. The bag's borders (BagBorders.lua), the game's quest borders (QuestBorders.lua) and the bag
 -- panel's rows ask here, so all of them agree.
 
@@ -9,7 +10,7 @@ ns.loadedFiles["View/Display.lua"] = true -- see ns.FILES (Core.lua)
 local Display = {}
 ns.Display = Display
 
--- A save's options, shown in place of the player's while the Saves view previews it (step 5b, 2026-12-16): read here,
+-- A save's options, shown in place of the player's while the saves view previews it: read here,
 -- never written, so nothing is left behind. A look that isn't installed: the player's.
 local previewOptions
 
@@ -31,12 +32,12 @@ function Display.PreviewOptions(opts)
 	ns.QuestBorders.Refresh()
 end
 
--- Options > Hide the game's quest borders (user, 2026-12-12; off unless turned on).
+-- The settings' hiding of the game's quest borders (off unless turned on).
 function Display.HideGameQuest()
 	return Option("hideGameQuestBorders") == true
 end
 
--- Options > Category borders: the chosen look's id (Borders/Looks.lua), or nil (off). A look that isn't installed
+-- The settings' category borders: the chosen look's id (Borders/Looks.lua), or nil (off). A look that isn't installed
 -- any more is off.
 function Display.BorderStyle()
 	local v = Option("categoryBorders")
@@ -47,16 +48,16 @@ function Display.ShowBorders()
 	return Display.BorderStyle() ~= nil
 end
 
--- Options > Category borders, Show: "always" (every group, the one pointed at brighter) or "hover" (only the group
--- pointed at). user, 2026-12-13. Saved as categoryBordersShow = "hover", nil for always.
+-- The settings' category borders, where they show: "always" (every group, the one pointed at brighter) or "hover"
+-- (only the group pointed at). Saved as categoryBordersShow = "hover", nil for always.
 function Display.BorderShow()
 	return Option("categoryBordersShow") == "hover" and "hover" or "always"
 end
 
--- While the bag panel shows Sorting (BagPanel.lua), the borders show though they're off (user, 2026-12-15, the bag
--- customizer's step 2): with borders off, every group in a quiet white Glow (Neutral; user, 2026-12-16: Glass, before,
--- looked like a setting). A chosen look is drawn as set, Show included (user, 2026-12-16: "whatever my options are,
--- everything follows those rules"). Leaving Sorting, or closing it, puts the settings back.
+-- While the bag panel shows the sorting view (BagPanel.lua), the borders show though they're off: with borders off,
+-- every group in a quiet white glow (Neutral; any other look would read as a setting). A chosen look is drawn as set,
+-- where it shows included: whatever the settings are, everything follows them. Leaving the sorting view, or closing
+-- the panel, puts the settings back.
 local editing = false
 
 function Display.SetEditing(on)
@@ -68,8 +69,8 @@ function Display.Editing()
 	return editing
 end
 
--- Sorting with no look chosen (user, 2026-12-16): every group in a white Glow, not a look the player didn't pick
--- (Glass, before, made it look like a setting). Sorting shows every group whatever the look; with none, white.
+-- The sorting view with no look chosen: every group in a white glow, not a look the player didn't pick (that would
+-- read as a setting). The sorting view shows every group whatever the look; with none, white.
 function Display.Neutral()
 	return editing and Display.BorderStyle() == nil
 end
@@ -83,8 +84,8 @@ function Display.ActiveStyle()
 	return style
 end
 
--- Sorting follows the player's Show too (user, 2026-12-16): On hover shows only the group pointed at. With no look
--- chosen, Show has nothing to say (it's greyed out in Options), so the quiet white shows every group.
+-- The sorting view follows where the player shows borders too: on hover, only the group pointed at. With no look
+-- chosen, that setting has nothing to say (it's greyed out in the settings), so the quiet white shows every group.
 function Display.ActiveShow()
 	return Display.Neutral() and "always" or Display.BorderShow()
 end

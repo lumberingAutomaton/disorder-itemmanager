@@ -1,7 +1,6 @@
--- AutoSort: the stack consolidator (user, 2026-12-11). Partial stacks of one item in the normal bags are merged by
+-- AutoSort: the stack consolidator. Partial stacks of one item in the normal bags are merged by
 -- themselves; nothing else moves, since the bags are shown in order instead (BagView.lua). Named for what it was:
--- the auto-sort that put the bags in order by moving items, the whole addon until the full sort was removed
--- (2026-12-11).
+-- the auto-sort that put the bags in order by moving items, the whole addon until the full sort was removed.
 --
 -- Rules:
 -- - Any bag change (loot, crafting, using something up, selling) makes a merge pending.
@@ -9,8 +8,8 @@
 --   Sort.lua.)
 -- - Also waits out: combat, an item on the cursor, vendor/bank/mail/trade/auction/guild bank windows, a battleground
 --   that has ended, a run already going, and bag changes in the last 1.1 s (so a burst of looting gives one merge).
--- - Options > Merge partial stacks off: nothing runs at all.
--- - Merging doesn't need an order: it runs with nothing in Sort Order too.
+-- - The settings' Merge partial stacks off: nothing runs at all.
+-- - Merging doesn't need an order: it runs with nothing in the order too.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -19,15 +18,15 @@ local AutoSort = {}
 ns.AutoSort = AutoSort
 
 local CHECK_EVERY = 0.25 -- seconds between checks while a sort is pending
--- Seconds of no bag changes before merging: long enough for a burst of looting to finish. Fixed since 2026-12-11
--- (user: Timing goes).
-local DELAY = 1.1 -- tuned in game 2026-11-24 for the old sort; checks run every 0.25s
+-- Seconds of no bag changes before merging: long enough for a burst of looting to finish. Fixed:
+-- there's no setting for it.
+local DELAY = 1.1 -- tuned in game; checks run every 0.25s
 
 function AutoSort.Delay()
 	return DELAY
 end
 
--- Options > Merge partial stacks (user, 2026-12-11): on unless switched off (DisorderItemManagerDB.mergeStacks false).
+-- The settings' Merge partial stacks: on unless switched off (DisorderItemManagerDB.mergeStacks false).
 function AutoSort.MergeOn()
 	return DisorderItemManagerDB.mergeStacks ~= false
 end
@@ -53,8 +52,8 @@ local function BagsOpen()
 end
 AutoSort.BagsOpen = BagsOpen
 
--- A battleground that has ended, until you leave it: the game ignores item moves on the scoreboard (user,
--- 2026-11-29: the Marks of Honor handed out at the end of a match wouldn't move, nor anything swapped with them).
+-- A battleground that has ended, until you leave it: the game ignores item moves on the scoreboard (the
+-- marks handed out at the end of a match won't move, nor anything swapped with them).
 local function BattlegroundOver()
 	return GetBattlefieldWinner ~= nil and GetBattlefieldWinner() ~= nil
 end

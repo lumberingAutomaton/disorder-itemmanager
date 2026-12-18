@@ -1,5 +1,5 @@
--- Choices (ns.Adding): what can be added to the order from the bag panel, and adding it. Types, the common kinds of
--- item the palette offers (Palette.lua); the ways an item from the bag could be added (Carry.lua's menu: Menu.lua);
+-- Choices (ns.Adding): what can be added to the order from the bag panel, and adding it. The presets, the common kinds
+-- of item the palette offers (Palette.lua); the ways an item from the bag could be added (Carry.lua's menu: Menu.lua);
 -- and adding a choice where it was let go, a new entry between entries or into one.
 
 local _, ns = ...
@@ -10,7 +10,7 @@ ns.Adding = Adding
 
 local RuleKey = ns.Rules.RuleKey
 
--- Types: common kinds of item, in the order a list usually starts with (REDESIGN.md's starter list, user 2026-12-02).
+-- The presets: common kinds of item, in the order a list usually starts with.
 -- Each is the rules one entry for it holds (Quest Items: the quest flag and the Quest group, as an entry made any
 -- other way would hold them); it shows as a chip named like that entry.
 Adding.TYPES = {
@@ -47,7 +47,7 @@ function Adding.TypeChoice(t, byRule)
 end
 
 -- The ways to add an item that would move it: more specific than what decides it now, and not in the order yet
--- (user, 2026-12-01: a broader level can't move it, so offering one only confuses).
+-- (a broader level can't move it, so offering one only confuses).
 function Adding.Movers(item)
 	local levels, winner = ns.Place.Explain(item)
 	local out = {}
@@ -68,7 +68,7 @@ function Adding.WithAdded(target, choice)
 	return ns.Rules.WithAdded(target, choice.rules or { choice })
 end
 
--- Add it: an item entry keeps the item's name. The bag panel watches the order: it lays the bag out and redraws.
+-- Adding it: an item entry keeps the item's name. The bag panel watches the order: it lays the bag out and redraws.
 function Adding.Add(target, choice, item)
 	local list = Adding.WithAdded(target, choice)
 	if not list then

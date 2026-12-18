@@ -1,9 +1,9 @@
 -- Place: where an item goes in the order (Rules.lua). An item's place is the position of the entry that decides it,
 -- most specific match first:
---   item > Custom (Custom.lua; the higher entry first) > flags (Equipment Set > Quest Items > Gray Quality >
+--   item > custom rule (Custom.lua; the higher entry first) > flags (Equipment Set > Quest Items > Gray Quality >
 --   BoE Gear) > group/part > group > not ordered yet
--- Inside a combined entry, the first rule's items sit nearest the edge that side fills from (Index). Free Space is an
--- entry too: entries above it pack from the top, entries below it from the bottom, and items not ordered yet stay next
+-- Inside a combined entry, the first rule's items sit nearest the edge that side fills from (Index). The free-space line
+-- is an entry too: entries above it pack from the top, entries below it from the bottom, and items not ordered yet stay next
 -- to it (Rules.PinDefault).
 
 local _, ns = ...
@@ -50,9 +50,8 @@ local function Index()
 			index.emptySpace = pos
 			below = true
 		else
-			-- Inside a combined entry, its first rule's items sit nearest the edge that side fills from (user,
-			-- 2026-12-03: "Hearthstone, Cozy Sleeping Bag" keeps the Hearthstone in the corner): a sub-place per rule,
-			-- mirrored below Free Space, since the last place there is the bottom slot.
+			-- Inside a combined entry, its first rule's items sit nearest the edge that side fills from (a
+			-- hearthstone listed first stays in the corner): a sub-place per rule, mirrored below the free-space line, since the last place there is the bottom slot.
 			local n = #e.rules
 			for k, r in ipairs(e.rules) do
 				local place = pos + (below and n - k or k - 1) * SUB_PLACE
@@ -62,7 +61,7 @@ local function Index()
 					index.entryAt[place] = saved
 					index[r.kind][r.key] = place
 					if r.kind == "custom" then
-						-- Tried in list order, so the higher entry wins (user, 2026-12-04).
+						-- Tried in list order, so the higher entry wins.
 						index.customs[#index.customs + 1] = { key = r.key, place = place }
 					end
 				end
@@ -72,7 +71,7 @@ local function Index()
 	return index
 end
 
--- Free Space's position: entries before it pack from the top, entries after it from the bottom.
+-- The free-space line's position: entries before it pack from the top, entries after it from the bottom.
 function Place.EmptySpace()
 	return Index().emptySpace
 end

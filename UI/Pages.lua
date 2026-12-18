@@ -1,4 +1,4 @@
--- Pages: laying a page out top to bottom (the Options view, an outside tool's view): text, help text, a checkbox with
+-- Pages: laying a page out top to bottom (the settings view, an outside tool's view): text, help text, a checkbox with
 -- its help, the same spacing everywhere.
 
 local _, ns = ...
@@ -7,7 +7,7 @@ ns.loadedFiles["UI/Pages.lua"] = true -- see ns.FILES (Core.lua)
 local Pages = {}
 ns.Pages = Pages
 
--- Spacing, the same on every page (user, 2026-11-25): help text sits GAP_HELP under its label, groups are GAP_GROUP
+-- Spacing, the same on every page: help text sits GAP_HELP under its label, groups are GAP_GROUP
 -- apart.
 Pages.GAP_HELP, Pages.GAP_GROUP = 6, 18
 

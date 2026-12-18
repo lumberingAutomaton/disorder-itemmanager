@@ -1,6 +1,6 @@
--- CustomEditor: the Custom chip let go on the list (user, 2026-12-03): a small editor beside the pointer (a popup:
+-- CustomEditor: the custom rule chip let go on the list: a small editor beside the pointer (a popup:
 -- Popup.lua) in place of the menu. Look in Name and/or Tooltip; starts with, contains, ends with; how many items match,
--- marked in the bag while typing (the bag customizer's step 4b); Add. Cancelled as the menu is: a click outside,
+-- marked in the bag while typing; its add button. Cancelled as the menu is: a click outside,
 -- right-click on it, or Escape.
 
 local _, ns = ...
@@ -14,15 +14,14 @@ local EDITOR_W, EDITOR_LABEL_W, EDITOR_BOX_W, EDITOR_ROW = 300, 84, 186, 26
 local EDITOR_BOXES = { { "starts", "Starts with" }, { "contains", "Contains" }, { "ends", "Ends with" } }
 
 local editor     -- the frame, made the first time
-local previewKey -- the Custom being typed: the bag marks what it would take
+local previewKey -- the custom rule being typed: the bag marks what it would take
 
 local Trace = ns.Trace -- Core/Trace.lua
 
 -- The preview ----------------------------------------------------------------------------------------------------
 
--- The items the Custom being typed would sort if it were added where it was dropped, marked in the bag
--- (BagBorders.Mark), and how many (user, 2026-12-04: an item a higher entry sorts isn't its, so it isn't marked or
--- counted).
+-- The items the custom rule being typed would sort if it were added where it was dropped, marked in the bag
+-- (BagBorders.Mark), and how many (an item a higher entry sorts isn't its, so it isn't marked or counted).
 local function MarkMatches()
 	if not editor:IsShown() then
 		return 0 -- its boxes being emptied as it opens
@@ -46,7 +45,7 @@ end
 
 -- The editor ------------------------------------------------------------------------------------------------------
 
--- The Custom the editor describes now: its key, or nil when no box or no tick is filled in.
+-- The custom rule the editor describes now: its key, or nil when no box or no tick is filled in.
 local function EditorKey()
 	local spec = { name = editor.name:GetChecked(), tooltip = editor.tooltip:GetChecked() }
 	for _, b in ipairs(EDITOR_BOXES) do
@@ -56,7 +55,7 @@ local function EditorKey()
 	return ns.Custom.Parse(key) and key or nil
 end
 
--- Is a Custom that matches the same items already in the order? Case doesn't count: matching ignores it.
+-- Is a custom rule that matches the same items already in the order? Case doesn't count: matching ignores it.
 local function CustomTaken(key)
 	for _, e in ipairs(ns.Rules.CopyOrder()) do
 		for _, r in ipairs(e.rules or {}) do
@@ -68,7 +67,8 @@ local function CustomTaken(key)
 	return false
 end
 
--- After every keystroke and tick: what matches, marked in the bag and counted; Add only for a new Custom.
+-- After every keystroke and tick: what matches, marked in the bag and counted; the add button only for a new
+-- custom rule.
 local function Update()
 	local key = EditorKey()
 	local taken = key ~= nil and CustomTaken(key)
@@ -181,7 +181,7 @@ local function Build()
 	CustomEditor.frame = editor -- for Tests/setup_check.lua
 end
 
--- The editor for a Custom let go on `t`: empty, Name ticked, beside the pointer, the first box ready to type in.
+-- The editor for a custom rule let go on `t`: empty, Name ticked, beside the pointer, the first box ready to type in.
 function CustomEditor.Show(t)
 	if not editor then
 		Build()

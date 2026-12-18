@@ -1,8 +1,8 @@
--- Undo: Undo and Redo for the order (Rules.lua) while the bag panel is open (user, 2026-12-03). Each change puts the
--- order from before it on the Undo stack; Undo and Redo step back and forth; a new change clears Redo. Both stacks go
+-- Undo: undo and redo for the order (Rules.lua) while the bag panel is open. Each change puts the order from before
+-- it on the undo stack; undo and redo step back and forth; a new change clears redo. Both stacks go
 -- when the panel closes. A step is the whole order, compared by its key (Rules.OrderKey), so an edit that changes
--- nothing isn't one. Load and Reset aren't steps: they start Undo and Redo over (Undo.Forget; user, 2026-12-16: "we
--- have snapshots to recover").
+-- nothing isn't one. Loading a save and a reset aren't steps: they start undo and redo over (Undo.Forget), since the
+-- snapshot each makes first is the way back.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -11,7 +11,7 @@ local Undo = {}
 ns.Undo = Undo
 
 local KEEP = 200
-local back, ahead, now -- the Undo stack, the Redo stack, the order as it is (nil: not started)
+local back, ahead, now -- the undo stack, the redo stack, the order as it is (nil: not started)
 
 local function State()
 	local order = ns.Rules.CopyOrder()

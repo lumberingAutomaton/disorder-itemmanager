@@ -1,6 +1,7 @@
 -- Entries: the order's entries as the bag panel's list shows them (List.lua, SortingView.lua): their names (each a
--- part per rule, Quest Items' two rules one part), their row ids, and Remove, Combine and Split by row id. The edits
--- themselves are Rules' (Rules.lua, "Editing"). Items not ordered yet stay attached to Free Space (Rules.PinDefault).
+-- part per rule, quest items' two rules one part), their row ids, and removing, combining and splitting by row id. The
+-- edits themselves are Rules' (Rules.lua, "Editing"). Items not ordered yet stay attached to the free-space line
+-- (Rules.PinDefault).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -8,14 +9,14 @@ ns.loadedFiles["Panel/Entries.lua"] = true -- see ns.FILES (Core.lua)
 local Entries = {}
 ns.Entries = Entries
 
-local GAP_ID = "gap" -- Free Space's row id
+local GAP_ID = "gap" -- the free-space line's row id
 Entries.GAP_ID = GAP_ID
 
 -- Entries -----------------------------------------------------------------------------------------------
 
 -- An entry's parts, as named: { label, icon, rules }, one a rule, but the Quest Items row's quest flag and Quest
--- category one part, "Quest Items"; anything combined into it follows it (user, 2026-12-15: a combined Quest Items
--- showed only "Quest Items").
+-- category one part, "Quest Items"; anything combined into it follows it (or a combined
+-- quest items entry would show only its own name).
 local function EntryParts(e)
 	local quest
 	for _, r in ipairs(e.rules) do
@@ -48,7 +49,7 @@ local function EntryLabel(e)
 end
 Entries.EntryLabel = EntryLabel
 
--- The unset items' entry (Rules.PinDefault): attached to Free Space, never a row of its own.
+-- The unset items' entry (Rules.PinDefault): attached to the free-space line, never a row of its own.
 function Entries.IsUnset(e)
 	return e.rules and #e.rules == 1 and e.rules[1].kind == "default"
 end
@@ -61,7 +62,7 @@ local function RowId(e)
 end
 Entries.RowId = RowId
 
--- The place of the row with this id (Rules' positions: entries and Free Space, top to bottom), and its entry.
+-- The place of the row with this id (Rules' positions: entries and the free-space line, top to bottom), and its entry.
 local function PositionOf(id)
 	for i, e in ipairs(ns.Rules.CopyOrder()) do
 		if RowId(e) == id then
@@ -74,8 +75,8 @@ Entries.PositionOf = PositionOf
 -- Changing the order ------------------------------------------------------------------------------------
 -- By row id, as the panel knows its rows; the edits themselves are Rules' (Rules.lua, "Editing").
 
--- An entry dragged out (off the bag panel) goes at once (user, 2026-12-03: dragging in adds,
--- dragging out removes), all its rules in one change, so one Undo brings it back. Its items fall back to the next
+-- An entry dragged out (off the bag panel) goes at once (dragging in adds, dragging out
+-- removes), all its rules in one change, so one undo brings it back. Its items fall back to the next
 -- broader rule, or to not ordered.
 local function Remove(id)
 	local pos = PositionOf(id)
@@ -85,7 +86,7 @@ local function Remove(id)
 end
 Entries.Remove = Remove
 
--- Entry `fromId`'s rules join entry `toId`, after its own; one change, so one Undo splits them again. (The bag panel
+-- Entry `fromId`'s rules join entry `toId`, after its own; one change, so one undo splits them again. (The bag panel
 -- asks first, with its menu.)
 function Entries.Combine(fromId, toId)
 	local from, to = PositionOf(fromId), PositionOf(toId)
@@ -94,8 +95,8 @@ function Entries.Combine(fromId, toId)
 	end
 end
 
--- A combined entry's rules each become an entry of their own, in its place, in the order they were added (user,
--- 2026-12-03: a right-click, then Split). One change, so one Undo joins them again.
+-- A combined entry's rules each become an entry of their own, in its place, in the order they were added (from its
+-- right-click menu). One change, so one undo joins them again.
 function Entries.Split(id)
 	local pos = PositionOf(id)
 	if pos then

@@ -5,17 +5,17 @@ ns.loadedFiles = ns.loadedFiles or {}
 ns.loadedFiles["View/Borders/Looks.lua"] = true -- see ns.FILES (Core.lua)
 local Borders = ns.Borders
 
--- Pluggable (user, 2026-12-15: "a loader where we can drop in a new lua file"). A look is a file, in Disorder's
--- Looks folder or in an addon of its own that loads after Disorder, calling Borders.AddLook with a table:
+-- Pluggable: a look is a file, dropped into the addon's Looks folder or in an addon of its own that loads after this
+-- one, calling Borders.AddLook with a table:
 --   id     unique, what the setting saves ("glow")
---   name   its radio button in Options ("Glow")
---   blurb  optional: a sentence for Options' help ("Glow outlines them.")
+--   name   its radio button in the settings ("Glow")
+--   blurb  optional: a sentence for the settings' help ("Glow outlines them.")
 --   order  where it sits among the radio buttons, lowest first
 --   Make(frame, sublevel)    -> pieces: its textures for one slot, made on `frame` under OVERLAY `sublevel`
 --   Draw(pieces, shape, colour, how)  one slot: shape from Borders.Shape, colour {r, g, b} (not softened yet);
 --                            how.alpha: the line's strength asked for, how.lit: the group pointed at;
 --                            how.strong: lit stands out more, how.faded: another group is lit, this one faded (both
---                            while the bag panel is open: the bag customizer, user 2026-12-15)
+--                            while the bag panel is open)
 --   Hide(pieces)
 -- A look that errors is put out for that slot (its pieces hidden) and remembered in look.failed; the rest go on.
 
@@ -74,7 +74,7 @@ function Borders.Pieces(e)
 end
 
 -- Draw a slot in look `id` (glow if not given; the first look if that isn't there either), colour c, line alpha a;
--- lit: the group pointed at; more (optional): { strong, faded, quiet }, as for a look's how (quiet: the Sorting view's
+-- lit: the group pointed at; more (optional): { strong, faded, quiet }, as for a look's how (quiet: the sorting view's
 -- white with no look chosen; a look may ignore it). Another look drawn there before
 -- is hidden.
 function Borders.Draw(e, shape, c, a, id, lit, more)

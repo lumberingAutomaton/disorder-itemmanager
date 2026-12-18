@@ -1,7 +1,6 @@
--- Preview (ns.SavePreview): pointing at a save in the Saves view shows the bag as it would make it, its order and its
--- options (step 5b, user 2026-12-16: "full preview"), with a label over the bag (user, 2026-12-16: no outline round the
--- bag, the items moving and the label are enough). Nothing is saved: the order stands in for the layout only
--- (Rules.TryOrder), the options are read in place of the player's (Display.PreviewOptions). The Saves view doesn't edit
+-- Preview (ns.SavePreview): pointing at a save in the saves view shows the bag as it would make it, its order and its
+-- options, with a label over the bag (no outline round the bag: the items moving and the label are enough). Nothing is saved: the order stands in for the layout only
+-- (Rules.TryOrder), the options are read in place of the player's (Display.PreviewOptions). The saves view doesn't edit
 -- the bag, so its look is the save's own, borders off included.
 
 local _, ns = ...

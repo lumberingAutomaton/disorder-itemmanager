@@ -1,11 +1,11 @@
--- Carry: an item from the bag, carried onto the Sorting list (the bag customizer's step 4, 2026-12-15). Picked up with
--- the game's own drag (the step 1 probe: our frames see it on the cursor, get it when it's let go, and ClearCursor
+-- Carry: an item from the bag, carried onto the sorting view's list. Picked up with the game's own drag (tried in
+-- game: our frames see it on the cursor, get it when it's let go, and ClearCursor
 -- puts it back in its slot). Held over the list, it shows where it would land, in its group's colour, its group lit in
 -- the bag; let go there, it goes back to its slot and the menu asks what to add (Menu.OfferItem): a new entry
 -- between entries, or into the entry under it. Let go anywhere else on the panel, it just goes back. Nothing shows for
 -- an item no choice would move (Adding.Movers: none).
 --
--- The list it's carried onto (the bag panel's Sorting view) is handed in with Carry.Attach: what it needs of the list,
+-- The list it's carried onto (the bag panel's sorting view) is handed in with Carry.Attach: what it needs of the list,
 -- nothing more.
 
 local _, ns = ...
@@ -87,7 +87,7 @@ end
 
 -- Every frame the panel shows: an item picked up, held over the list, put down. A release over the panel is caught
 -- here too, wherever it is: the header's buttons and the scroll bar take the mouse without catching a drop, which left
--- the item on the cursor (user, 2026-12-15: "doesn't drop on release").
+-- the item on the cursor, not dropped on release.
 function Carry.Update()
 	local down = IsMouseButtonDown("LeftButton")
 	local released = wasDown and not down

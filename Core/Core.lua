@@ -1,5 +1,5 @@
--- Core: start-up, the load check, events, and /dim (the only command: it opens Sort Order beside the bag, the bag
--- panel, since 2026-12-15; the settings window until then; user, 2026-11-26). Everything else lives in its feature's file (see ns.FILES).
+-- Core: start-up, the load check, events, and /dim (the only command: it opens the bag panel beside the bag).
+-- Everything else lives in its feature's file (see ns.FILES).
 
 local ADDON, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -29,7 +29,7 @@ ns.ADDON = ADDON
 -- global besides the saved settings and /dim.
 DisorderItemManager = ns
 
--- A Custom's tooltip text came late, or read differently (Custom.lua): the open bag and its panel show the new answer
+-- A custom rule's tooltip text came late, or read differently (Custom.lua): the open bag and its panel show the new answer
 -- (not in combat: the bag is laid out again).
 ns.Custom.OnArrived = function()
 	if not InCombatLockdown() then
@@ -51,7 +51,7 @@ end
 
 SLASH_DISORDERITEMMANAGER1 = "/dim"
 SlashCmdList.DISORDERITEMMANAGER = function(msg)
-	ns.BagPanel.Toggle() -- the order beside the bag (the bag customizer, 2026-12-15)
+	ns.BagPanel.Toggle() -- the order beside the bag
 end
 
 -- Events --------------------------------------------------------------------------------------
@@ -79,7 +79,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		-- instead of failing quietly.
 		local missing = ns.MissingFiles()
 		if #missing > 0 then
-			Print("|cffff6666File Not Found: " .. table.concat(missing, ", ") .. ". Reinstall Disorder and /reload.|r")
+			Print("|cffff6666File Not Found: " .. table.concat(missing, ", ") .. ". Reinstall " .. ns.L("AddonName") .. " and /reload.|r")
 			self:UnregisterAllEvents()
 			return
 		end
@@ -88,8 +88,8 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		ns.SortButton.Setup()
 		ns.BagView.Setup()
 	elseif event == "PLAYER_LOGOUT" then
-		-- Logout, quit and /reload all fire this before WoW writes saved data: a Snapshot of the rules if
-		-- they've changed (user, 2026-11-25: logout rather than login; a crash skips it, but then the
+		-- Logout, quit and /reload all fire this before WoW writes saved data: a snapshot of the rules if
+		-- they've changed (at logout rather than login; a crash skips it, but then the
 		-- session's changes aren't written either).
 		ns.Saves.Snapshot()
 	elseif event == "PLAYER_ENTERING_WORLD" then

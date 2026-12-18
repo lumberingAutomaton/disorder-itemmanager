@@ -1,7 +1,7 @@
 -- Menu: the menu beside the pointer (a popup: Popup.lua), one choice per line, as wide as its longest choice needs (in
 -- game: "Trade Goods/Metal & Stone" was cut off at a fixed 250), within MENU_MIN and MENU_MAX. Two uses: an item from
 -- the bag let go on the list, its ways to be added (Carry.lua, Adding.Movers); and choices made elsewhere, each an
--- action (Combine or Cancel, an entry's right-click Split and Remove).
+-- action (combine or cancel; an entry's right-click: split and remove).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -82,7 +82,7 @@ local function Show(t, opts, item)
 	if not menu then
 		Build()
 	end
-	-- As wide as its heading too (user, 2026-12-16: a combined entry's name ran past the menu's edge): measured
+	-- As wide as its heading too (a combined entry's name can be long): measured
 	-- free, then held inside the menu, cut short past its widest.
 	menu.head:ClearAllPoints()
 	menu.head:SetPoint("TOPLEFT", 10, -8)
@@ -117,7 +117,7 @@ local function Show(t, opts, item)
 	Trace("bag:", "menu open", t.type, t.at or t.pos, table.concat(names, " "))
 end
 
--- Choices made elsewhere (the Sorting view's combine and right-click, the palette's combine): each an action, headed
+-- Choices made elsewhere (the sorting view's combine and right-click, the palette's combine): each an action, headed
 -- by `head`; onClose runs however it closes, a choice made or cancelled.
 function Menu.ShowChoices(head, actions, onClose)
 	if ns.Popup.IsOpen() then

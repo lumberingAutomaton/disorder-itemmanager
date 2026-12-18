@@ -1,6 +1,6 @@
--- Popup: a small window beside the pointer, one at a time: the drop menu (Menu.lua) or the Custom editor
--- (CustomEditor.lua). Under it, over everything else, a catcher: a click anywhere but the popup cancels it (user,
--- 2026-12-01: like a context menu at the pointer). Escape cancels too, and stops there, so the game's own Escape
+-- Popup: a small window beside the pointer, one at a time: the drop menu (Menu.lua) or the custom rule
+-- editor (CustomEditor.lua). Under it, over everything else, a catcher: a click anywhere but the popup cancels it
+-- (like a context menu at the pointer). Escape cancels too, and stops there, so the game's own Escape
 -- doesn't close anything else.
 
 local _, ns = ...

@@ -1,4 +1,4 @@
--- Look: what the bag panel, the palette and the Saves view share so they read as one: colours, backdrops, plates and
+-- Look: what the bag panel, the palette and the saves view share so they read as one: colours, backdrops, plates and
 -- rims, a row's size and its item icons, and the bag they sit beside.
 
 local _, ns = ...
@@ -12,7 +12,7 @@ function Look.Bag()
 	return ContainerFrameCombinedBags
 end
 
-Look.SAND = { 0.78, 0.66, 0.43 }    -- Free Space, and the gap's group in the bag
+Look.SAND = { 0.78, 0.66, 0.43 }    -- the free-space line, and the gap's group in the bag
 Look.NEUTRAL = { 0.85, 0.85, 0.85 } -- a row or chip with no colour of its own
 Look.WASH_A = 0.16                  -- a row's hover wash: its colour times this, added over it
 
@@ -20,7 +20,7 @@ Look.WASH_A = 0.16                  -- a row's hover wash: its colour times this
 Look.ROW = { H = 37, GAP = 5, ICON = 31, ICONS = 3 }
 Look.ROW.TEXT_X = 3 + Look.ROW.ICONS * (Look.ROW.ICON + 3) + 6
 
--- Backdrops: a panel (the bag panel, the palette), a popup (the menu, the Custom editor), a flat plate with a 1 px edge.
+-- Backdrops: a panel (the bag panel, the palette), a popup (the menu, the custom rule editor), a flat plate with a 1 px edge.
 local PANEL_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
 	tile = true, tileSize = 16, edgeSize = 14, insets = { left = 3, right = 3, top = 3, bottom = 3 } }
 local POPUP_BACKDROP = { bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -39,8 +39,8 @@ function Look.StylePopup(f)
 	f:SetBackdropBorderColor(1, 0.82, 0, 1)
 end
 -- The hover wash in colour c. Its strength goes in its colour, not its alpha: a texture's alpha is one value in the
--- game, and the list sets it to 0 and back to 1 in a drag, which made the wash full strength (user, 2026-12-15: far
--- too bright). Added light, so the colour times WASH_A at full alpha is the colour at WASH_A.
+-- game, and the list sets it to 0 and back to 1 in a drag, which made the wash full strength (far too
+-- bright). Added light, so the colour times WASH_A at full alpha is the colour at WASH_A.
 function Look.Wash(f, c)
 	local glow = f:GetHighlightTexture()
 	if glow then

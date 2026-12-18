@@ -1,7 +1,7 @@
--- Checks the order and its edits (Rules.lua: RankingList, SetOrder, PinDefault, and "Editing": MoveRow, RemoveEntry,
--- Combine, Split, WithAdded): the Empty Space's position is the layout, unset items stay attached to it, an entry
+-- Checks the order and its edits (Rules.RankingList, Rules.SetOrder, Rules.PinDefault, and "Editing": Rules.MoveRow,
+-- Rules.RemoveEntry, Rules.Combine, Rules.Split, Rules.WithAdded): the free-space line's position is the layout, unset items stay attached to it, an entry
 -- can hold two rules, and items sort the way the list shows (an item's place is its entry's position; entries before
--- the Empty Space pack from the top).
+-- the free-space line pack from the top).
 -- Run: lua Tests/ranking_check.lua (from the addon folder).
 Enum = { ItemQuality = { Poor = 0 } }
 date = os.date
@@ -130,14 +130,14 @@ W.SetOrder({ Rung("item", HS), Rung("subclass", "0:1"), Rung("subclass", "0:7"),
 	{ divider = true }, Rung("class", 2), Rung("class", 4), Rung("class", 7), Rung("class", 15), Rung("flag", "gray") })
 Expect("item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest+class:12 flag:unboundGear class:1 class:9 default | "
 	.. "class:2 class:4 class:7 class:15 flag:gray", "a longer order")
--- One entry, and inside it the first rule nearest the edge (2026-12-03): above Free Space, the quest flag's items
+-- One entry, and inside it the first rule nearest the edge: above the free-space line, the quest flag's items
 -- before the Quest group's.
 local quest = Item(10, 12)
 quest.isQuestItem = true
 local questGroup = Item(11, 12)
 assert(math.floor(Wt(quest)) == math.floor(Wt(questGroup)), "the quest rules aren't one entry")
 assert(Wt(quest) < Wt(questGroup), "above Free Space, the entry's first rule isn't nearest the top")
--- Below Free Space it mirrors: the first rule nearest the bottom, so its place is the larger. Still one entry, and
+-- Below the free-space line it mirrors: the first rule nearest the bottom, so its place is the larger. Still one entry, and
 -- still between its neighbours.
 W.SetOrder({ Rung("item", HS), { divider = true }, Rung("class", 7), Rung("class", 2, "class", 4),
 	Rung("flag", "gray") })
@@ -162,8 +162,8 @@ Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:que
 assert(not W.MoveRow(3, 3) and not W.MoveRow(0, 2) and not W.MoveRow(2, 99), "bad moves accepted")
 CheckSaved()
 
--- Split and Combine (the panel's right-click Split; an entry dropped onto another, Combine): positions in the list as
--- saved. Now: 1 Empty Space, 2 Gray, 3 Hearthstone, 4-5 subclasses, 6 class:0, 7 Quest Items (two rules), 8 BoE ...
+-- Splitting and combining (the panel's right-click split; an entry dropped onto another, combine): positions in the
+-- list as saved. Now: 1 the free-space line, 2 Gray, 3 Hearthstone, 4-5 subclasses, 6 class:0, 7 Quest Items (two rules), 8 BoE ...
 assert(W.Split(7))
 Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:quest class:12 flag:unboundGear class:1 "
 	.. "class:9 class:2 class:4 class:7 class:15", "Split: each rule its own entry, in place, in order")
@@ -180,12 +180,12 @@ assert(not W.Split(3) and not W.Split(1) and not W.Combine(1, 3) and not W.Combi
 	and not W.RemoveEntry(1) and not W.RemoveEntry(99), "an edit of Free Space, one rule, or nothing, was taken")
 CheckSaved()
 
--- RemoveEntry (dragged off the panel, or Remove): the whole entry, both rules of a combined one.
+-- RemoveEntry (dragged off the panel, or removed from its menu): the whole entry, both rules of a combined one.
 assert(W.RemoveEntry(7))
 Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 class:4 "
 	.. "class:2 class:7 class:15", "the combined entry went with both its rules")
 
--- WithAdded (a Types chip, an item from the bag, a Custom, dropped on the panel): the order with the rules added, not
+-- WithAdded (a palette chip, an item from the bag, a custom rule, dropped on the panel): the order with the rules added, not
 -- saved until SetOrder; into a gap (after `at` places) or onto an entry, after its rules; nil for anything else.
 local added = W.WithAdded({ type = "gap", at = 0 }, { { kind = "item", key = 3 } })
 Expect("| default flag:gray item:6948 subclass:0:1 subclass:0:7 class:0 flag:unboundGear class:1 class:9 class:4 "

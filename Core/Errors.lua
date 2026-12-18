@@ -1,6 +1,6 @@
 -- Errors: what the addon's guarded calls caught. Drawing the bag runs inside Blizzard's bag code, so a failure there is
 -- caught (ns.Safe, in place of pcall) rather than let break the bag; each one is kept, with where it happened, for
--- outside tools to show (ns.Errors). Players see nothing (user, 2026-12-16: no chat lines on failure). Loads first, so
+-- outside tools to show (ns.Errors). Players see nothing: no chat lines on failure. Loads first, so
 -- every file can use it.
 --
 -- Saved (DisorderItemManagerDB.errors): the last MAX distinct errors, newest first, each { message, stack, count,

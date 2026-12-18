@@ -1,6 +1,6 @@
--- Custom rules (Custom.lua) and where they rank (Rules.lua): the key form, the entry's name, cleaning tooltip text,
+-- The custom rules (Custom.lua) and where they rank (Rules.lua): the key form, the entry's name, cleaning tooltip text,
 -- matching (starts with, contains, ends with; name, tooltip or either; case-insensitive plain text), items and spell
--- text that arrive late, and the rank: just under single items, the higher Custom first.
+-- text that arrive late, and the rank: just under single items, the higher custom rule first.
 -- Run: lua Tests/custom_check.lua (from the addon folder).
 Enum = { ItemQuality = { Poor = 0 } }
 DisorderItemManagerDB = {}
@@ -157,8 +157,8 @@ C.OnSpellLoaded(11009)
 RunTimers()
 assert(arrived == 2, "Items redrawn once for the spell")
 assert(C.Matches(rumKey, 9261), "the Use line, read again")
--- A tooltip read short, its name there but a line missing (user, 2026-12-16: "This Item Begins a Quest" missed until
--- a /reload): reading again (the panel or the editor opening) finds the line, drops the old answer, notes the
+-- A tooltip read short, its name there but a line missing (as "This Item Begins a Quest" can be until a
+-- /reload): reading again (the panel or the editor opening) finds the line, drops the old answer, notes the
 -- change and redraws once; read again with nothing new, nothing changes.
 TIPS[7000] = { "Crystal Infused Scale", "Soulbound" }
 local questKey = Spec("nt", "", "", "begins a quest")
@@ -177,7 +177,7 @@ RunTimers()
 assert(arrived == before + 1, "redrawn with nothing changed")
 print("late arrivals OK")
 
--- The rank: just under single items, above the flags and groups; the higher Custom first, either side of Free Space.
+-- The rank: just under single items, above the flags and groups; the higher custom rule first, either side of the free-space line.
 local fed, food, rum = Spec("t", "", "well fed", ""), Spec("t", "", "while eating", ""), Spec("nt", "", "rum", "")
 local function Item(id, extra)
 	local it = { itemID = id, classID = 0, subclassID = 5, subKey = "0:5", quality = 1, isBound = true, equipLoc = "",
@@ -196,7 +196,7 @@ R.SetOrder({
 })
 assert(P.Resolve(fish) == 2, "both Customs match the buff food: the higher wins " .. P.Resolve(fish))
 assert(P.Resolve(water) == 1, "no Custom matches: its group")
-assert(P.Resolve(volatile) == 7, "a Custom beats a flag") -- not ordered yet sits at 4, by Free Space
+assert(P.Resolve(volatile) == 7, "a Custom beats a flag") -- not ordered yet sits at 4, by the free-space line
 local levels, winner = P.Explain(fish)
 assert(levels[winner].kind == "custom" and levels[winner].key == food and levels[winner].label == "…while eating…")
 assert(levels[2].key == food and levels[3].key == fed and levels[4].key == rum and levels[5].kind == "flag",
@@ -216,7 +216,7 @@ local p = P.Resolve(fish)
 assert(p > 3 and p < 3.01, "below: the first rule nearest the bottom " .. p)
 print("rank OK")
 
--- Saved like any rule: the key goes through Clean, History and Undo untouched.
+-- Saved like any rule: the key goes through Clean, saves and undo untouched.
 U.Start()
 R.SetOrder({ { rules = { { kind = "custom", key = odd } } }, { divider = true } })
 assert(R.CopyOrder()[1].rules[1].key == odd)

@@ -1,8 +1,7 @@
--- SortButton: the gear over the bag's sort button, which opens the Disorder window. Auto-sort is the only sort (the
--- redesign, step 2), so the sort button no longer sorts: the gear covers it, in its place, and its own click opens the
--- window too, so Blizzard's sort never runs from it. (The bag menu's Clean Up Bags is left alone, user 2026-12-02:
--- Blizzard's sort runs, and auto-sort puts the order back.) The progress sweep that ran over the gear and the backpack
--- button while a sort moved things went 2026-12-13 (user: vestigial; merges are a few moves).
+-- SortButton: the gear over the bag's sort button, which opens the bag panel. The bag shows itself in order, so the
+-- sort button no longer sorts: the gear covers it, in its place, and its own click opens the panel too, so Blizzard's
+-- sort never runs from it. (The bag menu's own clean-up is left alone: Blizzard's sort moves the items, and the bag
+-- still shows them in order.)
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -13,8 +12,8 @@ local N, L = ns.Noun, ns.L -- nouns in their colour, plain words (see Text.lua)
 
 local gear -- made at login (SortButton.Setup)
 
--- Sort Order beside the bag, open or closed (the bag customizer, 2026-12-15; the window opens from its tabs).
-local function OpenWindow()
+-- The bag panel beside the bag, open or closed.
+local function TogglePanel()
 	if not InCombatLockdown() then -- it shows red: nothing opens in combat
 		ns.BagPanel.Toggle()
 	end
@@ -28,8 +27,8 @@ local function ShowTooltip(owner)
 end
 
 -- In combat ----------------------------------------------------------------------------------
--- Nothing can move in combat and the window doesn't open, so the gear shows red until it ends (user, 2026-12-01:
--- answer a click that can't work where it was made, not in chat).
+-- Nothing can move in combat and the panel doesn't open, so the gear shows red until it ends (a click that can't work
+-- is answered where it was made, not in chat).
 
 function SortButton.OnCombat(on)
 	if not gear then
@@ -46,7 +45,7 @@ end
 
 -- The gear -----------------------------------------------------------------------------------
 -- A child of the sort button (so it shows and moves with it), covering it, with the sort button's own art hidden.
--- Blizzard's button-style gear: people read a gear as "settings" (picked in game, 2026-11-24). The icon is 15 units,
+-- Blizzard's button-style gear: people read a gear as "settings" (picked in game). The icon is 15 units,
 -- centred on the search bar's height (the sort button sits a little lower), re-measured when shown and whenever
 -- Blizzard repositions the sort button: when it sat left of the sort button, 15 looked right and 16 half a pixel low.
 -- The size and place over the sort button are to be tuned in game.
@@ -90,7 +89,7 @@ local function CreateGear()
 	end)
 	hooksecurefunc(sortButton, "SetPoint", function() C_Timer.After(0, Align) end)
 	b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-	b:SetScript("OnClick", OpenWindow)
+	b:SetScript("OnClick", TogglePanel)
 	b:SetScript("OnEnter", ShowTooltip)
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	gear = b
@@ -106,7 +105,7 @@ local function TakeOverSortButton()
 		return -- auto-sort and /dim still work
 	end
 	button:RegisterForClicks("LeftButtonUp")
-	button:SetScript("OnClick", OpenWindow)
+	button:SetScript("OnClick", TogglePanel)
 	button:SetScript("OnEnter", ShowTooltip)
 end
 

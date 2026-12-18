@@ -1,13 +1,13 @@
--- BagBorders: the category borders on the bag's own buttons (Options > Category borders, user 2026-12-12; off unless
--- chosen, Display.lua): with each layout (BagView.lua), an outline round each group's run, Free Space's included, drawn
+-- BagBorders: the category borders on the bag's own buttons (the settings' category borders; off unless chosen,
+-- Display.lua): with each layout (BagView.lua), an outline round each group's run, the free space's included, drawn
 -- on the buttons themselves by the chosen look (Borders/Looks.lua). Like the layout, they stay as they are until the
 -- bag opens again. Nothing for a profession bag's slots, or when the order has no entries.
 --
--- Pointing (user, 2026-12-13): pointing at a button lights its group, an empty slot's Free Space. Another button of
+-- Pointing: pointing at a button lights its group, an empty slot lights the free space's. Another button of
 -- the same group, or the gaps between buttons, change nothing; a button of another group switches at once. Pointing at
 -- none for HOLD seconds puts it out; so does the bag closing. Lit: brighter with Always, the only group shown with On
--- hover. The bag panel points at groups too, and hears when the lit one changes (one highlight for both, the bag
--- customizer's step 3). Marking: items set apart, each a box of its own, every group faded round them.
+-- hover. The bag panel points at groups too, and hears when the lit one changes (one highlight for
+-- both). Marking: items set apart, each a box of its own, every group faded round them.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -25,8 +25,8 @@ local drawn = {}  -- buttons with a border showing
 local painted     -- the borders' layout: groups, colours, n, lead, and each button's place (at)
 local lit         -- the group pointed at, or nil
 local holding     -- the wait before lit goes out: a fresh table each time, so an older wait does nothing
-local litWatchers = {} -- told when lit changes (the bag panel's Sorting view: its rows light with the bag's)
-local marking     -- while set, fn(item): is it marked (the palette's chip hovered, the Custom editor's preview)
+local litWatchers = {} -- told when lit changes (the bag panel's sorting view: its rows light with the bag's)
+local marking     -- while set, fn(item): is it marked (the palette's chip hovered, the custom rule editor's preview)
 
 -- A group's colour as drawn: its own, or white while sorting with no look.
 local function ColourOf(g)
@@ -61,7 +61,7 @@ local function DrawAt(i)
 		return
 	end
 	b.DisorderEdges = b.DisorderEdges or B.MakeEdges(b, 4)
-	-- Marked items (the bag customizer's step 4b: what a chip would take): each a box of its own, strong, and every
+	-- Marked items (what a chip would take): each a box of its own, strong, and every
 	-- group faded round them.
 	if marking then
 		if marked then
@@ -73,8 +73,8 @@ local function DrawAt(i)
 		drawn[b] = true
 		return
 	end
-	-- With the bag panel open (editing): the lit group stronger, the others faded while one is lit (user, 2026-12-15:
-	-- lit from a row was "way too subtle"). Otherwise as before.
+	-- With the bag panel open (editing): the lit group stronger, the others faded while one is lit (lit
+	-- from a row, anything less is too subtle). Otherwise as before.
 	local focus = Display.Editing() and lit ~= nil
 	B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.ActiveStyle(),
 		not hover and g == lit, { strong = focus, faded = focus and g ~= lit, quiet = Display.Neutral() })
@@ -203,7 +203,7 @@ function BagBorders.OnLit(fn)
 end
 
 -- Mark the items fn(item) is true for (nil: none), each a box of its own, the groups faded round them: what a palette
--- chip would take, what the Custom being typed matches. Drawn at once.
+-- chip would take, what the custom rule being typed matches. Drawn at once.
 function BagBorders.Mark(fn)
 	if fn == marking then
 		return

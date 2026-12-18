@@ -1,12 +1,12 @@
--- BagPanel: the panel beside the bag (the bag customizer, step 2, 2026-12-15), titled Disorder:
--- a tall panel left of the Combined Backpack with three views under tabs, Sorting (SortingView.lua), Options
--- (Options.lua) and Saves (SavesView.lua), and any another addon adds (Panel.AddView); Undo and Redo on Sorting.
+-- BagPanel: the panel beside the bag, titled with L("OrderPanel"): a tall panel left of the Combined Backpack with
+-- three views under tabs, sorting (SortingView.lua), settings (Options.lua) and saves (SavesView.lua), and any another
+-- addon adds (Panel.AddView); undo and redo on the sorting view.
 -- - Opened by the gear on the bag and /dim, the bag with it; closes with the bag, and in combat.
 -- - Its bottom sits just above the profession bag windows Blizzard puts left of the bag, or level with the bag's
---   bottom if there are none ("move down if no trade bag"); it grows upward with the Sorting list, to a margin under
---   the screen's top, then the list scrolls. One height for every view (step 5a, 2026-12-16).
--- - Every change to the order, from anywhere (an edit, Undo, Load, Reset), lays the open bag out again
---   (BagView.LayOutNow) and redraws; while Sorting shows, the bag shows every group's borders (Display.SetEditing).
+--   bottom if there are none ("move down if no trade bag"); it grows upward with the sorting view's list, to a margin
+--   under the screen's top, then the list scrolls. One height for every view.
+-- - Every change to the order, from anywhere (an edit, undo, loading a save, a reset), lays the open bag
+--   out again (BagView.LayOutNow) and redraws; while the sorting view shows, the bag shows every group's borders (Display.SetEditing).
 -- The panel is the shell: it knows its views by their pages, not what's in them.
 
 local _, ns = ...
@@ -23,10 +23,10 @@ local HEADER = 70     -- the title and the tab row
 local SIDE_GAP = 6    -- between the panel and the bag
 local TOP_MARGIN = 60 -- kept clear under the screen's top (screen pixels)
 local MIN_H = 160
-local OPTIONS_H = 380 -- the Options view's own height: the panel is never shorter while it might show
+local OPTIONS_H = 380 -- the settings view's own height: the panel is never shorter while it might show
 
 local frame
-local view = "Order"  -- the view showing: Order, Options or Load (step 5a, 2026-12-16), or one another addon added
+local view = "order"  -- the view showing: order, settings or saves, or one another addon added
 local pages = {}      -- each view's frame
 local extraViews = {} -- views another addon added (Panel.AddView): { name, build }
 local MakePage        -- below
@@ -72,7 +72,8 @@ local function Place()
 	local top = (Screen(UIParent, "GetTop") or 0) - TOP_MARGIN
 	local room = math.max(MIN_H, (top - bottom) / eff)
 	local want = HEADER + ns.SortingView.ContentHeight() + PAD + 4
-	-- One height for the three views (the same window): the Order view's, at least Options'; Load scrolls in it.
+	-- One height for the three views (the same window): the sorting view's, at least the settings'; the saves
+	-- scroll in it.
 	frame:SetHeight(math.max(MIN_H, math.min(math.max(want, OPTIONS_H), room)))
 	frame:ClearAllPoints()
 	frame:SetPoint("BOTTOMRIGHT", bag, "BOTTOMLEFT", -SIDE_GAP, (bottom - bagBottom) / eff)
@@ -115,11 +116,11 @@ local function Build()
 	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	frame.title:SetPoint("TOPLEFT", PAD + 2, -PAD)
 	frame.title:SetText(L("OrderPanel"))
-	-- Tabs on the left, the current one lit; Undo and Redo on the right (user, 2026-12-15).
+	-- Tabs on the left, the current one lit; undo and redo on the right.
 	frame.tabs = {}
 	local x = PAD
-	-- Named Sorting, Options and Saves (user, 2026-12-16); known inside as Order, Options and Load.
-	for _, tab in ipairs({ { "Order", 64, L("SortingTab") }, { "Options", 66, "Options" }, { "Load", 54, L("SavesTab") } }) do
+	-- Each view's name inside, its width, its label.
+	for _, tab in ipairs({ { "order", 64, L("SortingTab") }, { "settings", 66, L("OptionsTab") }, { "saves", 54, L("SavesTab") } }) do
 		local b = HeaderButton(tab[3], tab[2])
 		b:SetPoint("TOPLEFT", x, -34)
 		frame.tabs[tab[1]] = b
@@ -150,30 +151,30 @@ local function Build()
 	rule:SetPoint("TOPLEFT", PAD, -HEADER + 6)
 	rule:SetPoint("TOPRIGHT", -PAD, -HEADER + 6)
 
-	pages.Order = ns.SortingView.Build(frame, PAD, HEADER, W)
-	-- Options and Load (step 5a): pages over the same place as the list; then any another addon added (AddView).
-	for _, name in ipairs({ "Options", "Load" }) do
+	pages.order = ns.SortingView.Build(frame, PAD, HEADER, W)
+	-- The settings and the saves: pages over the same place as the list; then any another addon added (AddView).
+	for _, name in ipairs({ "settings", "saves" }) do
 		MakePage(name)
 	end
 	frame.pages = pages
-	ns.Options.Build(pages.Options)
-	ns.SavesView.Build(pages.Load)
+	ns.Options.Build(pages.settings)
+	ns.SavesView.Build(pages.saves)
 	for _, v in ipairs(extraViews) do
 		v.build(MakePage(v.name))
 	end
-	-- Opening: the palette shown with it, then the Sorting view, which draws everything once (editing on, the list,
+	-- Opening: the palette shown with it, then the sorting view, which draws everything once (editing on, the list,
 	-- the palette's chips).
 	frame:SetScript("OnShow", function()
 		ns.Undo.Start()
 		ns.Custom.ReadAgain() -- a tooltip read short earlier: read again, the bag laid out again if any changed
 		ns.BagBorders.Point(nil) -- a group lit by the pointer crossing the bag on its way here: out now, not a moment later
 		ns.Palette.Open()
-		Panel.ShowView("Order")
+		Panel.ShowView("order")
 	end)
 	frame:SetScript("OnHide", function()
 		ns.SortingView.Stop()
 		if ns.Popup.IsOpen() then
-			ns.Popup.Close() -- a combine still being asked, or a Custom being typed: cancelled
+			ns.Popup.Close() -- a combine still being asked, or a custom rule being typed: cancelled
 		end
 		ns.SortingView.Closed()
 		ns.SavesView.Close() -- a preview put back, discarded saves gone for good
@@ -208,24 +209,24 @@ function Panel.Refresh()
 	ns.SortingView.Refresh()
 	Place()
 	ns.Palette.Refresh()
-	if view == "Load" then
+	if view == "saves" then
 		ns.SavesView.Refresh()
-	elseif view == "Options" then
-		ns.Options.RefreshPage(pages.Options)
+	elseif view == "settings" then
+		ns.Options.RefreshPage(pages.settings)
 	end
 end
 
--- Switch the view (the header's tabs). Options and Saves show the player's real settings on the bag, so a switch or
--- a save shows as it is (user, 2026-12-16); Sorting shows every group, as editing does. The palette dims off Order: nothing
--- drops on Options or Load (picking something up switches back).
+-- Switch the view (the header's tabs). The settings and the saves show the player's real settings on the bag, so a
+-- switch or a save shows as it is; the sorting view shows every group, as editing does. The palette dims off the
+-- sorting view: nothing drops on the others (picking something up switches back).
 function Panel.ShowView(name)
 	if not (frame and pages[name]) then
 		return
 	end
 	if view ~= name then
-		if view == "Order" then
+		if view == "order" then
 			ns.SortingView.Stop()
-		elseif view == "Load" then
+		elseif view == "saves" then
 			ns.SavesView.Leave()
 		end
 		view = name
@@ -239,14 +240,13 @@ function Panel.ShowView(name)
 			tab:UnlockHighlight()
 		end
 	end
-	-- Only Sorting edits the bag (every group shown, a white Glow if borders are off). Options and Saves show the real setup,
-	-- since there you judge what a setting or a save looks like (user, 2026-12-16: Saves showed Glass for a setup
-	-- with no borders).
-	ns.Display.SetEditing(name == "Order")
-	ns.Palette.SetDimmed(name ~= "Order")
-	-- Undo and Redo are for order edits: only on Sorting (step 5b; Load and Reset aren't steps, user 2026-12-16).
-	frame.undo:SetShown(name == "Order")
-	frame.redo:SetShown(name == "Order")
+	-- Only the sorting view edits the bag (every group shown, a white glow if borders are off). The settings and the
+	-- saves show the real setup, since there you judge what a setting or a save looks like.
+	ns.Display.SetEditing(name == "order")
+	ns.Palette.SetDimmed(name ~= "order")
+	-- The undo and redo buttons are for order edits: only on the sorting view (loading a save and a reset aren't steps).
+	frame.undo:SetShown(name == "order")
+	frame.redo:SetShown(name == "order")
 	Panel.Refresh()
 end
 
@@ -320,8 +320,7 @@ function Panel.Toggle()
 	end
 end
 
--- After any change to the order: once, a frame later, the bag laid out again and the list redrawn (and the window's
--- own, if it's open too).
+-- After any change to the order: once, a frame later, the bag laid out again and the panel redrawn.
 ns.Rules.Watch(function()
 	if pending or not Panel.IsOpen() then
 		return
@@ -340,5 +339,5 @@ end)
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:SetScript("OnEvent", function()
-	Panel.Close() -- closed in combat, as the window is
+	Panel.Close() -- closed in combat
 end)

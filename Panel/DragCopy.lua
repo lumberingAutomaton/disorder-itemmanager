@@ -1,6 +1,6 @@
--- DragCopy: the copy that follows the pointer while something is dragged: a row of the Sorting list, a Types chip, a
--- save. A row's size and look, its icons and name on a plate in the drag's colour (user, 2026-12-15: the pickup
--- didn't show). Off the panel it can turn red and read what letting go would do (Remove, Delete; user, 2026-12-16).
+-- DragCopy: the copy that follows the pointer while something is dragged: a row of the sorting view's list, a palette
+-- chip, a save. A row's size and look, its icons and name on a plate in the drag's colour, so the pickup shows. Off the
+-- panel it can turn red and read what letting go would do (L("RemoveEntry"), L("DiscardSave")).
 -- One at a time.
 
 local _, ns = ...
@@ -44,11 +44,11 @@ local function Make()
 end
 
 -- Show it, following the pointer. spec:
---   icons    textures by place (false: none), or fn(pics) that paints them (the Saves view: atlases, coords)
+--   icons    textures by place (false: none), or fn(pics) that paints them (the saves view: atlases, coords)
 --   label    its name
 --   colour   its plate's colour ({ r, g, b })
 --   like     the frame it copies: its width and scale (a row; nil for none yet: `width` and `scale` then)
---   divider  Free Space's: its word centred, no icons
+--   divider  the free-space line's: its word centred, no icons
 function DragCopy.Show(spec)
 	if not copy then
 		Make()
@@ -88,7 +88,7 @@ function DragCopy.Show(spec)
 	copy:Show()
 end
 
--- Off the panel (`on`): red, reading `word` (Remove if none); back over it: as shown.
+-- Off the panel (`on`): red, reading `word` (L("RemoveEntry") if none); back over it: as shown.
 function DragCopy.Out(on, word)
 	if not copy or (copy.out or false) == on then
 		return

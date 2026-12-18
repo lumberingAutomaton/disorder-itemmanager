@@ -2,7 +2,7 @@
 -- the moves to make, and an empty round means the plan is done. The addon's own plan merges partial stacks in the
 -- normal bags (Merge.lua, started by auto-sort: AutoSort.lua); an outside tool can bring its own. The
 -- engine knows nothing of either: what a run waits for or stops at comes with its spec. Nothing is
--- sorted by moving items any more (user, 2026-12-11): the bags are shown in order instead (BagView.lua).
+-- sorted by moving items any more: the bags are shown in order instead (BagView.lua).
 --
 -- It works in rounds. Each round sends every move that can go out at once (no slot used twice) and waits for the game
 -- to confirm them. Every round re-reads the bags, so looting or the user moving something mid-run just makes a fresh
@@ -19,13 +19,13 @@ local UPDATE_TIMEOUT = 2  -- seconds to wait for the game to confirm a move
 local CURSOR_TIMEOUT = 3  -- seconds to wait for the user to drop something from the cursor
 local MAX_MOVES = 1000
 local MAX_REPEATS = 3     -- same round this many times in a row = stuck
--- Moves waiting for the game at once, sent one a frame (user, 2026-11-28: "6x1 seems solid"): each move costs the game
+-- Moves waiting for the game at once, sent one a frame (six, one a frame, tried in game): each move costs the game
 -- several ms in its own handlers, and several in one frame pulled a crowded city's frame rate down.
 local IN_FLIGHT = 6
 local LAND_WAIT = 2       -- seconds to wait for a move to land before carrying on around whatever is still locked
 local LAND_CHECK = 0.05   -- seconds between looks at the bags while waiting for moves to land
 -- Pacing a paced run (below, "Sending"): every frame adds BUDGET_MS of allowance, every move spends what it cost.
-local BUDGET_MS = 0.3     -- picked in game 2026-11-24: clean-ups ~1s (was 2s+ at 0.1), worst second about -6%
+local BUDGET_MS = 0.3     -- picked in game: clean-ups ~1s (was 2s+ at 0.1), worst second about -6%
 local MAX_SAVED_MS = 5    -- allowance can't pile up beyond this, so a quiet spell can't buy a burst
 
 local run      -- the plan running (Sort.Run's spec), nil when none is
@@ -63,7 +63,7 @@ local EMPTY = ""
 
 -- Stopping --------------------------------------------------------------------------------------------------------
 
--- success = the plan finished. msg says how it ended: for the trace and the watchers, never chat (user, 2026-12-01).
+-- success = the plan finished. msg says how it ended: for the trace and the watchers, never chat.
 local function Stop(msg, success)
 	Trace("stop", success and "ok" or "not ok", msg)
 	if ticker then
@@ -82,7 +82,7 @@ local function Stop(msg, success)
 	Notify("finish", info)
 end
 
--- Cut short by combat or a battleground's end, without a word (user, 2026-11-29 and 12-01): the run's
+-- Cut short by combat or a battleground's end, without a word: the run's
 -- `interrupted`, if it has one, is told (auto-sort's merge starts again once it can).
 local function Interrupted(why)
 	local interrupted = run.interrupted
@@ -94,7 +94,7 @@ local function Interrupted(why)
 end
 
 -- A paced run whose spec says to hurry (the merge: the bags opened) finishes at full speed: everything left goes out
--- at once, in the same order, so the bags settle within a round or two of opening (user, 2026-11-26).
+-- at once, in the same order, so the bags settle within a round or two of opening.
 local function HurryIfAsked()
 	if run.paced and not hurry and run.hurryIf and run.hurryIf() then
 		hurry = true
@@ -103,7 +103,7 @@ local function HurryIfAsked()
 end
 
 -- Moves in flight -------------------------------------------------------------------------------------------------
--- (user, 2026-11-27) Once a move is sent, neither of its slots is touched again until the game shows it landed, and
+-- Once a move is sent, neither of its slots is touched again until the game shows it landed, and
 -- no more than IN_FLIGHT wait for the game at once. Each records when it was sent and what its two slots should hold
 -- once it lands (bag*1000+slot -> { sig, count }).
 
@@ -197,7 +197,7 @@ local function WaitingToLand(need)
 				end
 				local verdict = stuck and "stuck" or (unchanged and "ignored" or "unmatched")
 				Trace("gave up on swap:", verdict, SlotText(f.move.src), "->", SlotText(f.move.dst))
-				-- Ignored (user, 2026-11-29; seen at the end of a battleground): sending it again would only be
+				-- Ignored (as at the end of a battleground): sending it again would only be
 				-- ignored again, so its two slots are left where they are, without a word, until the next run.
 				if verdict == "ignored" then
 					for key in pairs(f.slots) do
@@ -274,7 +274,7 @@ local function Step()
 		return
 	end
 	-- Locked slots, whatever the reason, are left out of the plan: their items stay where they are for now and
-	-- everything else is planned around them, without waiting or a word (user, 2026-11-27); once a slot unlocks it's
+	-- everything else is planned around them, without waiting or a word; once a slot unlocks it's
 	-- planned again. The slots of a move the game ignored are left out the same way, for the rest of this run.
 	local all, lockedList = ns.Bags.Read()
 	local slots = all

@@ -1,5 +1,5 @@
--- Clicks through the addon against mocked frames (no game needed): the order and its edits, Undo, saves, the bag
--- panel's views (Sorting, Options, Saves) and the palette, the bag view, category borders and the game's quest borders.
+-- Clicks through the addon against mocked frames (no game needed): the order and its edits, undo, saves, the bag
+-- panel's views (sorting, settings, saves) and the palette, the bag view, category borders and the game's quest borders.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua Tests/setup_check.lua (from the addon folder).
 
@@ -109,7 +109,7 @@ local instructions = {} -- the tooltip's instruction lines (Items: "Drag onto So
 GameTooltip_AddInstructionLine = function(_, line) instructions[#instructions + 1] = line end
 local errorLines = {} -- the tooltip's red lines (Items: a locked item)
 GameTooltip_AddErrorLine = function(_, line) errorLines[#errorLines + 1] = line end
-local bagsClosed = 0 -- the window leaves the real bags alone (it closed them until 2026-12-14)
+local bagsClosed = 0 -- the panel leaves the real bags alone
 CloseAllBags = function() bagsClosed = bagsClosed + 1 end
 tinsert, date, unpack = table.insert, os.date, table.unpack
 strtrim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end
@@ -235,7 +235,7 @@ ContainerFrameCombinedBags = NewObj()
 ContainerFrameCombinedBags.EnumerateValidItems = function() return ipairs(buttons) end
 ContainerFrameCombinedBags.UpdateItems = function() end
 
--- Tooltips for Custom rules: the name, then "Use: ..." for a consumable, "Crafting Reagent" for a reagent.
+-- Tooltips for custom rules: the name, then "Use: ..." for a consumable, "Crafting Reagent" for a reagent.
 C_TooltipInfo = { GetItemByID = function(id)
 	local lines = { { leftText = "item" .. id } }
 	for _, it in ipairs(contents) do
@@ -279,8 +279,8 @@ do
 	ns.ClearErrors()
 	assert(#ns.Errors() == 0, "ClearErrors left errors")
 end
--- A look from outside Disorder, as a drop-in file or addon would add one (Borders/Looks.lua, 2026-12-15): it
--- must show up in Options and draw on the bag.
+-- A look from outside the addon, as a drop-in file or addon would add one (Borders/Looks.lua): it must show up
+-- in the settings and draw on the bag.
 local stripesDrawn = {}
 local stripes = { id = "stripes", name = "Stripes", blurb = "Stripes stripes them.", order = 30 }
 function stripes.Make(frame)
@@ -313,12 +313,12 @@ local function AddOnTop(kind, key)
 end
 local function Weight(it) return (P.Resolve(it)) end
 
--- Options: just Merge partial stacks, on by default (user, 2026-12-11); off saves mergeStacks = false, on clears it
--- and makes a merge pending. No Timing, no Class Bags.
+-- The settings' Merge partial stacks, on by default; off saves mergeStacks = false, on clears it and makes a merge
+-- pending.
 local function TextObj(text)
 	for _, t in ipairs(allTexts) do if t.text == text and t.shown then return t end end
 end
--- Built on its own page, as the bag panel's Options view builds it (step 6b: the window's Options went).
+-- Built on its own page, as the bag panel's settings view builds it.
 local optionsPage = NewObj()
 ns.Options.Build(optionsPage)
 ns.Options.RefreshPage(optionsPage)
@@ -332,7 +332,7 @@ merge:SetChecked(true)
 merge.scripts.OnClick(merge)
 assert(DisorderItemManagerDB.mergeStacks == nil and ns.AutoSort.MergeOn() and mergeResumed == resumedBefore + 1,
 	"switching merging on didn't clear the setting or make a merge pending")
--- Category borders (2026-12-12): Off, Glow or Glass, as radio buttons; off unless chosen. Each saves, redoes the
+-- Category borders: off, glow or glass, as radio buttons; off unless chosen. Each saves, redoes the
 -- open bag's borders, and leaves only itself on, clicked again too. Older saves: true and "frame" are Glow.
 do
 	local choice = optionsPage.borderChoice
@@ -375,7 +375,7 @@ do
 		and choice.Stripes:GetChecked() and not choice.Glass:GetChecked(), "a look from outside not saved")
 	DisorderItemManagerDB.categoryBorders = "neon"
 	assert(ns.Display.BorderStyle() == nil and not ns.Display.ShowBorders(), "a look not installed isn't off")
-	-- Show (2026-12-13): Always or On hover, Always by default; greyed out while borders are Off.
+	-- Where they show: always or on hover, always by default; greyed out while borders are off.
 	local show = optionsPage.borderShow
 	assert(show and show.Always and show["On hover"], "no Show choice: Always, On hover")
 	DisorderItemManagerDB.categoryBorders = nil
@@ -398,7 +398,7 @@ do
 	ns.BagBorders.Refresh = realRefreshBorders
 	realRefreshBorders() -- no layout yet: nothing to draw, no error
 end
--- Hide the game's quest borders (2026-12-12): off unless turned on; it saves, and redoes the open bag's borders.
+-- Hiding the game's quest borders: off unless turned on; it saves, and redoes the open bag's borders.
 local hideGameQuest = optionsPage.hideGameQuest
 assert(hideGameQuest and not hideGameQuest:GetChecked(), "Hide the game's quest borders isn't there, or is on by default")
 local realRefresh, refreshed = ns.QuestBorders.Refresh, 0
@@ -496,7 +496,7 @@ do
 		end
 	end
 	assert(cornersKept == bags, ("corners kept apart in %d of %d bags"):format(cornersKept, bags))
-	-- By place in the order (user, 2026-12-15): runs that don't clash take the palette in turn, round again after the
+	-- By place in the order: runs that don't clash take the palette in turn, round again after the
 	-- last, Quest Items and a single item not counted; the bag's contents don't change an entry's colour.
 	local entries = { { rules = { { kind = "subclass", key = "7:1" } } },
 		{ rules = { { kind = "flag", key = "quest" }, { kind = "class", key = 12 } } },
@@ -545,7 +545,7 @@ do
 	-- turning line's far side, no further: GAP - LINE_OUT past the slot.
 	local at = G.LINE_OUT + W
 	local function Ends(shape) return B.LineEnds(shape, W, at) end
-	-- Corners at 45 degrees (user's pick, 2026-12-16): both lines 3 short, a line joining them, from where the top
+	-- Corners at 45 degrees: both lines 3 short, a line joining them, from where the top
 	-- stops to where the side does.
 	local e4, e5, e13 = Ends(s4), Ends(s5), Ends(s13)
 	assert(s4.corner[1] and e4[1][1] == at - 3 and e4[4][1] == at - 3, "45 degree corners' sides")
@@ -591,8 +591,8 @@ end
 
 do
 	debugprofilestop = debugprofilestop or function() return os.clock() * 1000 end -- the game's timer
-	-- The bag view (BagView.lua, the managed-slots branch): after Blizzard lays the Combined Backpack out, its buttons
-	-- are laid out again in Disorder's order, nothing moved. Each place gets the button of the slot whose item
+	-- The bag view (BagView.lua): after Blizzard lays the Combined Backpack out, its buttons
+	-- are laid out again in the addon's order, nothing moved. Each place gets the button of the slot whose item
 	-- BagView.Arrange puts there, the empty places the empty slots' buttons; GridLayout fills from the bottom right, so it
 	-- gets the list from the last place back. Here 1/2 is empty, and Arrange puts 1/1's item first, then 0/1's, then a
 	-- gap, then 0/2's.
@@ -644,7 +644,7 @@ do
 	combined:UpdateItemLayout()
 	assert(laid and table.concat(laid, " ") == "0/2 1/2 0/1 1/1", "not laid out again")
 	-- Blizzard lays out twice in one open, in the same frame: the second time the order is reused, not worked out
-	-- again, and the buttons still end in Disorder's order. Another frame, or other buttons: worked out afresh.
+	-- again, and the buttons still end in the addon's order. Another frame, or other buttons: worked out afresh.
 	local arranged, realArrangeMock = 0, ns.BagView.Arrange
 	ns.BagView.Arrange = function(...) arranged = arranged + 1 return realArrangeMock(...) end
 	combined:UpdateItemLayout() -- an open: the first call
@@ -681,7 +681,7 @@ do
 	assert(table.concat(laid, " ") == "1/2 1/1 0/2 0/1", "a failed order didn't leave Blizzard's layout")
 	print("bag view OK")
 	-- Category borders on the real bag (View/Borders/): drawn with each layout when switched on. The layout above, top
-	-- left first after 6 empty cells: 1/1 and 0/1 (group 1), 1/2 empty (Free Space), 0/2 (group 3).
+	-- left first after 6 empty cells: 1/1 and 0/1 (group 1), 1/2 empty (the free space), 0/2 (group 3).
 	local function ArrangeAsAbove()
 		return { { bag = 1, slot = 1 }, { bag = 0, slot = 1 }, nil, { bag = 0, slot = 2 } }, 4, places
 	end
@@ -723,7 +723,7 @@ do
 				if id == "glass" then
 					assert(not p.glow and p.fill.shown, "glass: a glow, or no pane")
 				elseif id == "glow" then
-					-- Quiet (Sorting's white, no look chosen): no glow at rest, so a side's glow may be off.
+					-- Quiet (the sorting view's white, no look chosen): no glow at rest, so a side's glow may be off.
 					local quiet = ns.Display.Neutral()
 					for k = 1, 4 do
 						assert(p.glow[k].shown == p[k].shown or (quiet and not p.glow[k].shown), "glow: a side without its glow")
@@ -772,7 +772,7 @@ do
 			if pc[1] == c[1] and pc[2] == c[2] and pc[3] == c[3] then return true end
 		end
 	end
-	assert(InPalette(c11) and InPalette(c02), "a group's colour isn't from the palette") -- apart: Free Space between
+	assert(InPalette(c11) and InPalette(c02), "a group's colour isn't from the palette") -- apart: the free space between
 	combined:UpdateItemLayout() -- the bags open again: drawn again
 	assert(AllBorders() == "TBL TRB TRBL TRBL", "the borders not drawn with the next layout: " .. AllBorders())
 	ns.BagView.Arrange = function() error("no bags") end -- a failed order: Blizzard's layout, and no borders
@@ -785,7 +785,7 @@ do
 	combined:UpdateItemLayout()
 	assert(laid and table.concat(laid, " ") == "0/2 1/2 0/1 1/1", "a border error stopped the layout")
 	B.GroupOf = function(item) return groupAt[item.bag .. ":" .. item.slot] end
-	-- Pointing (2026-12-13). Always: every group shows, the one pointed at brighter. On hover: only that one. Another
+	-- Pointing. Shown always: every group shows, the one pointed at brighter. On hover: only that one. Another
 	-- button of the same group or the gaps change nothing; another group's switches at once; pointing at none puts it
 	-- out after a wait, and so does the bag closing.
 	local function Button(bag, slot)
@@ -811,7 +811,7 @@ do
 	RunTimers()
 	assert(Pane(1, 1) == GL.LIT_GLASS_A, "moving within a group put it out")
 	Button(0, 1):OnLeave()
-	Button(1, 2):OnEnter() -- an empty slot: Free Space, at once
+	Button(1, 2):OnEnter() -- an empty slot: the free space, at once
 	assert(Pane(1, 2) == GL.LIT_GLASS_A and Pane(1, 1) == GL.GLASS_A, "an empty slot didn't light Free Space at once")
 	Button(1, 2):OnLeave()
 	assert(Pane(1, 2) == GL.LIT_GLASS_A, "put out without the wait")
@@ -854,8 +854,7 @@ do
 	DisorderItemManagerDB.categoryBorders = nil
 	ns.BagBorders.Refresh()
 	assert(AllBorders() == "none none none none", "borders left after switching off: " .. AllBorders())
-	-- The bag panel (BagPanel.lua, the bag customizer's step 2, 2026-12-15): Sort Order beside the bag. Here the order
-	-- is 9:1, 9:2, Free Space, 9:3 (the groups above: 1/1 and 0/1 are 9:1's, 0/2 is 9:3's, nothing is 9:2's).
+	-- The bag panel (BagPanel.lua), beside the bag. Here the order is 9:1, 9:2, the free-space line, 9:3 (the groups above: 1/1 and 0/1 are 9:1's, 0/2 is 9:3's, nothing is 9:2's).
 	local savedOrder = W.CopyOrder()
 	local function E(key) return { rules = { { kind = "subclass", key = key } } } end
 	W.SetOrder({ E("9:1"), E("9:2"), { divider = true }, E("9:3") })
@@ -893,11 +892,11 @@ do
 	local PF = ns.BagPanel.frame
 	assert(PF and PF.shown and ns.Display.Editing() and ns.Undo.CanUndo() == false,
 		"the panel didn't open, or the bag isn't being edited")
-	-- While it's open every group's borders show, though they're off: in white Glow (user, 2026-12-16: Glass made it
-	-- look like a setting), the rows white to match.
+	-- While it's open every group's borders show, though they're off: in a white glow (no look that reads as a
+	-- setting), the rows white to match.
 	do
 		local line = B.Pieces(Button(1, 1).DisorderEdges)[1].color
-		-- Quiet (user, 2026-12-16: "WAY too bright"): a dim line, no glow, at rest (nothing lit: the earlier pointing
+		-- Quiet: a dim line, no glow, at rest (nothing lit: the earlier pointing
 		-- put out first).
 		ns.BagBorders.Unpoint()
 		RunTimers()
@@ -935,9 +934,9 @@ do
 		and not r1.pics[3].shown and not r1.dim, "9:1's icons")
 	assert(r3.pics[1].texture == "icon13" and not r3.dim, "9:3's icon")
 	assert(r2.dim and not r2.pics[1].shown, "an entry with nothing in the bag isn't dimmed")
-	assert(gapRow.label.text:find("Free Space") and not r1.remove, "Free Space's row, or a row still has its x")
-	-- Titled Disorder (user, 2026-12-16). Four rows fit: no scroll bar, the rows take its width.
-	assert(PF.title.text == "Disorder", "the panel's title: " .. tostring(PF.title.text))
+	assert(gapRow.label.text:find(ns.L("LootGap"), 1, true) and not r1.remove, "the free-space row, or a row still has its x")
+	-- Titled. Four rows fit: no scroll bar, the rows take its width.
+	assert(PF.title.text == ns.L("OrderPanel"), "the panel's title: " .. tostring(PF.title.text))
 	assert(PF.fits and not PF.scroll.ScrollBar.shown and r1.width == 310,
 		"the list fits, but the scroll bar shows or the rows didn't widen")
 	-- A short screen: it doesn't fit, the bar shows and the rows give it its width; room again, it goes.
@@ -948,7 +947,7 @@ do
 	UIParent.GetTop = nil
 	ns.BagPanel.Refresh()
 	assert(PF.fits and not PF.scroll.ScrollBar.shown and r1.width == 310, "room again, but the scroll bar stayed")
-	-- Step 3: each row in its group's colour and look, as the bag draws it (Glass here); an entry with nothing in the bag
+	-- Each row in its group's colour and look, as the bag draws it (Glass here); an entry with nothing in the bag
 	-- none. One highlight: hovering a row lights its group in the bag, and pointing in the bag lights the row; out
 	-- after the wait. Dragging keeps the dragged entry's group lit.
 	do
@@ -985,7 +984,7 @@ do
 		assert(w1 and Near(w1[1], own[1]) and Near(w1[3], own[3]) and Near(r2:GetHighlightTexture().tint[1], 0.85)
 			and Near(gapRow:GetHighlightTexture().tint[1], ns.Look.SAND[1]), "a row's wash isn't its own colour")
 		r1.scripts.OnEnter(r1)
-		-- With the panel open, lit is stronger and the other groups fade (user, 2026-12-15: "way too subtle").
+		-- With the panel open, lit is stronger and the other groups fade.
 		assert(ns.BagBorders.Lit() == 1 and Pane(1, 1) == GL.STRONG_GLASS_A and Pane(0, 1) == GL.STRONG_GLASS_A
 			and Pane(0, 2) == GL.FADED_GLASS_A and Pane(1, 2) == GL.FADED_GLASS_A
 			and RowFill(r1)[4] == GL.STRONG_GLASS_A and r1.locked, "hovering a row didn't light its group in the bag, "
@@ -1003,8 +1002,8 @@ do
 		assert(labels == 1, "lighting one row drew " .. labels .. " rows")
 		assert(RowFill(r3)[4] == GL.STRONG_GLASS_A and r3.locked and RowFill(r1)[4] == GL.GLASS_A
 			and Pane(1, 1) == GL.FADED_GLASS_A, "pointing in the bag didn't light the row")
-		Button(1, 2):OnEnter() -- an empty slot: Free Space's row
-		assert(gapRow.locked and not r3.locked and RowFill(r3)[4] == GL.GLASS_A, "an empty slot didn't light Free Space")
+		Button(1, 2):OnEnter() -- an empty slot: the free-space row
+		assert(gapRow.locked and not r3.locked and RowFill(r3)[4] == GL.GLASS_A, "an empty slot didn't light the free space")
 		Button(1, 2):OnLeave()
 		RunTimers()
 		assert(not gapRow.locked, "Free Space stayed lit")
@@ -1017,8 +1016,8 @@ do
 		r1.scripts.OnLeave(r1)
 		RunTimers()
 		assert(other[1].color[4] == 0.9, "Glow: the others stayed faded")
-		-- No look: white Glow, the hovered group full, the others faded, all white; the row white too (the setting
-		-- changes on Options; back on Sorting the panel redraws).
+		-- No look: a white glow, the hovered group full, the others faded, all white; the row white too (the setting
+		-- changes on the settings view; back on the sorting view the panel redraws).
 		DisorderItemManagerDB.categoryBorders = nil
 		ns.BagBorders.Refresh()
 		ns.BagPanel.Refresh()
@@ -1028,14 +1027,13 @@ do
 			and B.Pieces(r1.look)[1].color[2] == 1, "no look: the hovered group not full white, the rest not faded white")
 		r1.scripts.OnLeave(r1)
 		RunTimers()
-		-- Sorting follows Show too (user, 2026-12-16: "whatever my options are, everything follows those rules"): with
-		-- a look and On hover, nothing at rest, only the group pointed at; a chip's marks still show, alone.
+		-- The sorting view follows where borders show too: with a look and on hover, nothing at rest, only the group pointed at; a chip's marks still show, alone.
 		local db = DisorderItemManagerDB
 		db.categoryBorders, db.categoryBordersShow = "glow", "hover"
 		ns.BagBorders.Refresh()
 		ns.BagPanel.Refresh()
 		assert(AllBorders() == "none none none none", "On hover on Sorting: borders at rest: " .. AllBorders())
-		-- The rows too (user's screenshot, 2026-12-16): plain at rest; the hovered one in its colour and look.
+		-- The rows too: plain at rest; the hovered one in its colour and look.
 		assert(not B.Pieces(r1.look) and not B.Pieces(r3.look) and r1.rim[1].shown,
 			"On hover on Sorting: a row keeps its colour at rest")
 		r1.scripts.OnEnter(r1)
@@ -1047,7 +1045,7 @@ do
 		assert(AllBorders() == "none none none TRBL", "On hover on Sorting: a mark hidden, or others shown: "
 			.. AllBorders())
 		ns.BagBorders.Mark(nil)
-		-- No look: Show has nothing to say (greyed in Options); the quiet white shows every group.
+		-- No look: where borders show has nothing to say (greyed in the settings); the quiet white shows every group.
 		db.categoryBorders = nil
 		ns.BagBorders.Refresh()
 		assert(AllBorders() == "TBL TRB TRBL TRBL", "no look with On hover kept: not every group in white: "
@@ -1057,8 +1055,8 @@ do
 		ns.BagBorders.Refresh()
 		ns.BagPanel.Refresh()
 	end
-	-- Right-click: Remove (no Split, it isn't combined), the entry lit while the menu asks; a frame later the bag is
-	-- laid out again and the list redrawn. Undo brings it back. Free Space has no menu.
+	-- Right-click: remove (no split, it isn't combined), the entry lit while the menu asks; a frame later the bag is
+	-- laid out again and the list redrawn. An undo brings it back. The free-space line has no menu.
 	local before = arrangedNow
 	do
 		local VB0 = ns.Adding
@@ -1068,9 +1066,10 @@ do
 		gapRow.scripts.OnMouseDown(gapRow, "RightButton")
 		assert(not (ns.Menu.frame and ns.Menu.frame.shown), "Free Space has a right-click menu")
 		r2.scripts.OnMouseDown(r2, "RightButton")
-		assert(ns.Menu.frame and ns.Menu.frame.shown and Choice("Remove") and not Choice("Split") and r2.locked,
+		assert(ns.Menu.frame and ns.Menu.frame.shown and Choice(ns.L("RemoveEntry")) and not Choice(ns.L("SplitEntry"))
+			and r2.locked,
 			"right-click: no menu with Remove, Split for an entry that isn't combined, or the entry not lit")
-		Choice("Remove").scripts.OnClick(Choice("Remove"), "LeftButton")
+		Choice(ns.L("RemoveEntry")).scripts.OnClick(Choice(ns.L("RemoveEntry")), "LeftButton")
 	end
 	RunTimers()
 	assert(PanelIds() == "subclass:9:1 gap subclass:9:3" and arrangedNow == before + 1,
@@ -1080,8 +1079,9 @@ do
 	assert(PanelIds() == "subclass:9:1 subclass:9:2 gap subclass:9:3" and arrangedNow == before + 2,
 		"Undo in the panel didn't bring it back")
 	-- Dragging: a copy of the row follows the pointer and its place shows empty. Let go in the middle of 9:3: 9:3 lit
-	-- gold, its name as it was, and the menu asks; back over its own place, that's lit; Cancel changes nothing, Combine joins 9:1 into 9:3; Undo splits them.
-	-- Near a row's top or bottom (outside its middle 60%) means the gap there: a move. Below Free Space moves it.
+	-- gold, its name as it was, and the menu asks; back over its own place, that's lit; cancel changes nothing,
+	-- combine joins 9:1 into 9:3; an undo splits them. Near a row's top or bottom (outside its middle 60%) means the gap
+	-- there: a move. Below the free-space line moves it.
 	local savedCursor, savedDown = GetCursorPosition, IsMouseButtonDown
 	local py, pdown = 600, false
 	GetCursorPosition = function() return 0, py end
@@ -1106,7 +1106,7 @@ do
 			if b.shown and b.label.text == label then return b end
 		end
 	end
-	-- The drag in the dragged entry's colour (user, 2026-12-15), 9:1's here: the copy, its empty place (an outline,
+	-- The drag in the dragged entry's colour, 9:1's here: the copy, its empty place (an outline,
 	-- full with the pointer back over it), the entry it would join, the line between entries.
 	local DC = B.Soft(ns.BagBorders.Colours()[1])
 	local function Is(t, a)
@@ -1114,7 +1114,7 @@ do
 			and t.color[4] == a
 	end
 	-- A wash adds at most a soft light, its colour times the texture's one alpha, which the list turns off and on
-	-- in a drag (user, 2026-12-15: the drop colour was far too bright).
+	-- in a drag (or the drop colour would be far too bright).
 	local function Bright(row)
 		local g = row:GetHighlightTexture()
 		local t = g.tint or { 1, 1, 1 }
@@ -1155,8 +1155,8 @@ do
 	RunTimers()
 	assert(PanelIds() == "subclass:9:1 subclass:9:2 gap subclass:9:3" and not ns.Menu.frame.shown
 		and not PanelRow("subclass:9:3").rim[1].shown, "Cancel combined, or left 9:3 lit")
-	-- Dragged off the panel (user, 2026-12-16): the copy turns red and reads Remove, back to its name over the panel
-	-- again; let go off it, the entry is removed. Free Space dragged off stays.
+	-- Dragged off the panel: the copy turns red and reads L("RemoveEntry"), back to its name over the panel again; let
+	-- go off it, the entry is removed. The free-space line dragged off stays.
 	do
 		local function Off(v) -- off the panel is off its list too
 			PF.IsMouseOver = function() return not v end
@@ -1167,7 +1167,7 @@ do
 			for _, f in ipairs(allFrames) do if f.strata == "TOOLTIP" and f.shown and f.pics then ghost = f end end
 			Off(true)
 			PF.scripts.OnUpdate(PF)
-			assert(ghost.label.text == "Remove" and ghost.out, "off the panel, the copy doesn't read Remove")
+			assert(ghost.label.text == ns.L("RemoveEntry") and ghost.out, "off the panel, the copy doesn't read Remove")
 			Off(false)
 			PF.scripts.OnUpdate(PF)
 			assert(ghost.label.text == "Recipe/sub9:2" and not ghost.out,
@@ -1196,14 +1196,14 @@ do
 	MenuChoice("Combine").scripts.OnClick(MenuChoice("Combine"), "LeftButton")
 	RunTimers()
 	assert(PanelIds() == "subclass:9:2 gap subclass:9:3" and not Copy(), "Combine didn't combine: " .. PanelIds())
-	-- Right-click a combined entry: Split, each part its own entry in its place; Undo joins them again.
+	-- Right-click a combined entry: split, each part its own entry in its place; an undo joins them again.
 	ns.Menu.frame.head.GetStringWidth = function(h) return #h.text * 10 end -- a long name: the menu as wide as it
 	PanelRow("subclass:9:3").scripts.OnMouseDown(PanelRow("subclass:9:3"), "RightButton")
 	ns.Menu.frame.head.GetStringWidth = nil
-	assert(MenuChoice("Split") and MenuChoice("Remove"), "a combined entry's menu lacks Split or Remove")
+	assert(MenuChoice(ns.L("SplitEntry")) and MenuChoice(ns.L("RemoveEntry")), "a combined entry's menu lacks Split or Remove")
 	assert(ns.Menu.frame.width >= #ns.Menu.frame.head.text * 10 + 20, "the menu is narrower than its heading: "
 		.. tostring(ns.Menu.frame.width) .. " for " .. ns.Menu.frame.head.text)
-	MenuChoice("Split").scripts.OnClick(MenuChoice("Split"), "LeftButton")
+	MenuChoice(ns.L("SplitEntry")).scripts.OnClick(MenuChoice(ns.L("SplitEntry")), "LeftButton")
 	RunTimers()
 	assert(PanelIds() == "subclass:9:2 gap subclass:9:3 subclass:9:1", "Split didn't split: " .. PanelIds())
 	Click(PF.undo)
@@ -1278,12 +1278,12 @@ do
 	assert(joined == "9:3+9:1", "not combined into 9:3: " .. tostring(joined))
 	Click(PF.undo)
 	RunTimers()
-	PanelDrag("subclass:9:1", 600 - 5 - 3 * 42 + 2) -- the gap above 9:3: below Free Space
+	PanelDrag("subclass:9:1", 600 - 5 - 3 * 42 + 2) -- the gap above 9:3: below the free-space line
 	assert(PanelIds() == "subclass:9:2 gap subclass:9:1 subclass:9:3", "dragging didn't move it: " .. PanelIds())
 	do
-		-- An item from the bag (step 4): held over the list it shows where it would land, in its group's colour, its
+		-- An item from the bag: held over the list it shows where it would land, in its group's colour, its
 		-- group lit; let go there it goes back to its slot and the menu asks; let go anywhere else on the panel it
-		-- only goes back. The order here: 9:2, Free Space, 9:1, 9:3; the item held is 13, 9:3's, from 0/2.
+		-- only goes back. The order here: 9:2, the free-space line, 9:1, 9:3; the item held is 13, 9:3's, from 0/2.
 		local cur, clears = {}, 0
 		GetCursorInfo = function() return cur[1], cur[2] end
 		ClearCursor = function() clears = clears + 1 cur = {} end
@@ -1383,8 +1383,8 @@ do
 		GetCursorInfo, ClearCursor = EmptyCursor, EmptyCursor
 	end
 	do
-		-- The palette (Palette.lua, step 4b, 2026-12-16): above the bag with the panel. A chip for each of Types not in the
-		-- order, then Custom; three across; a small row each: an icon of an item it would take, its name, dimmed when it
+		-- The palette (Palette.lua): above the bag with the panel. A chip for each preset not in the order, then the
+		-- custom rule chip; three across; a small row each: an icon of an item it would take, its name, dimmed when it
 		-- would take nothing in the bag. Here the bag holds 11 and 12 (9:1's; 12 gray), 6948 (the Hearthstone, in no
 		-- entry) and 13 (9:3's), and the real groups decide.
 		local VB = ns.Adding
@@ -1430,13 +1430,13 @@ do
 		end
 		local all = {}
 		for _, t in ipairs(VB.TYPES) do all[#all + 1] = VB.TypeLabel(t) end
-		all[#all + 1] = "Custom"
+		all[#all + 1] = ns.L("CustomRule")
 		assert(Names() == table.concat(all, ","), "the palette's chips: " .. Names())
 		local cs = Chips()
 		assert(cs[1].lastPoint[2] == 8 and cs[2].lastPoint[2] > cs[1].lastPoint[2] and cs[4].lastPoint[2] == 8
 			and cs[4].y > cs[1].y and cs[3].y == cs[1].y, "the chips aren't three across")
 		local hearth, gray, recipe, custom = Chip(all[1]), Chip(VB.TypeLabel(VB.TYPES[14])), Chip(VB.TypeLabel(VB.TYPES[12])),
-			Chip("Custom")
+			Chip(ns.L("CustomRule"))
 		assert(not hearth.dim and hearth.pic.shown ~= false and hearth.pic.texture == "icon6948" and not gray.dim
 			and recipe.dim and recipe.pic.shown == false and not custom.dim,
 			"a chip's icon, or dimmed when it would take nothing in the bag, is wrong")
@@ -1470,7 +1470,7 @@ do
 			"a dimmed chip marked something, or its tooltip doesn't say none")
 		recipe.scripts.OnLeave(recipe)
 		custom.scripts.OnEnter(custom)
-		assert(tip.title == "Custom" and not ns.BagBorders.Marking()
+		assert(tip.title == ns.L("CustomRule") and not ns.BagBorders.Marking()
 			and Plain(table.concat(tip.lines, "|")):find("Drag onto Disorder, then type", 1, true), "Custom's tooltip")
 		custom.scripts.OnLeave(custom)
 		-- Dragging a chip: shown as a row's drag is, neutral, the copy the row it would become; between entries it goes
@@ -1531,7 +1531,7 @@ do
 		do
 			local realMatches = ns.Custom.Matches
 			ns.Custom.Matches = function(_, id) return id == 6948 end
-			ChipDrag(Chip("Custom"), 600 - 5 - 2)
+			ChipDrag(Chip(ns.L("CustomRule")), 600 - 5 - 2)
 			local ed = ns.CustomEditor.frame
 			assert(ed and ed.shown and PF.dropLine.shown and Copy(), "Custom: no editor, or the landing or copy went")
 			ed.boxes.contains:SetText("hearth")
@@ -1543,7 +1543,7 @@ do
 				"closing the editor left the bag marked, the landing or the copy")
 			ns.Custom.Matches = realMatches
 		end
-		-- Adding (step 6b: these lived with the Items grid, tested through the window till then). An item's choices:
+		-- Adding. An item's choices:
 		-- the ways to add it that would move it, most specific first.
 		do
 			local saved = W.CopyOrder()
@@ -1582,7 +1582,8 @@ do
 			MenuChoice("Go").scripts.OnClick(MenuChoice("Go"), "LeftButton")
 			assert(ran == 1 and closed == 4 and not ns.Menu.frame.shown, "a choice didn't run once and close")
 		end
-		-- The Custom editor: empty, Name ticked; typing counts what it would take in the bag; Add only for a new one;
+		-- The custom rule editor: empty, Name ticked; typing counts what it would take in the bag; its add button only for
+		-- a new one;
 		-- cancelled as the menu is; onto an entry it joins it.
 		do
 			local realMatches = ns.Custom.Matches
@@ -1646,36 +1647,37 @@ do
 		ns.BagView.LayOutNow()
 		ns.BagPanel.Refresh()
 	end
-	-- Step 5a (2026-12-16): the views. The tabs switch the panel between Order, Options and Load; the palette dims off
-	-- Order; Options shows the real settings on the bag (editing off), Order and Load every group.
+	-- The views. The tabs switch the panel between sorting, the settings and the saves; the palette dims off sorting;
+	-- the settings and the saves show the real settings on the bag (editing off), sorting every group.
 	do
 		local LV, PA = ns.SavesView, DisorderItemManagerPalette
 		local pages = PF.pages
-		DisorderItemManagerDB.categoryBorders = nil -- borders off again: Options and Saves must show none
+		DisorderItemManagerDB.categoryBorders = nil -- borders off again: the settings and the saves must show none
 		ns.BagBorders.Refresh()
-		assert(ns.BagPanel.View() == "Order" and pages.Order.shown and not pages.Load.shown and not pages.Options.shown
-			and PF.tabs.Order.locked, "the panel didn't open on Order")
+		assert(ns.BagPanel.View() == "order" and pages.order.shown and not pages.saves.shown and not pages.settings.shown
+			and PF.tabs.order.locked, "the panel didn't open on Order")
 		assert((PF.height or 0) >= 380, "the panel is shorter than the Options view: " .. tostring(PF.height))
-		-- Named Sorting, Options, Saves (user, 2026-12-16); Undo and Redo only on Sorting.
-		assert(PF.tabs.Order.text == "Sorting" and PF.tabs.Options.text == "Options" and PF.tabs.Load.text == "Saves",
+		-- The tabs' labels; undo and redo only on the sorting view.
+		assert(PF.tabs.order.text == ns.L("SortingTab") and PF.tabs.settings.text == ns.L("OptionsTab")
+			and PF.tabs.saves.text == ns.L("SavesTab"),
 			"the tabs' names")
 		assert(PF.undo.shown and PF.redo.shown, "no Undo or Redo on Sorting")
-		Click(PF.tabs.Options)
-		assert(not PF.undo.shown and not PF.redo.shown and pages.Options.reset
-			and pages.Options.reset.text == "Reset all settings", "Undo shows on Options, or no Reset all settings")
-		assert(ns.BagPanel.View() == "Options" and pages.Options.shown
-			and not pages.Order.shown and PF.tabs.Options.locked and not PF.tabs.Order.locked,
+		Click(PF.tabs.settings)
+		assert(not PF.undo.shown and not PF.redo.shown and pages.settings.reset
+			and pages.settings.reset.text == ns.L("ResetAllButton"), "Undo shows on Options, or no Reset all settings")
+		assert(ns.BagPanel.View() == "settings" and pages.settings.shown
+			and not pages.order.shown and PF.tabs.settings.locked and not PF.tabs.order.locked,
 			"the Options tab didn't show Options")
 		assert(not ns.Display.Editing() and PA.alpha == 0.4, "on Options the bag is still being edited, or the palette "
 			.. "isn't dimmed")
-		-- A switch on the panel's Options draws on the bag at once: borders were off, here Glow.
+		-- A switch on the panel's settings draws on the bag at once: borders were off, here Glow.
 		assert(AllBorders() == "none none none none", "Options: borders show though they're off: " .. AllBorders())
 		do
-		local glow = pages.Options.borderChoice.Glow
+		local glow = pages.settings.borderChoice.Glow
 		glow.scripts.OnClick(glow)
 		assert(DisorderItemManagerDB.categoryBorders == "glow" and AllBorders() ~= "none none none none"
-			and glow.checked and not pages.Options.borderChoice.Off.checked, "a switch on the panel didn't show on the bag")
-		local off = pages.Options.borderChoice.Off
+			and glow.checked and not pages.settings.borderChoice.Off.checked, "a switch on the panel didn't show on the bag")
+		local off = pages.settings.borderChoice.Off
 		off.scripts.OnClick(off)
 		assert(DisorderItemManagerDB.categoryBorders == nil, "Off didn't turn them off")
 		-- Picking up a chip on Options: back to Order to drop it.
@@ -1685,7 +1687,7 @@ do
 		aChip.scripts.OnMouseDown(aChip, "LeftButton")
 		pdown = false
 		PA.scripts.OnUpdate(PA)
-		assert(ns.BagPanel.View() == "Order" and ns.Display.Editing() and PA.alpha == 1,
+		assert(ns.BagPanel.View() == "order" and ns.Display.Editing() and PA.alpha == 1,
 			"picking up a chip on Options didn't switch back to Order")
 		end
 		-- Load: the saves, pinned first, each with the faction, race and class icons of the character it kept (who).
@@ -1702,10 +1704,10 @@ do
 		local savedTexture = C_Texture
 		C_Texture = { GetAtlasInfo = function(name) return name == "raceicon-human-female" and {} or nil end }
 		ns.Saves.SetCharacter("Alba Stone", { faction = "Alliance", race = "Human", sex = 3, class = "PRIEST" })
-		pages.Load.scroll.GetHeight = function() return 500 end
-		Click(PF.tabs.Load)
-		-- Saves shows the real setup, not editing's (user, 2026-12-16: it showed Glass for a setup with no borders).
-		assert(ns.BagPanel.View() == "Load" and pages.Load.shown and not ns.Display.Editing() and PA.alpha == 0.4
+		pages.saves.scroll.GetHeight = function() return 500 end
+		Click(PF.tabs.saves)
+		-- The saves view shows the real setup, not editing's.
+		assert(ns.BagPanel.View() == "saves" and pages.saves.shown and not ns.Display.Editing() and PA.alpha == 0.4
 			and AllBorders() == "none none none none", "the Saves tab: not shown, editing the bag, or the palette not dimmed")
 		local function SaveRows()
 			local out = {}
@@ -1725,8 +1727,8 @@ do
 			and p1[3].texture:find("Classes%-Circles")
 			and p1[3].coords[1] == 0.5, "a save's faction, race or class icon")
 		end
-		assert(not pages.Load.scroll.ScrollBar.shown and sr[2].width == 306, "three saves fit: the bar shows")
-		-- Its tooltip: the name, then what to do, a line each (user, 2026-12-16), only what works on it.
+		assert(not pages.saves.scroll.ScrollBar.shown and sr[2].width == 306, "three saves fit: the bar shows")
+		-- Its tooltip: the name, then what to do, a line each, only what works on it.
 		do
 			local savedTip = GameTooltip
 			local function TipOf(row)
@@ -1770,7 +1772,7 @@ do
 		sr[2].scripts.OnEnter(sr[2])
 		assert(seen == "9:1" and ns.SavePreview.Current() == s1, "pointing at a save didn't lay the bag out by it: " .. tostring(seen))
 		assert(W.CopyOrder()[1].rules[1].key == real, "the preview changed the order")
-		-- Its options too (step 5b, "full preview"): read in place of the player's, never written; the bag not being
+		-- Its options too: read in place of the player's, never written; the bag not being
 		-- edited, so the save's own look shows.
 		assert(ns.Display.BorderStyle() == "glow" and ns.Display.BorderShow() == "hover" and not ns.Display.Editing()
 			and DisorderItemManagerDB.categoryBorders == nil and DisorderItemManagerDB.categoryBordersShow == nil,
@@ -1813,20 +1815,20 @@ do
 		assert(sr[1].entry == s1 and s1.pinned and not s2.pinned, "right-click didn't pin it")
 		sr[1].scripts.OnMouseDown(sr[1], "RightButton")
 		assert(not s1.pinned, "right-click didn't unpin it")
-		-- Click loads it; Undo takes it back.
+		-- A click loads it; undo takes it back.
 		Wait(1)
 		do
 		local row3 = RowOf(s3)
 		py, pdown = 500, true
 		row3.scripts.OnMouseDown(row3, "LeftButton")
 		pdown = false
-		pages.Load.scripts.OnUpdate(pages.Load)
+		pages.saves.scripts.OnUpdate(pages.saves)
 		RunTimers()
 		assert(W.CopyOrder()[1].rules[1].key == "9:3" and ns.Saves.IsCurrent(s3), "a click didn't load the save")
-		-- Active at the title line's end (the line under it was cut short), not under it.
-		assert(Plain(RowOf(s3).tag.text) == "Active" and not RowOf(s3).info.text:find("Active", 1, true),
+		-- The in-use tag at the title line's end (the line under it was cut short), not under it.
+		assert(Plain(RowOf(s3).tag.text) == ns.L("SaveInUse") and not RowOf(s3).info.text:find(ns.L("SaveInUse"), 1, true),
 			"the loaded save isn't tagged Active on its title line")
-		-- Not an Undo step (step 5b): Undo and Redo start over, and show only on Sorting; the setup in use before was
+		-- Not an undo step: undo and redo start over, and show only on the sorting view; the setup in use before was
 		-- saved first, and loading that is the way back.
 		assert(not ns.Undo.CanUndo() and not ns.Undo.CanRedo() and not PF.undo.shown and not PF.redo.shown,
 			"Load left something to undo, or Undo shows on Saves")
@@ -1837,7 +1839,7 @@ do
 		pdown = true
 		beforeRow.scripts.OnMouseDown(beforeRow, "LeftButton")
 		pdown = false
-		pages.Load.scripts.OnUpdate(pages.Load)
+		pages.saves.scripts.OnUpdate(pages.saves)
 		RunTimers()
 		assert(W.CopyOrder()[1].rules[1].key == real, "loading the save made first didn't bring it back")
 		end
@@ -1848,18 +1850,18 @@ do
 			row.scripts.OnMouseDown(row, "LeftButton")
 			py = 400
 			PF.IsMouseOver = function() return not off end
-			pages.Load.scripts.OnUpdate(pages.Load)
-			pages.Load.scripts.OnUpdate(pages.Load)
+			pages.saves.scripts.OnUpdate(pages.saves)
+			pages.saves.scripts.OnUpdate(pages.saves)
 			local g
 			for _, f in ipairs(allFrames) do if f.strata == "TOOLTIP" and f.shown and f.pics then g = f end end
 			local word = g and g.label.text
 			pdown = false
-			pages.Load.scripts.OnUpdate(pages.Load)
+			pages.saves.scripts.OnUpdate(pages.saves)
 			PF.IsMouseOver = nil
 			return word
 		end
 		assert(DragOff(s1, false) == "Alba" and not s1.deleted, "over the panel: not its name, or discarded")
-		assert(DragOff(s1, true) == "Delete" and s1.deleted, "dragged off: not Discard, or not discarded")
+		assert(DragOff(s1, true) == ns.L("DiscardSave") and s1.deleted, "dragged off: not Discard, or not discarded")
 		assert(RowOf(s1).tag.text == "Deleted", "a discarded save isn't marked")
 		Wait(1)
 		do
@@ -1867,7 +1869,7 @@ do
 		pdown = true
 		back.scripts.OnMouseDown(back, "LeftButton")
 		pdown = false
-		pages.Load.scripts.OnUpdate(pages.Load)
+		pages.saves.scripts.OnUpdate(pages.saves)
 		assert(not s1.deleted and W.CopyOrder()[1].rules[1].key == real, "a click didn't bring it back, or loaded it")
 		end
 		DragOff(s1, true)
@@ -1881,16 +1883,16 @@ do
 		GetCursorInfo = function() return "item", 11 end
 		PF.watch.scripts.OnUpdate(PF.watch)
 		GetCursorInfo = function() return nil end
-		assert(ns.BagPanel.View() == "Order" and PA.alpha == 1, "an item picked up on Load didn't switch to Order")
-		-- Reset all settings, on Options (step 5b): no question; the setup saved first, then just Free Space and every
-		-- option its default, shown on the page and the bag at once; a Created save of it.
+		assert(ns.BagPanel.View() == "order" and PA.alpha == 1, "an item picked up on Load didn't switch to Order")
+		-- Resetting all settings, on the settings view: no question; the setup saved first, then just the free-space line
+		-- and every option its default, shown on the page and the bag at once; a created save of it.
 		DisorderItemManagerDB.categoryBorders = "glass"
-		Click(PF.tabs.Options)
-		Click(pages.Options.reset)
+		Click(PF.tabs.settings)
+		Click(pages.settings.reset)
 		RunTimers()
 		local h = ns.Saves.History()
 		assert(PanelIds() == "gap" and DisorderItemManagerDB.categoryBorders == nil
-			and pages.Options.borderChoice.Off.checked and not pages.Options.borderChoice.Glass.checked,
+			and pages.settings.borderChoice.Off.checked and not pages.settings.borderChoice.Glass.checked,
 			"Reset all settings left the order or an option, or the page didn't show it: " .. PanelIds())
 		assert(h[1].kind == "created" and h[2].options and h[2].options.categoryBorders == "glass",
 			"Reset didn't save the setup first, or make a Created save")
@@ -1900,24 +1902,24 @@ do
 		ns.Saves.SetCharacter(savedChar)
 	end
 	-- A view from outside (Panel.AddView, a hook for outside tools): no tab, opened by name; the real setup on the bag,
-	-- the palette dimmed, no Undo; the Sorting tab leaves it.
+	-- the palette dimmed, no undo; the sorting tab leaves it.
 	do
 		local view
 		ns.BagPanel.AddView("Outside", function(page) view = page end)
 		assert(ns.BagPanel.HasView("Outside") and not ns.BagPanel.HasView("Elsewhere"), "the outside view wasn't added")
 		ns.BagPanel.OpenView("Outside")
-		assert(ns.BagPanel.View() == "Outside" and view and view.shown and not PF.pages.Order.shown
+		assert(ns.BagPanel.View() == "Outside" and view and view.shown and not PF.pages.order.shown
 			and not PF.tabs.Outside and not ns.Display.Editing() and not PF.undo.shown
 			and DisorderItemManagerPalette.alpha == 0.4, "an outside view: not shown, or a tab, editing, or Undo")
-		Click(PF.tabs.Order)
-		assert(ns.BagPanel.View() == "Order" and not view.shown, "the Sorting tab didn't leave an outside view")
+		Click(PF.tabs.order)
+		assert(ns.BagPanel.View() == "order" and not view.shown, "the Sorting tab didn't leave an outside view")
 	end
 	GetCursorPosition, IsMouseButtonDown = savedCursor, savedDown
 	-- A change from anywhere else (here the rules directly, as the window would) redraws it too.
 	W.SetOrder({ E("9:3"), { divider = true } })
 	RunTimers()
 	assert(PanelIds() == "subclass:9:3 gap", "a change elsewhere didn't redraw the panel: " .. PanelIds())
-	-- The bag closing closes it: editing ends, the borders go back to the settings (off), Undo ends.
+	-- The bag closing closes it: editing ends, the borders go back to the settings (off), undo ends.
 	combined.OnHide(combined)
 	assert(not PF.shown and not ns.Display.Editing() and not ns.Undo.CanUndo(), "the bag closed, the panel didn't")
 	assert(not ns.Palette.IsOpen(), "the bag closed, the palette didn't")
@@ -1938,7 +1940,7 @@ do
 	B.Groups, B.GroupOf, ns.Rules.HasEntries = realGroups, realGroupOf, realHas
 	ns.BagView.Arrange = realArrange
 	print("category borders on the bag OK")
-	-- Hide the game's quest borders (BagView.lua, 2026-12-12). The game's UpdateQuestItem, as in its source: a "!"
+	-- Hiding the game's quest borders (BagView.lua). The game's UpdateQuestItem, as in its source: a "!"
 	-- for an item that starts a quest, its gold border for a quest item. 0/1 is a quest item, 0/2 starts a quest, 0/3
 	-- is of the Quest type but not marked by the game, 0/4 is something else, 0/5 is empty. One button was made before
 	-- Setup hooked the mixin (its method is the game's own); the rest after (they copy the hooked one).

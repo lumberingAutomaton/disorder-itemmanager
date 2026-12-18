@@ -1,5 +1,5 @@
 -- Merge: the stack consolidator's plan for the engine (Sort.lua): partial stacks of one item in the normal bags
--- merged, round after round, until none are left (user, 2026-12-11). Started by auto-sort (AutoSort.lua), which
+-- merged, round after round, until none are left. Started by auto-sort (AutoSort.lua), which
 -- decides when. Paced, so a merge with the bags closed doesn't hitch; the rest at full speed if the bags open; stopped
 -- at a battleground's end (the game ignores moves on the scoreboard), and after combat or that, auto-sort tries again.
 
@@ -9,7 +9,7 @@ ns.loadedFiles["Bags/Merge.lua"] = true -- see ns.FILES (Core.lua)
 local Merge = {}
 ns.Merge = Merge
 
--- All stack merges for this round, in the normal bags only (user, 2026-12-11: never touch a class bag or trade
+-- All stack merges for this round, in the normal bags only (never a class bag or trade
 -- bag). For each item with two or more partial stacks, pair them up from both ends (first <- last, second <-
 -- second-to-last, ...), so no slot is used twice.
 local function MergeMoves(slots)

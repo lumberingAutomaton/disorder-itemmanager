@@ -1,4 +1,4 @@
--- Colours: each group's colour (Free Space sand, Quest Items gold, a single item grey, the rest from PALETTE, kept
+-- Colours: each group's colour (the free space sand, quest items gold, a single item grey, the rest from PALETTE, kept
 -- apart where groups touch), and softening a colour as the looks show it.
 
 local _, ns = ...
@@ -11,7 +11,7 @@ local COLS = Borders.COLS
 local SOFTEN = 0.4
 
 Borders.GREY = { 0.72, 0.72, 0.72 }
-Borders.GOLD = { 1, 0.82, 0 } -- the game's quest border, and lit (a hovered entry's items, the Custom preview)
+Borders.GOLD = { 1, 0.82, 0 } -- the game's quest border, and lit (a hovered entry's items, the custom rule preview)
 -- Easy to tell apart, and away from sand, gold, grey and the lock's red. Six: four always do (the runs are flat
 -- regions), corners touching can need more.
 Borders.PALETTE = {
@@ -59,7 +59,7 @@ function Borders.Colours(groups, n, lead, entries)
 			elseif g == quest then
 				out[g] = Borders.GOLD
 			elseif not e or SingleItem(e) then
-				out[g] = Borders.GREY -- one item isn't a group (user, 2026-12-01)
+				out[g] = Borders.GREY -- one item isn't a group
 			else
 				nodes[#nodes + 1] = g
 				index[g] = #nodes
