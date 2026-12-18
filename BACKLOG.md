@@ -9,23 +9,18 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
   pass. Its parts share a lot of state.
 - Whether the per-file load marks and the login's missing-file check still earn their place (a /reload loads new
   files on Forever).
-- Comments: the dated conversation notes in the code ("user, 2026-11-28: ...", about 180) could go, but many hold
-  the reason for a choice: keep the reason, drop the date. Sediment is still named in 8 places in the code and tests
-  (`Text.lua`'s header among them).
 - **Tests/setup_check.lua** (2028 lines) into files by area (Order, Bags, Panel, Saves, borders), each able to run on
   its own; its sections share mocks and state left by earlier ones.
 - A README for players, rewritten from scratch.
 
 ## Behaviour
 
-- **The open bag sorts itself live.** Today it's laid out when it opens and when the order changes; loot, mail, a
-  crafted or bought item stays where the game put it until the bag opens again. Re-lay out at once, unless the player
-  might be using the bag: the pointer over the bag, panel or Types; an item on the cursor; a popup open; combat;
-  maybe a vendor or bank window. What waited is laid out when the pointer leaves; a burst of changes gives one layout.
-  A merge that hurries because the bag opened leaves holes where it emptied stacks: the same rule covers it.
-  Possibly an option rather than the default (the bag rearranging in the corner of the eye while looting).
-  The panel follows the same layout: the Types chips, the rows' icons and their tooltips count the bag as last laid
-  out, so an item that arrives while the bag is open isn't counted until it's laid out again.
+- **New items glow until pointed at.** The game's new-item glow shows on an item that arrived, and goes when the bag
+  closes, seen or not; with the bag sorting itself, an item can move before it's noticed. Keep the button's own glow
+  until the item is pointed at, across closing and opening the bag; new is what arrived (loot, a purchase, mail, a
+  craft, a trade), not what moved within the bags. A setting, on by default. To judge in game: a dungeon's worth of
+  loot all glowing.
+- **The live sort, judged in game:** if the bag rearranging while looting feels busy, a setting to turn it off.
 - **The game's sort button back, the gear beside it.** Uncover Blizzard's sort button (SortButton.lua's
   `TakeOverSortButton` and `HideArt` go) and put the gear back where it sat before the redesign's step 2: just left of
   the sort button, at the search box's right end (`b:SetPoint("RIGHT", sortButton, "LEFT", -2, dy)`, SortButton.lua

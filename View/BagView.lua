@@ -5,8 +5,8 @@
 -- its item by its bag and slot, not by where it sits, so use, drag, split, sell and mail work as ever (tried in game:
 -- in and out of combat, nothing blocked, about 1.5 ms an open).
 --
--- Nothing is laid out while the bag is open: a new item shows in an empty slot's place (the free space's run), and an
--- item used up leaves a hole, until the bag opens again.
+-- While the bag is open, a change to what it holds lays it out again too (BagLive.lua), unless the player may be
+-- using it.
 --
 -- With each layout: the category borders (BagBorders.lua) and the game's quest borders (QuestBorders.lua).
 

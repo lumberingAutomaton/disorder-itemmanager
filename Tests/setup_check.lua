@@ -252,7 +252,7 @@ for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "O
 	"Order/Saves.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
 	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "Panel/Adding/Popup.lua",
 	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "View/Display.lua", "View/QuestBorders.lua", "View/BagBorders.lua",
-	"View/BagView.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
+	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -664,6 +664,55 @@ do
 	ns.BagView.LayOutNow()
 	assert(arranged == 4 and table.concat(laid, " ") == "0/2 1/2 0/1 1/1", "LayOutNow reused the last layout")
 	sameFrame = false
+	-- Kept in order while open (BagLive.lua): the bags settling after a change lay the open bag out again at once, and
+	-- the panel follows. Not while the pointer is over the bag, an item is on the cursor, or in combat: then once, when
+	-- that ends, however many changes came. A closed bag waits for its open.
+	do
+		local over, held, fighting = false, nil, false
+		combined.IsMouseOver = function() return over end
+		local realCursor, realCombat, realRefresh = GetCursorInfo, InCombatLockdown, ns.BagPanel.Refresh
+		GetCursorInfo = function() return held end
+		InCombatLockdown = function() return fighting end
+		local refreshed = 0
+		ns.BagPanel.Refresh = function() refreshed = refreshed + 1 end
+		timers = {}
+		local function Settle() ns.BagLive.OnBagUpdateDelayed() end
+		local function Tick()
+			assert(#timers == 1, "waiting without looking again, or looking twice: " .. #timers)
+			table.remove(timers, 1)()
+		end
+		local before = arranged
+		Settle()
+		assert(arranged == before + 1 and refreshed == 1 and #timers == 0,
+			"a change didn't lay the open bag out, or the panel didn't follow")
+		for _, case in ipairs({ { "the pointer over the bag", function(on) over = on end },
+			{ "an item on the cursor", function(on) held = on and "item" or nil end },
+			{ "combat", function(on) fighting = on end } }) do
+			local name, Set = case[1], case[2]
+			before, refreshed = arranged, 0
+			Set(true)
+			Settle()
+			Settle() -- a second change while waiting
+			Tick()
+			assert(arranged == before and refreshed == 0 and ns.BagLive.Waiting(), "laid out with " .. name)
+			Set(false)
+			Tick()
+			assert(arranged == before + 1 and refreshed == 1 and #timers == 0 and not ns.BagLive.Waiting(),
+				"not laid out once after " .. name)
+		end
+		-- The bag closed while waiting: dropped (it's laid out when it opens); a change with it closed does nothing.
+		over = true
+		Settle()
+		combined.shown = false
+		before = arranged
+		Tick()
+		assert(arranged == before and #timers == 0 and not ns.BagLive.Waiting(), "a closed bag still waited")
+		Settle()
+		assert(arranged == before and #timers == 0, "a closed bag was laid out")
+		combined.shown, over = true, false
+		GetCursorInfo, InCombatLockdown, ns.BagPanel.Refresh = realCursor, realCombat, realRefresh
+		combined.IsMouseOver = nil
+	end
 	-- An outside tool's layout hook that errors: kept (Errors.lua), never raised; the layout stands.
 	ns.ClearErrors()
 	ns.BagView.OnLayout = function() error("a broken layout hook", 0) end

@@ -42,6 +42,7 @@ View/Display.lua
 View/QuestBorders.lua
 View/BagBorders.lua
 View/BagView.lua
+View/BagLive.lua
 Panel/DragCopy.lua
 Panel/Carry.lua
 Panel/SortingView.lua
