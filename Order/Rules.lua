@@ -147,9 +147,19 @@ function Rules.Serialize(v)
 	return "{" .. table.concat(parts, ",") .. "}"
 end
 
--- An order's key: the same for the same order as saved.
+-- An order's key: the same for the same order as saved. Kept per order table: an order is never edited in place (see
+-- Watchers below), so its key can't go stale; the Saves view asks for every save's on each redraw.
+local keys = setmetatable({}, { __mode = "k" })
 function Rules.OrderKey(order)
-	return Rules.Serialize(Clean(order or {}))
+	if not order then
+		return Rules.Serialize(Clean({}))
+	end
+	local key = keys[order]
+	if not key then
+		key = Rules.Serialize(Clean(order))
+		keys[order] = key
+	end
+	return key
 end
 
 -- Free Space and the unset items --------------------------------------------------------------------------------

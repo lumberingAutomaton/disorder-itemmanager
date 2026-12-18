@@ -33,6 +33,13 @@ local function ColourOf(g)
 	return Display.Neutral() and WHITE or painted.colours[g]
 end
 
+-- Cell i's outline: worked out once per layout (it depends only on the groups), whatever lights up later.
+local function ShapeAt(i)
+	local p = painted
+	p.shapes[i] = p.shapes[i] or ns.Borders.Shape(p.groups, p.n, p.lead, i)
+	return p.shapes[i]
+end
+
 -- Cell i's border, as the setting and lit say.
 local function DrawAt(i)
 	local p, B = painted, ns.Borders
@@ -60,7 +67,7 @@ local function DrawAt(i)
 		if marked then
 			B.Draw(b.DisorderEdges, B.BOX, MARK, 0.9, Display.ActiveStyle(), true, { strong = true })
 		else
-			B.Draw(b.DisorderEdges, B.Shape(p.groups, p.n, p.lead, i), ColourOf(g), 0.9, Display.ActiveStyle(),
+			B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.ActiveStyle(),
 				false, { faded = true, quiet = Display.Neutral() })
 		end
 		drawn[b] = true
@@ -69,7 +76,7 @@ local function DrawAt(i)
 	-- With the bag panel open (editing): the lit group stronger, the others faded while one is lit (user, 2026-12-15:
 	-- lit from a row was "way too subtle"). Otherwise as before.
 	local focus = Display.Editing() and lit ~= nil
-	B.Draw(b.DisorderEdges, B.Shape(p.groups, p.n, p.lead, i), ColourOf(g), 0.9, Display.ActiveStyle(),
+	B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.ActiveStyle(),
 		not hover and g == lit, { strong = focus, faded = focus and g ~= lit, quiet = Display.Neutral() })
 	drawn[b] = true
 end
@@ -93,7 +100,7 @@ local function Paint()
 	end
 	local n = #list
 	local lead = (B.COLS - n % B.COLS) % B.COLS -- filled from the bottom right: the short row is the top one
-	painted = { groups = groups, n = n, lead = lead, at = at, colours = B.Colours(groups, n, lead, entries) }
+	painted = { groups = groups, n = n, lead = lead, at = at, colours = B.Colours(groups, n, lead, entries), shapes = {} }
 	for i = 1, n do
 		DrawAt(i)
 	end

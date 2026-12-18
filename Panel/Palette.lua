@@ -291,11 +291,10 @@ function Palette.Refresh()
 	end
 end
 
--- With the bag panel (BagPanel.lua): opened and closed with it.
+-- With the bag panel (BagPanel.lua): opened and closed with it. The panel's refresh fills it in.
 function Palette.Open()
 	Build()
 	frame:Show()
-	Palette.Refresh()
 end
 
 function Palette.Close()

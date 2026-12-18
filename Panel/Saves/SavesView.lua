@@ -225,6 +225,10 @@ local function Row(i)
 	local row = CreateFrame("Button", nil, child)
 	row.saveRow = true -- for Tests/setup_check.lua
 	row:SetSize(ROW_W, ROW_H)
+	-- Its hit area reaches half the gap above and below, so the pointer moving from save to save is always on one: in
+	-- the gap, the bag went back to the real order for a moment, a flicker.
+	local reach = math.ceil(ROW_GAP / 2)
+	row:SetHitRectInsets(0, 0, -reach, -reach)
 	row:RegisterForClicks("AnyUp")
 	Look.MakePlate(row)
 	Look.MakePics(row)

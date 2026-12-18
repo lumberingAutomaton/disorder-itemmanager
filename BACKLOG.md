@@ -8,7 +8,7 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 - **Panel/SortingView.lua:** maybe only the row drawing (`CollectIcons`, `Draw`) into its own file, after the waste
   pass. Its parts share a lot of state.
 - Whether the per-file load marks and the login's missing-file check still earn their place (a /reload loads new
-  files on Forever). `OpenAllBags` in check_globals' list.
+  files on Forever).
 - Comments: the dated conversation notes in the code ("user, 2026-11-28: ...", about 180) could go, but many hold
   the reason for a choice: keep the reason, drop the date. Sediment is still named in 8 places in the code and tests
   (`Text.lua`'s header among them).
@@ -24,6 +24,8 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
   maybe a vendor or bank window. What waited is laid out when the pointer leaves; a burst of changes gives one layout.
   A merge that hurries because the bag opened leaves holes where it emptied stacks: the same rule covers it.
   Possibly an option rather than the default (the bag rearranging in the corner of the eye while looting).
+  The panel follows the same layout: the Types chips, the rows' icons and their tooltips count the bag as last laid
+  out, so an item that arrives while the bag is open isn't counted until it's laid out again.
 - **The game's sort button back, the gear beside it.** Uncover Blizzard's sort button (SortButton.lua's
   `TakeOverSortButton` and `HideArt` go) and put the gear back where it sat before the redesign's step 2: just left of
   the sort button, at the search box's right end (`b:SetPoint("RIGHT", sortButton, "LEFT", -2, dy)`, SortButton.lua
@@ -55,10 +57,10 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 
 ## Player-facing polish
 
-- A first-time hint: the panel has no help text. A guided tour of callouts was an idea (parked; details in the old
-  docs).
+- **Onboarding.** A new player meets an empty list and no help text. Ideas: a line in the empty list ("Drag an item
+  or preset here to add to your personal disorder"); renaming Types to preset groups; a wizard that steps a new player
+  through ordering their bag (a guided tour of callouts was an earlier idea).
 - An entry in Blizzard's Options > AddOns list that opens the panel.
-- Equipment Set's tooltip counts sets ("2 sets in your bag"), not items.
 
 ## Features (each its own discussion)
 
@@ -69,8 +71,3 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 - **Category browser:** add entries for kinds of items you don't carry yet, from a list of every group, part and flag.
 - **Rules export / import** as a text string (replace or merge; the order only, or the options too; save first).
 - **Presets** ("Junk on top", "Junk on bottom", "Junk in the middle").
-
-## Developer tools
-
-- **The sim fails on seeds 2 and 3** in its own bag setup (Tests/sim.lua ~88: more items than free mock slots), before
-  any addon code runs. Tests/run.sh uses seeds 1 and 4.

@@ -66,6 +66,17 @@ Pass(DELAY + 0.5)
 assert(started == 2, "no merge once merging was back on")
 print("merging off: nothing runs; back on, it merges")
 
+-- Switched off while a merge is pending: the pending merge is dropped and the checks stop; back on, nothing left over.
+A.OnBagUpdateDelayed()
+Pass(0.25)
+DisorderItemManagerDB.mergeStacks = false
+Pass(1)
+assert(tick == nil and not A.IsPending(), "checks kept running after merging was switched off mid-wait")
+DisorderItemManagerDB.mergeStacks = nil
+Pass(DELAY + 1)
+assert(started == 2, "a merge dropped by switching off ran anyway")
+print("merging off mid-wait: the pending merge and its checks go")
+
 -- The bags open: nothing until they close, then the normal rules (their wait has passed: it merges once closed).
 bagsOpen = true
 A.OnBagUpdateDelayed()

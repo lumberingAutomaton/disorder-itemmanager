@@ -27,6 +27,7 @@ function Methods.Hide(o)
 	if was and o.scripts.OnHide then o.scripts.OnHide(o) end
 end
 function Methods.SetShown(o, v) if v then o:Show() else o:Hide() end end
+function Methods.SetHitRectInsets(o, l, r, t, b) o.hitInsets = { l, r, t, b } end
 function Methods.IsShown(o) return o.shown end
 function Methods.IsVisible(o) return o.shown end
 function Methods.SetText(o, t) o.text = t end
@@ -663,6 +664,16 @@ do
 	ns.BagView.LayOutNow()
 	assert(arranged == 4 and table.concat(laid, " ") == "0/2 1/2 0/1 1/1", "LayOutNow reused the last layout")
 	sameFrame = false
+	-- An outside tool's layout hook that errors: kept (Errors.lua), never raised; the layout stands.
+	ns.ClearErrors()
+	ns.BagView.OnLayout = function() error("a broken layout hook", 0) end
+	combined:UpdateItemLayout()
+	local hookKept = false
+	for _, e in ipairs(ns.Errors()) do hookKept = hookKept or e.message == "a broken layout hook" end
+	assert(table.concat(laid, " ") == "0/2 1/2 0/1 1/1" and hookKept,
+		"a layout hook's error wasn't kept, or broke the layout")
+	ns.BagView.OnLayout = nil
+	ns.ClearErrors()
 	ns.BagView.Arrange = realArrangeMock
 	-- If working out the order fails, Blizzard's layout stays.
 	ns.BagView.Arrange = function() error("no bags") end
@@ -787,7 +798,12 @@ do
 	assert(Button(1, 1).OnEnter and Button(1, 1).OnLeave, "the buttons aren't watched for pointing")
 	assert(Pane(1, 1) == GL.GLASS_A and Pane(0, 2) == GL.GLASS_A, "Always: a group lit before pointing")
 	timers = {}
+	-- Pointing redraws, but each cell's outline was worked out with the layout: none worked out again.
+	local shaped, realShape = 0, B.Shape
+	B.Shape = function(...) shaped = shaped + 1 return realShape(...) end
 	Button(1, 1):OnEnter()
+	B.Shape = realShape
+	assert(shaped == 0, "pointing worked out " .. shaped .. " outlines again")
 	assert(Pane(1, 1) == GL.LIT_GLASS_A and Pane(0, 1) == GL.LIT_GLASS_A and Pane(0, 2) == GL.GLASS_A
 		and Pane(1, 2) == GL.GLASS_A, "Always: pointing doesn't brighten just that group")
 	Button(1, 1):OnLeave()
@@ -856,9 +872,23 @@ do
 	do
 		local readAgain, realReadAgain = 0, ns.Custom.ReadAgain
 		ns.Custom.ReadAgain = function() readAgain = readAgain + 1 return 0 end
+		-- Opening does each job once: the bag's borders painted, the list drawn, the palette's chips worked out.
+		local work = {}
+		local real = { B = ns.BagBorders.Refresh, S = ns.SortingView.Refresh, P = ns.Palette.Refresh }
+		ns.BagBorders.Refresh = function(...) work.B = (work.B or 0) + 1 return real.B(...) end
+		ns.SortingView.Refresh = function(...) work.S = (work.S or 0) + 1 return real.S(...) end
+		ns.Palette.Refresh = function(...) work.P = (work.P or 0) + 1 return real.P(...) end
+		-- The pointer crossed an item on its way to the gear: that group still lit, about to go out. Opening puts it out
+		-- at once, or the bag would show it strong and the rest faded until it did.
+		ns.BagBorders.Point(1)
+		ns.BagBorders.Unpoint()
 		ns.BagPanel.Open()
+		assert(ns.BagBorders.Lit() == nil, "the panel opened with a group still lit from the bag")
+		ns.BagBorders.Refresh, ns.SortingView.Refresh, ns.Palette.Refresh = real.B, real.S, real.P
 		ns.Custom.ReadAgain = realReadAgain
 		assert(readAgain == 1, "the panel opened without reading the tooltips again")
+		assert(work.B == 1 and work.S == 1 and work.P == 1, ("opening repeated work: borders %s, list %s, palette %s")
+			:format(tostring(work.B), tostring(work.S), tostring(work.P)))
 	end
 	local PF = ns.BagPanel.frame
 	assert(PF and PF.shown and ns.Display.Editing() and ns.Undo.CanUndo() == false,
@@ -965,7 +995,12 @@ do
 		RunTimers()
 		assert(ns.BagBorders.Lit() == nil and Pane(1, 1) == GL.GLASS_A and Pane(0, 2) == GL.GLASS_A
 			and RowFill(r1)[4] == GL.GLASS_A and not r1.locked, "the light stayed after leaving the row, or the rest faded")
+		-- Only the rows whose light changed are drawn again (a row's name is worked out once per draw).
+		local labels, realLabel = 0, ns.Entries.EntryLabel
+		ns.Entries.EntryLabel = function(...) labels = labels + 1 return realLabel(...) end
 		Button(0, 2):OnEnter()
+		ns.Entries.EntryLabel = realLabel
+		assert(labels == 1, "lighting one row drew " .. labels .. " rows")
 		assert(RowFill(r3)[4] == GL.STRONG_GLASS_A and r3.locked and RowFill(r1)[4] == GL.GLASS_A
 			and Pane(1, 1) == GL.FADED_GLASS_A, "pointing in the bag didn't light the row")
 		Button(1, 2):OnEnter() -- an empty slot: Free Space's row
@@ -1361,7 +1396,22 @@ do
 				{ bag = 1, slot = 2, itemID = 6948, classID = 15, subclassID = 0, count = 1 },
 				{ bag = 0, slot = 2, itemID = 13, classID = 9, subclassID = 3, count = 1 } }, 4, places
 		end
+		-- The bag's borders find each item's group without building Place.Explain's tables, and agree with it.
+		local explained, realExplain = 0, ns.Place.Explain
+		ns.Place.Explain = function(...) explained = explained + 1 return realExplain(...) end
 		ns.BagView.LayOutNow()
+		ns.Place.Explain = realExplain
+		assert(explained == 0, "laying the bag out explained " .. explained .. " items")
+		do
+			local _, byRule = B.Groups()
+			for i = 1, 4 do
+				local item = select(1, ns.BagView.Arrange())[i]
+				local levels, win = realExplain(item)
+				local w = levels[win]
+				local want = w.kind ~= "default" and byRule[ns.Rules.RuleKey(w.kind, w.key)] or "gap"
+				assert(B.GroupOf(item, byRule) == want, "an item's group differs from Explain's: item " .. item.itemID)
+			end
+		end
 		ns.BagPanel.Refresh()
 		local PA = ns.Palette.frame
 		assert(ns.Palette.IsOpen() and PA.shown, "the palette didn't open with the panel")
@@ -1708,6 +1758,13 @@ do
 			local o = W.CopyOrder()
 			seen = o[1] and o[1].rules and o[1].rules[1].key or "gap"
 			return arrangeWas(...)
+		end
+		-- No gap between rows to cross (in game, the bag flickered back to the real order there): each row's hit area
+		-- reaches half the gap above and below it.
+		for _, r in ipairs(sr) do
+			local h = r.hitInsets
+			assert(h and -h[3] - h[4] >= ns.Look.ROW.GAP and -h[3] * 2 >= ns.Look.ROW.GAP
+				and -h[4] * 2 >= ns.Look.ROW.GAP, "a save row's hit area leaves a gap to the next")
 		end
 		local real = W.CopyOrder()[1].rules[1].key
 		sr[2].scripts.OnEnter(sr[2])

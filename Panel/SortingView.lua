@@ -429,9 +429,12 @@ ns.BagBorders.OnLit(function(g)
 	if not ns.BagPanel.IsOpen() then
 		return
 	end
+	-- Only the row that was lit and the one lit now look different.
+	local was = litId
 	litId = g and rowOf[g]
 	for _, row in ipairs(list.rows) do
-		if row:IsShown() and row.entry and not row.lifted and row ~= marked then
+		if row:IsShown() and row.entry and not row.lifted and row ~= marked and row.id ~= nil
+			and (row.id == was or row.id == litId) then
 			Draw(row, row.entry)
 		end
 	end

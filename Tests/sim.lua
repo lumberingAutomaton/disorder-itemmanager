@@ -51,10 +51,15 @@ for _, r in ipairs(scan) do
 		isCraftingReagent = r.classID == 7, refuse = r.name == "Simple Wood", family = FAMILIES[r.name] or 0,
 	}
 end
--- Split some full stacks into partials so the merge step gets exercised.
+-- Split some full stacks into partials so the merge step gets exercised; only as many as the normal bags have room
+-- for (with a mining bag in slot 3 they have 16 fewer slots, and the special bags take items only by chance), RESERVE
+-- of their slots left empty for the checks below to split stacks into.
+local RESERVE = 8
+local room = 0
+for b = 0, 4 do if not IsSpecial(b) then room = room + BAG_SIZES[b] end end
 local extra = {}
 for _, t in ipairs(templates) do
-	if t.maxStack > 1 and t.count >= 6 and math.random() < 0.5 then
+	if t.maxStack > 1 and t.count >= 6 and #templates + #extra < room - RESERVE and math.random() < 0.5 then
 		local part = {}
 		for k, v in pairs(t) do part[k] = v end
 		part.count = 3
@@ -83,10 +88,20 @@ for _, t in ipairs(templates) do
 			placed = true
 		end
 	end
-	if not placed then
+	if not placed and #free > RESERVE then
 		local i = math.random(#free)
 		local pos = table.remove(free, i)
 		bags[pos[1]][pos[2]] = t
+		placed = true
+	end
+	-- The normal bags full (but for RESERVE): a special bag that takes it, or it isn't carried (some seeds have more
+	-- items than room).
+	for b = 0, 5 do
+		local list = specialFree[b]
+		if not placed and list and Fits(b, t) and #list > 0 then
+			bags[b][table.remove(list, math.random(#list))] = t
+			placed = true
+		end
 	end
 end
 
@@ -267,6 +282,9 @@ end
 
 -- Every sort reports its finish (Sort.Watch), with what it did and how it ended: the sort says nothing in chat (user,
 -- 2026-12-01), so this is where its result is read.
+-- An outside tool's watcher that errors, watching first: what it throws is kept (Errors.lua), never raised, and the
+-- run and the watchers after it carry on.
+ns.Sort.Watch(function() error("a broken watcher", 0) end)
 ns.Sort.Watch(function(event, info)
 	if event == "finish" then LastFinish = info end
 end)
@@ -462,6 +480,9 @@ do
 	AssertMerged("after a merge")
 	for kind in pairs(MovesByKind) do assert(kind == "merge", "a merge made " .. kind .. " moves") end
 	assert(LastFinish and LastFinish.kind == "merge", "a merge didn't finish as one")
+	local kept = false
+	for _, e in ipairs(ns.Errors()) do kept = kept or e.message == "a broken watcher" end
+	assert(kept, "a watcher's error wasn't kept")
 	local again = Run()
 	assert(again:find("^no stacks to merge") and LastFinish.moves == 0, "a second merge still moved: " .. again)
 	print("merge: " .. msg .. (split and ("; " .. split .. " split with a special bag, left alone") or "")

@@ -114,7 +114,9 @@ function AutoSort.IsPending()
 end
 
 local function Check()
-	if not pending then
+	-- Switched off while waiting: the merge is dropped, not kept for when it's back on.
+	if not pending or not AutoSort.MergeOn() then
+		pending = false
 		StopTicker()
 		return
 	end

@@ -16,7 +16,13 @@ ns.loadedFiles["View/BagView.lua"] = true -- see ns.FILES (Core.lua)
 local BagView = {}
 ns.BagView = BagView
 
--- BagView.OnLayout(buttons, note, ms): a hook for outside tools, told of each layout. Nothing for players.
+-- BagView.OnLayout(buttons, note, ms): a hook for outside tools, told of each layout. Nothing for players. What it
+-- throws is kept (Errors.lua), never raised: it runs inside Blizzard's layout.
+local function Told(buttons, note, ms)
+	if BagView.OnLayout then
+		ns.Safe(BagView.OnLayout, buttons, note, ms)
+	end
+end
 
 -- The view's order: nothing moves, so every item gets an exact place (user, 2026-12-11). By its entry's place, then
 -- within an entry: class, subclass, item ID (copies of one item together), then bigger stacks away from Free Space, the
@@ -201,9 +207,7 @@ local function Relayout(frame)
 	local start = debugprofilestop()
 	if SameLayout(buttons) then
 		AnchorUtil.GridLayout(last.order, frame:GetInitialItemAnchor(), frame:GetAnchorLayout())
-		if BagView.OnLayout then
-			BagView.OnLayout(last.order, "the same as the one just before, reused", debugprofilestop() - start)
-		end
+		Told(last.order, "the same as the one just before, reused", debugprofilestop() - start)
 		return
 	end
 	last = nil
@@ -211,9 +215,7 @@ local function Relayout(frame)
 	if not ok then
 		shown = nil
 		ns.BagBorders.Show(nil)
-		if BagView.OnLayout then
-			BagView.OnLayout(0, "failed: " .. tostring(list), 0)
-		end
+		Told(0, "failed: " .. tostring(list), 0)
 		return
 	end
 	local order = {}
@@ -229,9 +231,7 @@ local function Relayout(frame)
 		has[b] = true
 	end
 	last = { at = GetTime(), count = #buttons, has = has, order = order }
-	if BagView.OnLayout then
-		BagView.OnLayout(order, note, debugprofilestop() - start)
-	end
+	Told(order, note, debugprofilestop() - start)
 end
 
 -- Lay the open bag out again now, worked out afresh (the bag customizer, on each change). Only our own re-anchoring

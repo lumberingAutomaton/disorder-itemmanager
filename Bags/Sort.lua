@@ -55,7 +55,7 @@ function Sort.Watch(fn)
 end
 local function Notify(event, info)
 	for _, fn in ipairs(watchers) do
-		fn(event, info)
+		ns.Safe(fn, event, info)
 	end
 end
 

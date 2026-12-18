@@ -34,8 +34,8 @@ function Borders.Groups()
 end
 
 -- An item's group: the position of the entry that decides it, or "gap" (not ordered yet: it lives in Free Space).
+-- From Place.Resolve, which builds no tables: every layout asks this for every item. (byRule: Borders.Groups', unused
+-- here; outside tools may still pass it.)
 function Borders.GroupOf(item, byRule)
-	local levels, winner = ns.Place.Explain(item)
-	local w = levels[winner]
-	return w.kind ~= "default" and byRule[RuleKey(w.kind, w.key)] or "gap"
+	return ns.Place.EntryAt(ns.Place.Resolve(item)) or "gap"
 end

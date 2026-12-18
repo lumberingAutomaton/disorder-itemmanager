@@ -37,9 +37,15 @@ local function Index()
 		return index
 	end
 	indexFor = order
-	index = { item = {}, custom = {}, customs = {}, flag = {}, subclass = {}, class = {} }
-	local below = false
+	-- entryAt: each place's entry, as its position in the order as saved (Rules.CopyOrder: the unset items' entry isn't
+	-- one), for the borders' groups (Place.EntryAt).
+	index = { item = {}, custom = {}, customs = {}, flag = {}, subclass = {}, class = {}, entryAt = {} }
+	local below, saved = false, 0
 	for pos, e in ipairs(ns.Rules.RankingList()) do
+		local unset = not e.divider and #e.rules == 1 and e.rules[1].kind == "default"
+		if not unset then
+			saved = saved + 1
+		end
 		if e.divider then
 			index.emptySpace = pos
 			below = true
@@ -53,6 +59,7 @@ local function Index()
 				if r.kind == "default" then
 					index.default = place
 				else
+					index.entryAt[place] = saved
 					index[r.kind][r.key] = place
 					if r.kind == "custom" then
 						-- Tried in list order, so the higher entry wins (user, 2026-12-04).
@@ -68,6 +75,11 @@ end
 -- Free Space's position: entries before it pack from the top, entries after it from the bottom.
 function Place.EmptySpace()
 	return Index().emptySpace
+end
+
+-- The entry a place (from Resolve) belongs to: its position in the order as saved; nil for the items not ordered yet.
+function Place.EntryAt(place)
+	return Index().entryAt[place]
 end
 
 -- Which flags this item carries.

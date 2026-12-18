@@ -161,11 +161,12 @@ local function Build()
 	for _, v in ipairs(extraViews) do
 		v.build(MakePage(v.name))
 	end
+	-- Opening: the palette shown with it, then the Sorting view, which draws everything once (editing on, the list,
+	-- the palette's chips).
 	frame:SetScript("OnShow", function()
 		ns.Undo.Start()
 		ns.Custom.ReadAgain() -- a tooltip read short earlier: read again, the bag laid out again if any changed
-		ns.Display.SetEditing(true)
-		Panel.Refresh()
+		ns.BagBorders.Point(nil) -- a group lit by the pointer crossing the bag on its way here: out now, not a moment later
 		ns.Palette.Open()
 		Panel.ShowView("Order")
 	end)

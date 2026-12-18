@@ -62,5 +62,16 @@ for i = 1, 20000 do
 	local fast = P.Resolve(item)
 	assert(fast == levels[winner].place, ("mismatch on case %d"):format(i))
 	assert(fast ~= P.EmptySpace(), "an item placed on the Empty Space itself")
+	-- The entry that place belongs to (the borders' group) is the one holding Explain's winning rule, by its position in
+	-- the order as saved; none for the items not ordered yet.
+	local w, want = levels[winner], nil
+	if w.kind ~= "default" then
+		for pos, e in ipairs(W.CopyOrder()) do
+			for _, r in ipairs(e.rules or {}) do
+				if r.kind == w.kind and r.key == w.key then want = pos end
+			end
+		end
+	end
+	assert(P.EntryAt(fast) == want, ("the place's entry differs on case %d"):format(i))
 end
-print("Resolve matches Explain on 20000 random items")
+print("Resolve matches Explain on 20000 random items, and so does the entry each place belongs to")

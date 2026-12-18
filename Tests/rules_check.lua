@@ -222,5 +222,14 @@ do
 		"Reset left the order or an option")
 	assert(not U.CanUndo(), "Undo across a Reset")
 	U.Stop()
+	-- An order's key is worked out once per order (an order is never edited in place): asking which save is in use
+	-- serializes nothing new.
+	S.ActiveSave()
+	local serialized, realSerialize = 0, R.Serialize
+	R.Serialize = function(...) serialized = serialized + 1 return realSerialize(...) end
+	S.ActiveSave()
+	S.PreviousSave()
+	R.Serialize = realSerialize
+	assert(serialized <= #S.History() * 2 + 2, "the orders were serialized again: " .. serialized .. " calls")
 end
 print("rules check: new install, old saves ignored, history, reset and restore all OK")
