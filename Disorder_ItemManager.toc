@@ -1,0 +1,53 @@
+## Interface: 16001
+## Title: Disorder - Item Manager
+## Category: Disorder
+## Notes: Keeps your bags sorted in your own order, by itself.
+## Version: 0.21.0
+## SavedVariables: DisorderItemManagerDB
+
+Core/Errors.lua
+Core/Trace.lua
+Core/Text.lua
+Order/Custom.lua
+Order/Rules.lua
+Order/Names.lua
+Order/Place.lua
+Order/Undo.lua
+Order/Saves.lua
+Bags/Bags.lua
+Bags/Sound.lua
+Bags/Sort.lua
+Bags/Merge.lua
+Bags/AutoSort.lua
+UI/Look.lua
+UI/PressDrag.lua
+UI/Tooltip.lua
+UI/Pages.lua
+Panel/Entries.lua
+Panel/List.lua
+View/Borders/Groups.lua
+View/Borders/Shape.lua
+View/Borders/Colours.lua
+View/Borders/Kit.lua
+View/Borders/Looks.lua
+View/Looks/Glow.lua
+View/Looks/Glass.lua
+Panel/Adding/Popup.lua
+Panel/Adding/Choices.lua
+Panel/Adding/Menu.lua
+Panel/Adding/CustomEditor.lua
+Panel/Options.lua
+Panel/SortButton.lua
+View/Display.lua
+View/QuestBorders.lua
+View/BagBorders.lua
+View/BagView.lua
+Panel/DragCopy.lua
+Panel/Carry.lua
+Panel/SortingView.lua
+Panel/BagPanel.lua
+Panel/Palette.lua
+Panel/Saves/CharacterIcons.lua
+Panel/Saves/Preview.lua
+Panel/Saves/SavesView.lua
+Core/Core.lua
