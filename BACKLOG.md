@@ -15,11 +15,6 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 
 ## Behaviour
 
-- **New items glow until pointed at.** The game's new-item glow shows on an item that arrived, and goes when the bag
-  closes, seen or not; with the bag sorting itself, an item can move before it's noticed. Keep the button's own glow
-  until the item is pointed at, across closing and opening the bag; new is what arrived (loot, a purchase, mail, a
-  craft, a trade), not what moved within the bags. A setting, on by default. To judge in game: a dungeon's worth of
-  loot all glowing.
 - **The live sort, judged in game:** if the bag rearranging while looting feels busy, a setting to turn it off.
 - **The game's sort button back, the gear beside it.** Uncover Blizzard's sort button (SortButton.lua's
   `TakeOverSortButton` and `HideArt` go) and put the gear back where it sat before the redesign's step 2: just left of

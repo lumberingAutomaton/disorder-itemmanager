@@ -224,6 +224,7 @@ local function Relayout(frame)
 	end
 	AnchorUtil.GridLayout(order, frame:GetInitialItemAnchor(), frame:GetAnchorLayout())
 	ns.QuestBorders.Refresh()
+	ns.NewItems.Refresh()
 	shown = { list = list, held = held }
 	ns.BagBorders.Show(shown)
 	local has = {}
@@ -270,6 +271,7 @@ function BagView.Setup()
 	end
 	hooksecurefunc(frame, "UpdateItemLayout", Relayout)
 	ns.QuestBorders.Setup()
+	ns.NewItems.Setup()
 	ns.BagBorders.Setup(frame)
 	BagView.hooked = true
 end

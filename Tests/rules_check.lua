@@ -173,7 +173,7 @@ assert(S.CharacterInfo(fresh) == me, "a new save took the other Alba's icons")
 assert(S.CharacterInfo({ character = "Alba Stone", order = {} }) == nil, "a save that kept no one got someone")
 local then_ = { faction = "Alliance", race = "Human", sex = 3, class = "MAGE" } -- as the save was made, whatever's noted now
 assert(S.CharacterInfo({ character = "Alba Stone", who = then_, order = {} }) == then_, "a save's own who isn't used")
--- A save is the whole setup: the order and the four options. A snapshot when either differs from every save; loading
+-- A save is the whole setup: the order and its options. A snapshot when either differs from every save; loading
 -- puts both back; a look that isn't installed keeps the current one; resetting all settings: a snapshot, then just
 -- the free-space line and every option its default. Neither is an undo step: undo and redo start over.
 do

@@ -19,7 +19,8 @@ local HISTORY_KEEP = 20
 -- Settings --------------------------------------------------------------------------------------------------------
 
 -- The options a save holds with its order: a save stores everything. nil is each one's default.
-Saves.OPTION_KEYS = { "mergeStacks", "categoryBorders", "categoryBordersShow", "hideGameQuestBorders" }
+Saves.OPTION_KEYS = { "mergeStacks", "categoryBorders", "categoryBordersShow", "hideGameQuestBorders",
+	"hideGameNewItems", "newItemGlow" }
 
 function Saves.CurrentOptions()
 	local db, out = DisorderItemManagerDB, {}

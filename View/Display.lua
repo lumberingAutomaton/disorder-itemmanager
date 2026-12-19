@@ -30,11 +30,28 @@ function Display.PreviewOptions(opts)
 	previewOptions = opts
 	ns.BagBorders.Refresh()
 	ns.QuestBorders.Refresh()
+	ns.NewItems.Refresh()
 end
 
--- The settings' hiding of the game's quest borders (off unless turned on).
+-- The game's highlights, each on unless switched off (saved false; nil is the default). Hiding the game's quest
+-- borders: the sorted bag keeps quest items together, so the border isn't needed.
 function Display.HideGameQuest()
-	return Option("hideGameQuestBorders") == true
+	return Option("hideGameQuestBorders") ~= false
+end
+
+-- Hiding the game's new-item glow (it goes when the bag closes, seen or not).
+function Display.HideGameNew()
+	return Option("hideGameNewItems") ~= false
+end
+
+-- The addon's new-item glow in its place, until pointed at (NewItems.lua): only while the game's is hidden. Chosen:
+-- the setting itself, kept while the game's shows.
+function Display.NewItemGlowChosen()
+	return Option("newItemGlow") ~= false
+end
+
+function Display.NewItemGlow()
+	return Display.HideGameNew() and Display.NewItemGlowChosen()
 end
 
 -- The settings' category borders: the chosen look's id (Borders/Looks.lua), or nil (off). A look that isn't installed

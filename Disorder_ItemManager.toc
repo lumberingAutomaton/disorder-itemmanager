@@ -40,6 +40,7 @@ Panel/Options.lua
 Panel/SortButton.lua
 View/Display.lua
 View/QuestBorders.lua
+View/NewItems.lua
 View/BagBorders.lua
 View/BagView.lua
 View/BagLive.lua

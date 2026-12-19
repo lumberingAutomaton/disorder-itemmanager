@@ -30,10 +30,19 @@ end
 ns.Saves.OptionsApplied = function()
 	ns.BagBorders.Refresh()
 	ns.QuestBorders.Refresh()
+	ns.NewItems.Refresh()
 	if ns.AutoSort.MergeOn() then
 		ns.AutoSort.Resume()
 	end
 	RefreshAll()
+end
+
+-- A setting on unless switched off: saved false when off, cleared (the default) when on.
+local function OnByDefault(on)
+	if on then
+		return nil
+	end
+	return false
 end
 
 local function BuildOptionsPage(page)
@@ -85,11 +94,29 @@ local function BuildOptionsPage(page)
 			label:SetTextColor(on and 1 or 0.5, on and 0.82 or 0.5, on and 0 or 0.5)
 		end
 	end
-	page.hideGameQuest = Pages.CheckRow(page, place, 12, "Hide the game's quest borders", ns.Display.HideGameQuest,
-		function(on)
-			DisorderItemManagerDB.hideGameQuestBorders = on or nil
-			ns.QuestBorders.Refresh()
-		end, "The ! on items that start a quest stays.")
+	-- The game's own highlights, each on unless switched off (saved false). The addon's new-item glow sits under the
+	-- game's, which it replaces: greyed out while the game's shows.
+	place(Pages.Text(page, "GameFontNormal", ns.L("GameHighlights")), 12, 4)
+	page.hideGameQuest = Pages.CheckRow(page, place, 2, ns.L("HideGameQuest"), ns.Display.HideGameQuest, function(on)
+		DisorderItemManagerDB.hideGameQuestBorders = OnByDefault(on)
+		ns.QuestBorders.Refresh()
+	end, "The ! on items that start a quest stays.")
+	page.hideGameNew = Pages.CheckRow(page, place, 2, ns.L("HideGameNew"), ns.Display.HideGameNew, function(on)
+		DisorderItemManagerDB.hideGameNewItems = OnByDefault(on)
+		ns.NewItems.Refresh()
+		RefreshAll()
+	end)
+	local glowLabel = ns.L("NewItemGlow"):format(ns.L("AddonName"))
+	local glowCheck, glowText = Pages.CheckRow(page, place, 2, glowLabel, ns.Display.NewItemGlowChosen, function(on)
+		DisorderItemManagerDB.newItemGlow = OnByDefault(on)
+		ns.NewItems.Refresh()
+	end, "Until you point at it.", 24)
+	page.newItemGlow = glowCheck
+	page.refreshers[#page.refreshers + 1] = function()
+		local on = ns.Display.HideGameNew()
+		glowCheck:SetEnabled(on)
+		glowText:SetTextColor(on and 1 or 0.5, on and 0.82 or 0.5, on and 0 or 0.5)
+	end
 	-- Resetting all settings at the bottom, no question (a snapshot is taken first, as for loading a save; the saves
 	-- view brings it back).
 	page.reset = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")

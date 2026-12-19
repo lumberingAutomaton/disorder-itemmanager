@@ -1,4 +1,4 @@
--- QuestBorders: hiding the game's quest borders (a setting, off unless turned on: Display.HideGameQuest).
+-- QuestBorders: hiding the game's quest borders (a setting, on unless switched off: Display.HideGameQuest).
 -- The game puts a gold border on items it calls quest items (IconQuestTexture, set by each button's UpdateQuestItem
 -- when the bag updates) and a "!" on items that start a quest. This hides the gold border; the "!" stays. Quest items
 -- get the addon's gold from the category borders instead (View/Borders/), not from a border of their own.

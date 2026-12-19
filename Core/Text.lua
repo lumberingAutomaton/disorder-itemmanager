@@ -28,6 +28,12 @@ ns.TEXT = {
 	EntryCreated = "Created",      -- a save made by resetting all settings
 	EntrySnapshot = "Snapshot",    -- a save made automatically
 
+	-- Settings.
+	GameHighlights = "Game highlights",   -- the heading over the game's own highlights
+	HideGameQuest = "Disable default quest item highlight",
+	HideGameNew = "Disable default new item highlight",
+	NewItemGlow = "Enable %s new item highlight", -- %s: the addon's name
+
 	-- Buttons.
 	ResetAllButton = "Reset all settings", -- the bag panel's settings view: the order and every option
 	UndoButton = "Undo",

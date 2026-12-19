@@ -20,8 +20,8 @@ ns.FILES = { "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom
 	"View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua", "View/Looks/Glow.lua",
 	"View/Looks/Glass.lua", "Panel/Adding/Popup.lua", "Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua",
 	"Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua",
-	"View/QuestBorders.lua", "View/BagBorders.lua", "View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua",
-	"Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
+	"View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua", "View/BagView.lua", "View/BagLive.lua",
+	"Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua", "Core/Core.lua" }
 ns.ADDON = ADDON
 
@@ -94,6 +94,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		ns.Saves.Snapshot()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		ns.AutoSort.OnEnteringWorld()
+		ns.NewItems.Scan() -- the baseline: nothing glows at login
 	elseif event == "GET_ITEM_INFO_RECEIVED" then
 		-- An item's name loaded: the panel's rows and chips show it, once a frame however many arrive.
 		if not namesSoon then
@@ -115,6 +116,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 	elseif event == "BAG_UPDATE_DELAYED" then
 		ns.Sort.OnBagUpdateDelayed()
 		ns.AutoSort.OnBagUpdateDelayed()
+		ns.NewItems.Scan()
 		ns.BagLive.OnBagUpdateDelayed()
 	end
 end)

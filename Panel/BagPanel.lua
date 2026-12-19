@@ -23,7 +23,7 @@ local HEADER = 70     -- the title and the tab row
 local SIDE_GAP = 6    -- between the panel and the bag
 local TOP_MARGIN = 60 -- kept clear under the screen's top (screen pixels)
 local MIN_H = 160
-local OPTIONS_H = 380 -- the settings view's own height: the panel is never shorter while it might show
+local OPTIONS_H = 450 -- the settings view's own height: the panel is never shorter while it might show
 
 local frame
 local view = "order"  -- the view showing: order, settings or saves, or one another addon added

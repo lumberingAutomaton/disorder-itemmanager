@@ -44,11 +44,12 @@ local function HelpText(page, text)
 	return Text(page, "GameFontDisableSmall", text)
 end
 
--- A checkbox with its label, and help text under it if given.
-local function CheckRow(page, place, gap, label, get, set, help)
+-- A checkbox with its label, and help text under it if given; indent (optional) sets it in under the one above.
+local function CheckRow(page, place, gap, label, get, set, help, indent)
+	indent = indent or 0
 	local check = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
 	check:SetSize(24, 24)
-	place(check, gap, 0)
+	place(check, gap, indent)
 	check:SetScript("OnClick", function(self)
 		set(self:GetChecked() and true or false)
 	end)
@@ -57,7 +58,7 @@ local function CheckRow(page, place, gap, label, get, set, help)
 	text:SetText(label)
 	check.label = text
 	if help then
-		place(HelpText(page, help), 0, 28, true)
+		place(HelpText(page, help), 0, 28 + indent, true)
 	end
 	page.refreshers[#page.refreshers + 1] = function()
 		check:SetChecked(get())

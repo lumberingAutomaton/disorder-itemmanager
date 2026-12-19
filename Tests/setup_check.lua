@@ -251,7 +251,7 @@ date = date or os.date
 for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua", "Order/Names.lua", "Order/Place.lua", "Order/Undo.lua",
 	"Order/Saves.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
 	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "Panel/Adding/Popup.lua",
-	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "View/Display.lua", "View/QuestBorders.lua", "View/BagBorders.lua",
+	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
 	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
@@ -398,19 +398,45 @@ do
 	ns.BagBorders.Refresh = realRefreshBorders
 	realRefreshBorders() -- no layout yet: nothing to draw, no error
 end
--- Hiding the game's quest borders: off unless turned on; it saves, and redoes the open bag's borders.
-local hideGameQuest = optionsPage.hideGameQuest
-assert(hideGameQuest and not hideGameQuest:GetChecked(), "Hide the game's quest borders isn't there, or is on by default")
+-- The game's highlights, a section of their own, every box on by default; switched off saves false, on again clears
+-- it. Each redoes the bag. The addon's new-item glow sits under the game's, greyed out while the game's shows, and
+-- keeps its own setting meanwhile.
+assert(TextObj(ns.L("GameHighlights")), "no heading over the game's highlights")
+local hideGameQuest, hideGameNew, newItemGlow = optionsPage.hideGameQuest, optionsPage.hideGameNew, optionsPage.newItemGlow
+assert(hideGameQuest and hideGameNew and newItemGlow, "a box of the game's highlights is missing")
+assert(hideGameQuest:GetChecked() and hideGameNew:GetChecked() and newItemGlow:GetChecked() and newItemGlow:IsEnabled(),
+	"the game's highlights aren't all on by default")
+assert(newItemGlow.label.text == ns.L("NewItemGlow"):format(ns.L("AddonName")), "the new-item glow's label")
 local realRefresh, refreshed = ns.QuestBorders.Refresh, 0
+local realNewRefresh, newRefreshed = ns.NewItems.Refresh, 0
 ns.QuestBorders.Refresh = function() refreshed = refreshed + 1 end
-hideGameQuest:SetChecked(true)
-hideGameQuest.scripts.OnClick(hideGameQuest)
-assert(DisorderItemManagerDB.hideGameQuestBorders == true, "hiding the game's quest borders not saved")
-hideGameQuest:SetChecked(false)
-hideGameQuest.scripts.OnClick(hideGameQuest)
-assert(DisorderItemManagerDB.hideGameQuestBorders == nil, "hiding the game's quest borders not cleared")
+ns.NewItems.Refresh = function() newRefreshed = newRefreshed + 1 end
+local function Flip(check, on)
+	check:SetChecked(on)
+	check.scripts.OnClick(check)
+end
+Flip(hideGameQuest, false)
+assert(DisorderItemManagerDB.hideGameQuestBorders == false and not ns.Display.HideGameQuest(),
+	"showing the game's quest borders not saved")
+Flip(hideGameQuest, true)
+assert(DisorderItemManagerDB.hideGameQuestBorders == nil and ns.Display.HideGameQuest(),
+	"hiding the game's quest borders not back to the default")
 assert(refreshed == 2, "the bag's quest borders weren't redone on each switch")
-ns.QuestBorders.Refresh = realRefresh
+Flip(hideGameNew, false)
+assert(DisorderItemManagerDB.hideGameNewItems == false and not ns.Display.HideGameNew() and not ns.Display.NewItemGlow(),
+	"showing the game's new-item glow not saved, or the addon's still on")
+assert(not newItemGlow:IsEnabled() and newItemGlow:GetChecked(), "the addon's glow not greyed out, or its choice lost")
+Flip(hideGameNew, true)
+assert(newItemGlow:IsEnabled() and ns.Display.NewItemGlow(), "the addon's glow not back with the game's hidden")
+Flip(newItemGlow, false)
+assert(DisorderItemManagerDB.newItemGlow == false and not ns.Display.NewItemGlow() and ns.Display.HideGameNew(),
+	"switching the addon's glow off not saved")
+Flip(newItemGlow, true)
+assert(DisorderItemManagerDB.newItemGlow == nil and DisorderItemManagerDB.hideGameNewItems == nil,
+	"the new-item settings not back to their defaults")
+assert(newRefreshed == 4, "the bag's new-item glow wasn't redone on each switch: " .. newRefreshed)
+ns.QuestBorders.Refresh, ns.NewItems.Refresh = realRefresh, realNewRefresh
+ns.NewItems.Refresh() -- no Combined Backpack buttons here: nothing to do, no error
 realRefresh() -- no Combined Backpack buttons here: nothing to do, no error
 for _, gone in ipairs({ "Timing", "Class Bags", "Wait after changes", "Smoothness" }) do
 	assert(not TextObj(gone), "Options still shows " .. gone)
@@ -2039,22 +2065,120 @@ do
 	local function Expect(want, what)
 		assert(Seen() == want, what .. ": " .. Seen())
 	end
+	DisorderItemManagerDB.hideGameQuestBorders = false -- switched off: the game's own
 	ns.QuestBorders.Refresh() -- a layout: the button made before Setup gets its own hook
 	GameUpdate()
-	Expect("border bang - - -", "switch off: not the game's own borders")
-	DisorderItemManagerDB.hideGameQuestBorders = true
+	Expect("border bang - - -", "switched off: not the game's own borders")
+	DisorderItemManagerDB.hideGameQuestBorders = nil -- the default: hidden
 	ns.QuestBorders.Refresh()
 	Expect("- bang - - -", "hiding the game's: the border not hidden, or the ! hidden")
 	GameUpdate()
 	Expect("- bang - - -", "hiding the game's: the game's next update shows its border again")
-	DisorderItemManagerDB.hideGameQuestBorders = nil
+	DisorderItemManagerDB.hideGameQuestBorders = false
 	ns.QuestBorders.Refresh()
-	Expect("border bang - - -", "the game's border not back when switched on again")
+	Expect("border bang - - -", "the game's border not back when switched off again")
+	DisorderItemManagerDB.hideGameQuestBorders = nil
 	for _, b in ipairs(qButtons) do
 		assert(not b.DisorderQuestBorder, "a per-item border of Disorder's own")
 	end
+	print("hide the game's quest borders OK")
+	-- New items glow until pointed at (NewItems.lua): a slot newly taken by an item whose count in the bags went up.
+	-- Not at login, not a stack that grew, not a split, move or sale, not what a bag put in brings. The glow is the
+	-- game's own texture and animations on the button; the game's redraw is followed by ours, and with the game's glow
+	-- not hidden, the game's is left alone.
+	do
+		local contents, size = { [0] = { { 101, 5 } } }, { [0] = 4 }
+		C_Container = { GetContainerNumSlots = function(bag) return size[bag] or 0 end,
+			GetContainerItemInfo = function(bag, slot)
+				local it = contents[bag] and contents[bag][slot]
+				return it and { itemID = it[1], stackCount = it[2], quality = 1 }
+			end }
+		local function Anim()
+			return { playing = false, Play = function(a) a.playing = true end, Stop = function(a) a.playing = false end,
+				IsPlaying = function(a) return a.playing end }
+		end
+		local gameNew = {} -- slot -> the game calls it new
+		ContainerFrameItemButtonMixin = { UpdateNewItem = function(self)
+			if gameNew[self:GetID()] then
+				self.NewItemTexture:Show() self.flashAnim:Play() self.newitemglowAnim:Play()
+			else
+				self.NewItemTexture:Hide() self.flashAnim:Stop() self.newitemglowAnim:Stop()
+			end
+		end }
+		local function NewButton(slot)
+			local b = NewObj()
+			b.GetBagID, b.GetID = function() return 0 end, function() return slot end
+			b.NewItemTexture, b.flashAnim, b.newitemglowAnim = NewObj(), Anim(), Anim()
+			b.NewItemTexture.shown = false
+			b.UpdateNewItem = ContainerFrameItemButtonMixin.UpdateNewItem -- made before Setup: its own hook comes later
+			return b
+		end
+		local nb = { NewButton(1), NewButton(2), NewButton(3), NewButton(4) }
+		ContainerFrameCombinedBags = { Items = nb, UpdateItemLayout = function() end,
+			UpdateItems = function(f) for _, b in ipairs(f.Items) do b:UpdateNewItem() end end }
+		ns.BagView.hooked = nil
+		ns.BagView.Setup()
+		local function Glows()
+			local out = {}
+			for i, b in ipairs(nb) do
+				local on = b.NewItemTexture.shown and b.newitemglowAnim.playing and b.flashAnim.playing
+				out[i] = on and "G" or "-"
+			end
+			return table.concat(out)
+		end
+		local function Bags(want, what)
+			ns.NewItems.Scan()
+			assert(Glows() == want, what .. ": " .. Glows())
+		end
+		Bags("----", "at login, what the bags hold glows")
+		contents[0][2] = { 202, 1 }
+		Bags("-G--", "a looted item in its own slot doesn't glow")
+		contents[0][1] = { 101, 8 }
+		Bags("-G--", "a stack that grew glows")
+		contents[0][1], contents[0][3] = { 101, 20 }, { 101, 3 }
+		Bags("-GG-", "topped up and the rest in a slot of its own: not just the new slot glowing")
+		nb[2].scripts.OnEnter(nb[2])
+		assert(Glows() == "--G-" and not ns.NewItems.IsNew(0, 2), "pointing at it didn't put it out: " .. Glows())
+		contents[0][1], contents[0][4] = { 101, 10 }, { 101, 10 }
+		Bags("--G-", "a split glows")
+		contents[0][3] = nil
+		Bags("----", "a slot sold from still glows")
+		contents[0][2], contents[0][3] = nil, { 202, 1 }
+		Bags("----", "an item moved glows")
+		-- The game's redraw: its own glow hidden, ours shown again.
+		contents[0][2] = { 303, 1 }
+		Bags("-G--", "a second loot doesn't glow")
+		gameNew[3] = true
+		ContainerFrameCombinedBags:UpdateItems()
+		assert(Glows() == "-G--", "after the game's redraw: its glow shows, or ours went: " .. Glows())
+		-- A bag put in: what it brings isn't new; what glowed still does.
+		size[1], contents[1] = 2, { { 404, 1 } }
+		Bags("-G--", "a bag put in made its items new, or put out what glowed")
+		-- Settings: the addon's glow off, then on; the game's not hidden: ours out, the game's own back on its redraw.
+		DisorderItemManagerDB.newItemGlow = false
+		ns.NewItems.Refresh()
+		assert(Glows() == "----", "the addon's glow switched off still glows: " .. Glows())
+		DisorderItemManagerDB.newItemGlow = nil
+		ns.NewItems.Refresh()
+		assert(Glows() == "-G--", "the addon's glow back on: " .. Glows())
+		DisorderItemManagerDB.hideGameNewItems = false
+		ns.NewItems.Refresh()
+		assert(Glows() == "----", "the game's glow shown again, ours still on: " .. Glows())
+		ContainerFrameCombinedBags:UpdateItems()
+		assert(Glows() == "--G-", "the game's glow not left alone: " .. Glows())
+		DisorderItemManagerDB.hideGameNewItems = nil
+		ContainerFrameCombinedBags:UpdateItems()
+		assert(Glows() == "-G--", "the game's hidden again: " .. Glows())
+		-- While switched off, an arrival isn't kept.
+		DisorderItemManagerDB.newItemGlow = false
+		contents[0][4] = { 505, 1 }
+		ns.NewItems.Scan()
+		DisorderItemManagerDB.newItemGlow = nil
+		ns.NewItems.Refresh()
+		assert(Glows() == "-G--", "an item that came while switched off glows: " .. Glows())
+	end
+	print("new items glow OK")
 	C_Container = realContainer
 	ContainerFrameItemButtonMixin, TEXTURE_ITEM_QUEST_BANG, TEXTURE_ITEM_QUEST_BORDER = nil, nil, nil
 	ContainerFrameCombinedBags, hooksecurefunc, AnchorUtil = realCombined, realHook, nil
-	print("hide the game's quest borders OK")
 end
