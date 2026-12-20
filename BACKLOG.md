@@ -9,7 +9,7 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
   pass. Its parts share a lot of state.
 - Whether the per-file load marks and the login's missing-file check still earn their place (a /reload loads new
   files on Forever).
-- **Tests/setup_check.lua** (2028 lines) into files by area (Order, Bags, Panel, Profiles, borders), each able to run on
+- **Tests/setup_check.lua** (2276 lines) into files by area (Order, Bags, Panel, Profiles, borders), each able to run on
   its own; its sections share mocks and state left by earlier ones.
 - A README for players, rewritten from scratch.
 
@@ -24,15 +24,9 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
   the bank, mail or a trade into the bags, glows today; dropped by hand, it may not need to (pulling a lot from the
   reagent bag felt like a lot glowing). Arrivals without the cursor would still glow. With it: count the reagent bag
   as part of the bags (NewItems.lua reads the backpack and four bag slots), so moves between them are moves.
-- **Merging feels slow (open question).** About 1.5-2 s from closing the bag to merged, for 1-3 moves: the quiet wait
-  (1.1 s, AutoSort.lua) and the pacing between moves (Sort.lua's budget), both tuned for the old full sort. Options:
-  no pacing for merges, a shorter quiet wait, or both; tuned in game.
 - **Remove the first-run adoption.** On the first login with profiles, the setup in use becomes that character's
   profile (`adoptSetup` in Profiles.lua), so the switch doesn't wipe it. Once every player has made the switch, drop
   it and its test in rules_check, so a first run starts on the defaults.
-- **Verify: the view after the game's sort, the pointer still on the bag.** It should lay out at once (BagLive.lua,
-  one layout); not yet seen working in game. If the sort sends more than one bag update, make it a window of a few
-  seconds instead.
 - **The panel's height on the profiles and options views** follows the sorting list, so loading a profile with more or
   fewer entries resizes it under the pointer. Idea: while either shows, keep the height it had when the view opened.
 - **Verify: a lockbox's cursor in the bag.** Over a Strong Iron Lockbox ("Requires Pick Lock") the cursor didn't change
@@ -59,5 +53,6 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 - **Category border colours chosen per category**, once borders are settled.
 - **A category tab on item tooltips** (like the game's "Equipped" tab): may first need named groups of entries.
 - **Category browser:** add entries for kinds of items you don't carry yet, from a list of every group, part and flag.
-- **Rules export / import** as a text string (replace or merge; the order only, or the options too; save first).
+- **Rules export / import** as a text string (replace or merge; the order only, or the options too; copy the profile
+  first).
 - **Presets** ("Junk on top", "Junk on bottom", "Junk in the middle").
