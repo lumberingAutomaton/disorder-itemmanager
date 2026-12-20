@@ -1,5 +1,5 @@
 -- Display: the border settings in force right now (the settings' category borders, where they
--- show, hiding the game's quest borders): the player's own, a save's while the saves view previews it, or the sorting
+-- show, hiding the game's quest borders): the player's own, a profile's while the profiles view previews it, or the sorting
 -- view's editing, which shows every group
 -- even with borders off. The bag's borders (BagBorders.lua), the game's quest borders (QuestBorders.lua) and the bag
 -- panel's rows ask here, so all of them agree.
@@ -10,7 +10,7 @@ ns.loadedFiles["View/Display.lua"] = true -- see ns.FILES (Core.lua)
 local Display = {}
 ns.Display = Display
 
--- A save's options, shown in place of the player's while the saves view previews it: read here,
+-- A profile's options, shown in place of the player's while the profiles view previews it: read here,
 -- never written, so nothing is left behind. A look that isn't installed: the player's.
 local previewOptions
 

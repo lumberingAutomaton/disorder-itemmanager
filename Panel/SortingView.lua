@@ -1,4 +1,4 @@
--- SortingView: the bag panel's sorting view (BagPanel.lua), a view like the settings and the saves: the order's entries
+-- SortingView: the bag panel's sorting view (BagPanel.lua), a view like the settings and the profiles: the order's entries
 -- as rows a bag icon tall, each with a few of its items' icons and its name, the free-space line among them; drag to
 -- move, onto another entry to combine, off the panel to remove; right-click to split or remove.
 -- Dragging (so the pickup shows, and combining never happens unasked): a copy of the row follows the

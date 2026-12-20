@@ -1,5 +1,5 @@
--- Clicks through the addon against mocked frames (no game needed): the order and its edits, undo, saves, the bag
--- panel's views (sorting, settings, saves) and the palette, the bag view, category borders and the game's quest borders.
+-- Clicks through the addon against mocked frames (no game needed): the order and its edits, undo, profiles, the bag
+-- panel's views (sorting, settings, profiles) and the palette, the bag view, category borders and the game's quest borders.
 -- It checks the logic and that nothing errors, not how anything looks.
 -- Run: lua Tests/setup_check.lua (from the addon folder).
 
@@ -52,6 +52,7 @@ function Methods.CreateLine()
 end
 function Methods.GetStringHeight() return 12 end
 function Methods.GetStringWidth() return 50 end
+function Methods.GetTextWidth(o) return #o.text * 6 end -- a button's label: wider with more letters
 function Methods.SetEnabled(o, v) o.enabled = v and true or false end
 function Methods.IsEnabled(o) return o.enabled end
 function Methods.SetChecked(o, v) o.checked = v and true or false end
@@ -85,7 +86,7 @@ function Methods.SetPoint(o, point, a, b, ...)
 		o.y = -b
 	end
 end
--- Text without colour codes (Sediment's nouns and button names are coloured).
+-- Text without colour codes (Our nouns and button names are coloured).
 local function Plain(t) return (t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 local function Click(o) assert(o.enabled, "clicked a disabled button: " .. tostring(o.text)) o.scripts.OnClick(o, "LeftButton") end
 
@@ -213,7 +214,7 @@ ns.AutoSort = { Resume = function() mergeResumed = mergeResumed + 1 end, Delay =
 	WindowOpened = function() windowOpened = windowOpened + 1 end,
 	WindowClosed = function() windowClosed = windowClosed + 1 end }
 C_AddOns = {}
--- (Sediment.lua isn't loaded here: its file list, as it would be with one file missing.)
+-- (Our file list, as it would be with one file missing.)
 ns.FILES = { "Core/Text.lua", "Order/Rules.lua", "UI/Look.lua", "Panel/Entries.lua", "Missing.lua" }
 ns.ADDON = "Disorder_ItemManager"
 ns.MissingFiles = function()
@@ -249,18 +250,18 @@ C_TooltipInfo = { GetItemByID = function(id)
 end }
 date = date or os.date
 for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua", "Order/Names.lua", "Order/Place.lua", "Order/Undo.lua",
-	"Order/Saves.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
+	"Order/Profiles.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
 	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "Panel/Adding/Popup.lua",
 	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
 	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
-	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua" }) do
+	"Panel/Profiles/CharacterIcons.lua", "Panel/Profiles/Preview.lua", "Panel/Profiles/ProfilesView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
 ns.BagView.Arrange = ArrangeAsTheBagsAre
 DisorderItemManagerDB = {}
 ns.Rules.Init()
 local W = ns.Rules
-local S, U, P = ns.Saves, ns.Undo, ns.Place
+local S, U, P = ns.Profiles, ns.Undo, ns.Place
 -- ns.Safe (Errors.lua): pcall's answers, and what it catches kept, newest first, the same one counted, at most 20.
 do
 	local ok, a, b = ns.Safe(function(x, y) return x + y, x * y end, 2, 3)
@@ -975,6 +976,7 @@ do
 		-- at once, or the bag would show it strong and the rest faded until it did.
 		ns.BagBorders.Point(1)
 		ns.BagBorders.Unpoint()
+		ns.Undo.Bind(nil) -- a fresh history: undo is the profile's, and outlives the panel
 		ns.BagPanel.Open()
 		assert(ns.BagBorders.Lit() == nil, "the panel opened with a group still lit from the bag")
 		ns.BagBorders.Refresh, ns.SortingView.Refresh, ns.Palette.Refresh = real.B, real.S, real.P
@@ -986,6 +988,18 @@ do
 	local PF = ns.BagPanel.frame
 	assert(PF and PF.shown and ns.Display.Editing() and ns.Undo.CanUndo() == false,
 		"the panel didn't open, or the bag isn't being edited")
+	-- The header's buttons are as wide as their labels, the tabs in a row with even gaps; undo and redo sit on the
+	-- title's line, not the tabs'.
+	do
+		local order, settings, profiles = PF.tabs.order, PF.tabs.settings, PF.tabs.profiles
+		for _, b in ipairs({ order, settings, profiles, PF.undo, PF.redo }) do
+			assert(b.width == #b.text * 6 + 24, "a header button isn't sized to its label: " .. b.text)
+		end
+		assert(settings.lastPoint[2] == order.lastPoint[2] + order.width + 4
+			and profiles.lastPoint[2] == settings.lastPoint[2] + settings.width + 4, "the tabs' gaps aren't even")
+		assert(PF.redo.lastPoint[1] == "TOPRIGHT" and PF.redo.lastPoint[3] > -20
+			and PF.undo.lastPoint[2] == PF.redo, "undo and redo aren't on the title's line")
+	end
 	-- While it's open every group's borders show, though they're off: in a white glow (no look that reads as a
 	-- setting), the rows white to match.
 	do
@@ -1744,21 +1758,21 @@ do
 	-- The views. The tabs switch the panel between sorting, the settings and the saves; the palette dims off sorting;
 	-- the settings and the saves show the real settings on the bag (editing off), sorting every group.
 	do
-		local LV, PA = ns.SavesView, DisorderItemManagerPalette
+		local LV, PA = ns.ProfilesView, DisorderItemManagerPalette
 		local pages = PF.pages
 		DisorderItemManagerDB.categoryBorders = nil -- borders off again: the settings and the saves must show none
 		ns.BagBorders.Refresh()
-		assert(ns.BagPanel.View() == "order" and pages.order.shown and not pages.saves.shown and not pages.settings.shown
+		assert(ns.BagPanel.View() == "order" and pages.order.shown and not pages.profiles.shown and not pages.settings.shown
 			and PF.tabs.order.locked, "the panel didn't open on Order")
 		assert((PF.height or 0) >= 380, "the panel is shorter than the Options view: " .. tostring(PF.height))
 		-- The tabs' labels; undo and redo only on the sorting view.
 		assert(PF.tabs.order.text == ns.L("SortingTab") and PF.tabs.settings.text == ns.L("OptionsTab")
-			and PF.tabs.saves.text == ns.L("SavesTab"),
+			and PF.tabs.profiles.text == ns.L("ProfilesTab"),
 			"the tabs' names")
 		assert(PF.undo.shown and PF.redo.shown, "no Undo or Redo on Sorting")
 		Click(PF.tabs.settings)
-		assert(not PF.undo.shown and not PF.redo.shown and pages.settings.reset
-			and pages.settings.reset.text == ns.L("ResetAllButton"), "Undo shows on Options, or no Reset all settings")
+		assert(not PF.undo.shown and not PF.redo.shown and not pages.settings.reset,
+			"undo shows on the settings, or resetting all settings is still there")
 		assert(ns.BagPanel.View() == "settings" and pages.settings.shown
 			and not pages.order.shown and PF.tabs.settings.locked and not PF.tabs.order.locked,
 			"the Options tab didn't show Options")
@@ -1784,45 +1798,49 @@ do
 		assert(ns.BagPanel.View() == "order" and ns.Display.Editing() and PA.alpha == 1,
 			"picking up a chip on Options didn't switch back to Order")
 		end
-		-- Load: the saves, pinned first, each with the faction, race and class icons of the character it kept (who).
-		local savedHistory, savedChar = DisorderItemManagerDB.orderHistory, ns.Saves.character
-		local s1 = { id = 901, kind = "snapshot", character = "Alba", time = "2026-12-16 11:48",
-			who = { faction = "Alliance", race = "Human", sex = 3, class = "PRIEST" },
-			order = { E("9:1"), { divider = true } }, options = { categoryBorders = "glow", categoryBordersShow = "hover" } }
-		local s2 = { id = 902, kind = "created", character = "Bram", time = "2026-12-15 18:02",
-			order = { { divider = true } }, pinned = true }
-		local s3 = { id = 903, kind = "snapshot", character = "Alba", time = "2026-12-14 10:00",
-			order = { E("9:3"), { divider = true } } }
-		DisorderItemManagerDB.orderHistory = { s1, s2, s3 }
-		CLASS_ICON_TCOORDS = { PRIEST = { 0.5, 0.75, 0.25, 0.5 } }
-		local savedTexture = C_Texture
-		C_Texture = { GetAtlasInfo = function(name) return name == "raceicon-human-female" and {} or nil end }
-		ns.Saves.SetCharacter("Alba Stone", { faction = "Alliance", race = "Human", sex = 3, class = "PRIEST" })
-		pages.saves.scroll.GetHeight = function() return 500 end
-		Click(PF.tabs.saves)
-		-- The saves view shows the real setup, not editing's.
-		assert(ns.BagPanel.View() == "saves" and pages.saves.shown and not ns.Display.Editing() and PA.alpha == 0.4
-			and AllBorders() == "none none none none", "the Saves tab: not shown, editing the bag, or the palette not dimmed")
+		-- The profiles: this character's first, highlighted, then the most recently used; each row one class icon per
+		-- class among its users, its name, when it last changed and its size.
+		local db = DisorderItemManagerDB
+		local saved = { profiles = db.profiles, profileOf = db.profileOf, characters = db.characters,
+			char = ns.Profiles.Character() }
+		local real = W.CopyOrder()[1].rules[1].key
+		local p1 = { id = 901, name = "Main", changed = "2026-12-16 11:48", used = 9, order = W.CopyOrder(),
+			options = {}, undo = { back = {}, ahead = {} } }
+		local p2 = { id = 902, name = "Alts", changed = "2026-12-15 18:02", used = 5, order = { E("9:3"), { divider = true } },
+			options = {}, undo = { back = {}, ahead = {} } }
+		local p3 = { id = 903, name = "Spare", changed = "2026-12-14 10:00", used = 3, order = { E("9:1"), { divider = true } },
+			options = { categoryBorders = "glow", categoryBordersShow = "hover" }, undo = { back = {}, ahead = {} } }
+		db.profiles = { p3, p2, p1 }
+		db.profileOf = { ["Alba Stone"] = 901, ["Bram Hill"] = 902, ["Cora Hill"] = 902 }
+		db.characters = { ["Alba Stone"] = { class = "PRIEST" }, ["Bram Hill"] = { class = "MAGE" },
+			["Cora Hill"] = { class = "MAGE" } }
+		CLASS_ICON_TCOORDS = { PRIEST = { 0.5, 0.75, 0.25, 0.5 }, MAGE = { 0.25, 0.5, 0, 0.25 } }
+		ns.Profiles.Login("Alba Stone", "PRIEST")
+		RunTimers()
+		pages.profiles.scroll.GetHeight = function() return 500 end
+		Click(PF.tabs.profiles)
+		-- The profiles view shows the real setup, not editing's.
+		assert(ns.BagPanel.View() == "profiles" and pages.profiles.shown and not ns.Display.Editing() and PA.alpha == 0.4
+			and AllBorders() == "none none none none", "the profiles tab: not shown, editing the bag, or the palette not dimmed")
+		assert(pages.profiles.copy.text == ns.L("CopyProfile") and pages.profiles.new.text == ns.L("NewProfile"),
+			"no copy or new button")
 		local function SaveRows()
 			local out = {}
-			for _, f in ipairs(allFrames) do if f.saveRow and f.shown and f.entry then out[#out + 1] = f end end
+			for _, f in ipairs(allFrames) do if f.profileRow and f.shown and f.entry then out[#out + 1] = f end end
 			table.sort(out, function(a, b) return a.y < b.y end)
 			return out
 		end
-		local function RowOf(save) for _, r in ipairs(SaveRows()) do if r.entry == save then return r end end end
+		local function RowOf(p) for _, r in ipairs(SaveRows()) do if r.entry == p then return r end end end
 		local sr = SaveRows()
-		assert(#sr == 3 and sr[1].entry == s2 and sr[2].entry == s1 and sr[3].entry == s3, "the saves' rows, pinned first")
-		assert(sr[1].title.text == "Bram" and sr[1].info.text == "Dec 15, 18:02 · 0 ordered" and sr[1].rim[1].color[1] == 1 and not sr[1].pics[1].shown,
-			"the pinned save: its title, gold rim, or icons for a character not noted")
-		do
-		local p1 = sr[2].pics
-		assert(sr[2].title.text == "Alba" and sr[2].info.text == "Dec 16, 11:48 · 1 ordered"
-			and p1[1].shown and p1[1].texture:find("INV_BannerPVP_02") and p1[2].atlas == "raceicon-human-female"
-			and p1[3].texture:find("Classes%-Circles")
-			and p1[3].coords[1] == 0.5, "a save's faction, race or class icon")
-		end
-		assert(not pages.saves.scroll.ScrollBar.shown and sr[2].width == 306, "three saves fit: the bar shows")
-		-- Its tooltip: the name, then what to do, a line each, only what works on it.
+		assert(#sr == 3 and sr[1].entry == p1 and sr[2].entry == p2 and sr[3].entry == p3,
+			"the rows: this character's first, then the most recently used")
+		assert(sr[1].title.text == "Main" and sr[1].info.text == "Dec 16, 11:48 · 3 ordered" and sr[1].rim[1].color[1] == 1
+			and sr[1].pics[1].shown and sr[1].pics[1].coords[1] == 0.5 and not sr[1].pics[2].shown,
+			"this character's profile: its title, size, gold rim, or its one class icon: " .. sr[1].info.text)
+		assert(sr[2].pics[1].shown and sr[2].pics[1].coords[1] == 0.25 and not sr[2].pics[2].shown
+			and not sr[3].pics[1].shown, "class icons: one per class, none for a profile nobody uses")
+		assert(not pages.profiles.scroll.ScrollBar.shown and sr[2].width == 306, "three profiles fit: the bar shows")
+		-- Its tooltip: who uses it, then what to do, a line each, only what works on it.
 		do
 			local savedTip = GameTooltip
 			local function TipOf(row)
@@ -1835,19 +1853,15 @@ do
 				RunTimers()
 				return table.concat(lines, "|")
 			end
-			assert(TipOf(sr[2]) == "Hover to preview|Left click to apply|Right click to pin|Drag out to delete",
-				"a save's tooltip: " .. TipOf(sr[2]))
-			assert(TipOf(sr[1]) == "Hover to preview|Left click to apply|Right click to unpin|Drag out to delete",
-				"a pinned save's tooltip: " .. TipOf(sr[1]))
-			local realCurrent = ns.Saves.IsCurrent
-			ns.Saves.IsCurrent = function(e) return e == s1 end
-			assert(TipOf(sr[2]) == "Right click to pin|Drag out to delete", "the save in use: " .. TipOf(sr[2]))
-			ns.Saves.IsCurrent = realCurrent
-			s1.deleted = true
-			assert(TipOf(sr[2]) == "Left click to keep", "a discarded save: " .. TipOf(sr[2]))
-			s1.deleted = nil
+			assert(TipOf(sr[1]) == "Alba Stone|Left click to rename", "this character's own: " .. TipOf(sr[1]))
+			assert(TipOf(sr[2]) == "Bram Hill, Cora Hill|Hover to preview|Left click to load",
+				"one other characters use: " .. TipOf(sr[2]))
+			assert(TipOf(sr[3]) == "Hover to preview|Left click to load|Drag out to delete", "an unused one: " .. TipOf(sr[3]))
+			p3.deleted = true
+			assert(TipOf(sr[3]) == "Left click to keep", "a deleted one: " .. TipOf(sr[3]))
+			p3.deleted = nil
 		end
-		-- Pointing at a save lays the bag out by its order, outlined and named; off it, the real order again.
+		-- Pointing at a profile lays the bag out by it, named; off it, the real order again.
 		local seen
 		local arrangeWas = ns.BagView.Arrange
 		ns.BagView.Arrange = function(...)
@@ -1860,140 +1874,154 @@ do
 		for _, r in ipairs(sr) do
 			local h = r.hitInsets
 			assert(h and -h[3] - h[4] >= ns.Look.ROW.GAP and -h[3] * 2 >= ns.Look.ROW.GAP
-				and -h[4] * 2 >= ns.Look.ROW.GAP, "a save row's hit area leaves a gap to the next")
+				and -h[4] * 2 >= ns.Look.ROW.GAP, "a row's hit area leaves a gap to the next")
 		end
-		local real = W.CopyOrder()[1].rules[1].key
-		sr[2].scripts.OnEnter(sr[2])
-		assert(seen == "9:1" and ns.SavePreview.Current() == s1, "pointing at a save didn't lay the bag out by it: " .. tostring(seen))
-		assert(W.CopyOrder()[1].rules[1].key == real, "the preview changed the order")
-		-- Its options too: read in place of the player's, never written; the bag not being
-		-- edited, so the save's own look shows.
-		assert(ns.Display.BorderStyle() == "glow" and ns.Display.BorderShow() == "hover" and not ns.Display.Editing()
-			and DisorderItemManagerDB.categoryBorders == nil and DisorderItemManagerDB.categoryBordersShow == nil,
-			"the preview didn't show the save's options, or wrote them")
-		local banner -- the Preview outline and its label
-		for _, f in ipairs(allFrames) do if f.plate and f.label and f.strata == "HIGH" then banner = f end end
-		assert(banner and banner.shown and banner.label.text == "Preview: Alba, Dec 16, 11:48" and not banner.backdrop,
-			"no Preview banner on the bag: " .. tostring(banner and banner.label.text))
-		sr[2].scripts.OnLeave(sr[2])
-		sr[3].scripts.OnEnter(sr[3]) -- straight onto another: its order, no stop at the real one between
-		RunTimers()
-		assert(seen == "9:3" and ns.SavePreview.Current() == s3, "moving to another save didn't preview it")
-		sr[3].scripts.OnLeave(sr[3])
-		RunTimers()
-		assert(seen == real and ns.SavePreview.Current() == nil and not banner.shown, "off the saves, the bag isn't back")
-		assert(ns.Display.BorderStyle() == nil and ns.Display.BorderShow() == "always" and not ns.Display.Editing()
-			and AllBorders() == "none none none none", "off the saves, the player's setup isn't what shows")
-		-- The save in use: nothing to preview, the real setup, borders off and all.
-		do
-			local realCurrent = ns.Saves.IsCurrent
-			ns.Saves.IsCurrent = function(e) return e == s3 end
-			sr[3].scripts.OnEnter(sr[3])
-			assert(ns.SavePreview.Current() == nil and not ns.Display.Editing() and AllBorders() == "none none none none",
-				"pointing at the save in use doesn't show the real setup: " .. AllBorders())
-			sr[3].scripts.OnLeave(sr[3])
-			RunTimers()
-			ns.Saves.IsCurrent = realCurrent
-		end
-		-- A save whose look isn't installed any more: the player's look in the preview.
-		s3.options = { categoryBorders = "nope" }
-		DisorderItemManagerDB.categoryBorders = "glass"
 		sr[3].scripts.OnEnter(sr[3])
-		assert(ns.Display.BorderStyle() == "glass", "a missing look in the preview: " .. tostring(ns.Display.BorderStyle()))
+		assert(seen == "9:1" and ns.ProfilePreview.Current() == p3, "pointing at a profile didn't lay the bag out by it")
+		assert(W.CopyOrder()[1].rules[1].key == real, "the preview changed the order")
+		-- Its options too: read in place of the player's, never written.
+		assert(ns.Display.BorderStyle() == "glow" and ns.Display.BorderShow() == "hover" and not ns.Display.Editing()
+			and db.categoryBorders == nil and db.categoryBordersShow == nil,
+			"the preview didn't show the profile's options, or wrote them")
+		local banner
+		for _, f in ipairs(allFrames) do if f.plate and f.label and f.strata == "HIGH" then banner = f end end
+		assert(banner and banner.shown and banner.label.text == "Preview: Spare",
+			"no preview banner on the bag: " .. tostring(banner and banner.label.text))
 		sr[3].scripts.OnLeave(sr[3])
+		sr[2].scripts.OnEnter(sr[2]) -- straight onto another: its order, no stop at the real one between
 		RunTimers()
-		DisorderItemManagerDB.categoryBorders, s3.options = nil, nil
-		-- Right-click pins it (one pin: the other goes).
-		sr[2].scripts.OnMouseDown(sr[2], "RightButton")
-		sr = SaveRows()
-		assert(sr[1].entry == s1 and s1.pinned and not s2.pinned, "right-click didn't pin it")
-		sr[1].scripts.OnMouseDown(sr[1], "RightButton")
-		assert(not s1.pinned, "right-click didn't unpin it")
-		-- A click loads it; undo takes it back.
-		Wait(1)
-		do
-		local row3 = RowOf(s3)
-		py, pdown = 500, true
-		row3.scripts.OnMouseDown(row3, "LeftButton")
-		pdown = false
-		pages.saves.scripts.OnUpdate(pages.saves)
+		assert(seen == "9:3" and ns.ProfilePreview.Current() == p2, "moving to another profile didn't preview it")
+		sr[2].scripts.OnLeave(sr[2])
 		RunTimers()
-		assert(W.CopyOrder()[1].rules[1].key == "9:3" and ns.Saves.IsCurrent(s3), "a click didn't load the save")
-		-- The in-use tag at the title line's end (the line under it was cut short), not under it.
-		assert(Plain(RowOf(s3).tag.text) == ns.L("SaveInUse") and not RowOf(s3).info.text:find(ns.L("SaveInUse"), 1, true),
-			"the loaded save isn't tagged Active on its title line")
-		-- Not an undo step: undo and redo start over, and show only on the sorting view; the setup in use before was
-		-- saved first, and loading that is the way back.
-		assert(not ns.Undo.CanUndo() and not ns.Undo.CanRedo() and not PF.undo.shown and not PF.redo.shown,
-			"Load left something to undo, or Undo shows on Saves")
-		local before = ns.Saves.History()[1]
-		assert(before ~= s3 and before.order[1].rules[1].key == real and before.options, "the setup before wasn't saved")
-		Wait(1)
-		local beforeRow = RowOf(before)
-		pdown = true
-		beforeRow.scripts.OnMouseDown(beforeRow, "LeftButton")
-		pdown = false
-		pages.saves.scripts.OnUpdate(pages.saves)
+		assert(seen == real and ns.ProfilePreview.Current() == nil and not banner.shown, "off the profiles, the bag isn't back")
+		assert(ns.Display.BorderStyle() == nil and ns.Display.BorderShow() == "always" and not ns.Display.Editing()
+			and AllBorders() == "none none none none", "off the profiles, the player's setup isn't what shows")
+		-- This character's own: nothing to preview.
+		sr[1].scripts.OnEnter(sr[1])
+		assert(ns.ProfilePreview.Current() == nil, "pointing at this character's own previewed it")
+		sr[1].scripts.OnLeave(sr[1])
 		RunTimers()
-		assert(W.CopyOrder()[1].rules[1].key == real, "loading the save made first didn't bring it back")
+		-- A profile whose look isn't installed any more: the player's look in the preview.
+		p2.options = { categoryBorders = "nope" }
+		db.categoryBorders = "glass"
+		sr[2].scripts.OnEnter(sr[2])
+		assert(ns.Display.BorderStyle() == "glass", "a missing look in the preview: " .. tostring(ns.Display.BorderStyle()))
+		sr[2].scripts.OnLeave(sr[2])
+		RunTimers()
+		db.categoryBorders, p2.options = nil, {}
+		ns.Profiles.Store()
+		local function ClickRow(row)
+			Wait(1)
+			py, pdown = 500, true
+			row.scripts.OnMouseDown(row, "LeftButton")
+			pdown = false
+			pages.profiles.scripts.OnUpdate(pages.profiles)
+			RunTimers()
 		end
-		-- Dragged off the panel: red, Discard; let go there, discarded: greyed, a click brings it back.
-		local function DragOff(save, off)
-			local row = RowOf(save)
+		-- A click switches to it, shared with its users, at the top now; not an undo step.
+		ClickRow(RowOf(p2))
+		assert(W.CopyOrder()[1].rules[1].key == "9:3" and ns.Profiles.Current() == p2 and SaveRows()[1].entry == p2,
+			"a click didn't switch to the profile, or it isn't at the top")
+		assert(#ns.Profiles.Users(p2) == 3 and not ns.Undo.CanUndo() and not PF.undo.shown,
+			"not shared, switching was an undo step, or undo shows on the profiles")
+		ClickRow(RowOf(p1))
+		assert(W.CopyOrder()[1].rules[1].key == real and ns.Profiles.Current() == p1, "switching back")
+		-- A click on this character's own: its name made typeable, selected; Enter keeps the typed name, Escape the old.
+		ClickRow(RowOf(p1))
+		local edit = RowOf(p1).edit
+		assert(edit.shown and edit.text == "Main" and not RowOf(p1).title.shown, "clicking its own didn't open the name")
+		edit:SetText("Mains")
+		edit.scripts.OnEnterPressed(edit)
+		assert(p1.name == "Mains" and not edit.shown and RowOf(p1).title.text == "Mains", "Enter didn't rename it")
+		ClickRow(RowOf(p1))
+		edit:SetText("Oops")
+		edit.scripts.OnEscapePressed(edit)
+		assert(p1.name == "Mains", "Escape renamed it")
+		-- Copy: the setup in use as a profile named after it, switched to, its name open to type in.
+		Click(pages.profiles.copy)
+		local c = ns.Profiles.Current()
+		assert(c ~= p1 and c.name == ns.L("CopyOfName"):format("Mains") and W.CopyOrder()[1].rules[1].key == real,
+			"a copy: not switched to, its name, or its setup")
+		assert(SaveRows()[1].entry == c and SaveRows()[1].edit.shown, "the copy's name isn't open to type in")
+		SaveRows()[1].edit.scripts.OnEnterPressed(SaveRows()[1].edit)
+		-- New: blank, named after the character, switched to, its name open.
+		Click(pages.profiles.new)
+		RunTimers()
+		local n = ns.Profiles.Current()
+		assert(n.name == "Alba Stone" and #W.CopyOrder() == 1 and PanelIds() == "gap" and SaveRows()[1].edit.shown,
+			"a new profile: its name, blank, or its name not open: " .. n.name)
+		SaveRows()[1].edit.scripts.OnEnterPressed(SaveRows()[1].edit)
+		ClickRow(RowOf(p1))
+		-- Dragged off the panel: red, L("DeleteProfile"); let go there, deleted: greyed, a click brings it back. One
+		-- any character uses: grey, who uses it on two lines in place of its icons, and it stays.
+		local realWidth, realStringWidth = Methods.GetWidth, Methods.GetStringWidth
+		Methods.GetWidth = function(o) return o.width or 300 end
+		Methods.GetStringWidth = function(o) return #o.text * 6 end
+		local lastCopy
+		local function DragOff(p, off)
+			local row = RowOf(p)
 			py, pdown = 500, true
 			row.scripts.OnMouseDown(row, "LeftButton")
 			py = 400
 			PF.IsMouseOver = function() return not off end
-			pages.saves.scripts.OnUpdate(pages.saves)
-			pages.saves.scripts.OnUpdate(pages.saves)
+			pages.profiles.scripts.OnUpdate(pages.profiles)
+			pages.profiles.scripts.OnUpdate(pages.profiles)
 			local g
 			for _, f in ipairs(allFrames) do if f.strata == "TOOLTIP" and f.shown and f.pics then g = f end end
-			local word = g and g.label.text
+			local word, state = g and g.label.text, g and g.out
+			lastCopy = g
 			pdown = false
-			pages.saves.scripts.OnUpdate(pages.saves)
+			pages.profiles.scripts.OnUpdate(pages.profiles)
 			PF.IsMouseOver = nil
-			return word
+			return word, state
 		end
-		assert(DragOff(s1, false) == "Alba" and not s1.deleted, "over the panel: not its name, or discarded")
-		assert(DragOff(s1, true) == ns.L("DiscardSave") and s1.deleted, "dragged off: not Discard, or not discarded")
-		assert(RowOf(s1).tag.text == "Deleted", "a discarded save isn't marked")
 		Wait(1)
+		assert(DragOff(p3, false) == "Spare" and not p3.deleted, "over the panel: not its name, or deleted")
+		local word, state = DragOff(p3, true)
+		assert(word == ns.L("DeleteProfile") and state == "out" and p3.deleted, "dragged off: not red Delete, or not deleted")
+		assert(RowOf(p3).tag.text == "Deleted", "a deleted profile isn't marked")
+		word, state = DragOff(p2, true)
+		assert(word == ns.L("InUseBy"):format("Bram Hill, Cora Hill") and state == "refused" and not p2.deleted,
+			"a profile in use: not grey, not who uses it, or deleted: " .. tostring(word))
+		local shownPics = 0
+		for _, pic in ipairs(lastCopy.pics) do if pic.shown then shownPics = shownPics + 1 end end
+		assert(shownPics == 0 and lastCopy.second.shown and lastCopy.second.text == "",
+			"a refused copy still shows its icons, or has no second line")
+		word = DragOff(p1, true)
+		assert(word == ns.L("InUseBy"):format("Alba Stone") and not p1.deleted, "this character's own was deleted")
+		Methods.GetWidth, Methods.GetStringWidth = realWidth, realStringWidth
+		-- Names that don't fit: whole names on the first line after the word, then the second, then "+N".
 		do
-		local back = RowOf(s1)
-		pdown = true
-		back.scripts.OnMouseDown(back, "LeftButton")
-		pdown = false
-		pages.saves.scripts.OnUpdate(pages.saves)
-		assert(not s1.deleted and W.CopyOrder()[1].rules[1].key == real, "a click didn't bring it back, or loaded it")
+			local Fit, names = ns.DragCopy.Fit, { "Alba Stone", "Bram Hill", "Cora Hill", "Dax Moor", "Edda Fen" }
+			local word = ns.L("InUseBy")
+			local function Width(t) return #t end
+			local a, b = Fit(word, names, word:len() + 19, Width)
+			assert(a == word:format("Alba Stone, Bram Hill") and b == "Cora Hill, Dax Moor, Edda Fen",
+				"names over two lines: " .. a .. " / " .. b)
+			a, b = Fit(word, names, word:len() + 12, Width)
+			assert(a == word:format("Alba Stone") and b == "Bram Hill, Cora Hill +2", "the rest as +N: " .. a .. " / " .. b)
+			a, b = Fit(word, names, word:len() - 3, Width)
+			assert(a == word:format("") and b == "+5", "nothing fits: " .. a .. " / " .. b)
 		end
-		DragOff(s1, true)
-		LV.Close() -- as the panel closing: discarded saves go for good
+		ClickRow(RowOf(p3))
+		assert(not p3.deleted and ns.Profiles.Current() == p1, "a click didn't bring it back, or switched to it")
+		DragOff(p3, true)
+		LV.Close() -- as the panel closing: deleted profiles go for good
 		do
-		local left = {}
-		for _, e in ipairs(ns.Saves.History()) do left[e.id] = true end
-		assert(not left[901] and left[902] and left[903], "closing didn't drop the discarded save")
+			local left = {}
+			for _, p in ipairs(db.profiles) do left[p.id] = true end
+			assert(not left[903] and left[902] and left[901], "closing didn't drop the deleted profile")
 		end
-		-- An item picked up from the bag on Load: back to Order to drop it.
+		-- An item picked up from the bag on the profiles view: back to sorting to drop it.
+		Click(PF.tabs.profiles)
 		GetCursorInfo = function() return "item", 11 end
 		PF.watch.scripts.OnUpdate(PF.watch)
 		GetCursorInfo = function() return nil end
-		assert(ns.BagPanel.View() == "order" and PA.alpha == 1, "an item picked up on Load didn't switch to Order")
-		-- Resetting all settings, on the settings view: no question; the setup saved first, then just the free-space line
-		-- and every option its default, shown on the page and the bag at once; a created save of it.
-		DisorderItemManagerDB.categoryBorders = "glass"
-		Click(PF.tabs.settings)
-		Click(pages.settings.reset)
-		RunTimers()
-		local h = ns.Saves.History()
-		assert(PanelIds() == "gap" and DisorderItemManagerDB.categoryBorders == nil
-			and pages.settings.borderChoice.Off.checked and not pages.settings.borderChoice.Glass.checked,
-			"Reset all settings left the order or an option, or the page didn't show it: " .. PanelIds())
-		assert(h[1].kind == "created" and h[2].options and h[2].options.categoryBorders == "glass",
-			"Reset didn't save the setup first, or make a Created save")
+		assert(ns.BagPanel.View() == "order" and PA.alpha == 1, "an item picked up on the profiles didn't switch to sorting")
 
 		ns.BagView.Arrange = arrangeWas
-		DisorderItemManagerDB.orderHistory, CLASS_ICON_TCOORDS, C_Texture = savedHistory, nil, savedTexture
-		ns.Saves.SetCharacter(savedChar)
+		db.profiles, db.profileOf, db.characters = saved.profiles or {}, saved.profileOf or {}, saved.characters or {}
+		CLASS_ICON_TCOORDS = nil
 	end
 	-- A view from outside (Panel.AddView, a hook for outside tools): no tab, opened by name; the real setup on the bag,
 	-- the palette dimmed, no undo; the sorting tab leaves it.
@@ -2013,9 +2041,12 @@ do
 	W.SetOrder({ E("9:3"), { divider = true } })
 	RunTimers()
 	assert(PanelIds() == "subclass:9:3 gap", "a change elsewhere didn't redraw the panel: " .. PanelIds())
-	-- The bag closing closes it: editing ends, the borders go back to the settings (off), undo ends.
+	-- The bag closing closes it: editing ends, the borders go back to the settings (off). The undo history is the
+	-- profile's: it stays.
+	local couldUndo = ns.Undo.CanUndo()
 	combined.OnHide(combined)
-	assert(not PF.shown and not ns.Display.Editing() and not ns.Undo.CanUndo(), "the bag closed, the panel didn't")
+	assert(not PF.shown and not ns.Display.Editing(), "the bag closed, the panel didn't")
+	assert(couldUndo and ns.Undo.CanUndo(), "closing the panel lost the undo history")
 	assert(not ns.Palette.IsOpen(), "the bag closed, the palette didn't")
 	assert(AllBorders() == "none none none none", "borders left on after the panel closed: " .. AllBorders())
 	-- In combat it doesn't open, and the toggle (the gear, /dim) says so.
@@ -2101,7 +2132,7 @@ do
 		assert(not b.DisorderQuestBorder, "a per-item border of Disorder's own")
 	end
 	print("hide the game's quest borders OK")
-	-- New items glow until pointed at (NewItems.lua): a slot newly taken by an item whose count in the bags went up.
+	-- What arrives glows until pointed at (NewItems.lua): a slot newly taken by an item whose count in the bags went up.
 	-- Not at login, not a stack that grew, not a split, move or sale, not what a bag put in brings. The glow is the
 	-- game's own texture and animations on the button; the game's redraw is followed by ours, and with the game's glow
 	-- not hidden, the game's is left alone.

@@ -14,7 +14,7 @@ local Print = ns.Print
 -- Every file the addon expects, in .toc order. Each marks itself in ns.loadedFiles as it loads; the login
 -- check compares the two (Tests/files_check.lua keeps this list equal to the .toc).
 ns.FILES = { "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua",
-	"Order/Names.lua", "Order/Place.lua", "Order/Undo.lua", "Order/Saves.lua", "Bags/Bags.lua", "Bags/Sound.lua",
+	"Order/Names.lua", "Order/Place.lua", "Order/Undo.lua", "Order/Profiles.lua", "Bags/Bags.lua", "Bags/Sound.lua",
 	"Bags/Sort.lua", "Bags/Merge.lua", "Bags/AutoSort.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua",
 	"UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua",
 	"View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua", "View/Looks/Glow.lua",
@@ -22,7 +22,7 @@ ns.FILES = { "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom
 	"Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua",
 	"View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua", "View/BagView.lua", "View/BagLive.lua",
 	"Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
-	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua", "Core/Core.lua" }
+	"Panel/Profiles/CharacterIcons.lua", "Panel/Profiles/Preview.lua", "Panel/Profiles/ProfilesView.lua", "Core/Core.lua" }
 ns.ADDON = ADDON
 
 -- The addon's insides, a hook for outside tools: an addon that loads after this one works on it from outside. The one
@@ -67,12 +67,11 @@ frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
 frame:RegisterEvent("ITEM_DATA_LOAD_RESULT")
 frame:RegisterEvent("SPELL_DATA_LOAD_RESULT")
-frame:RegisterEvent("PLAYER_LOGOUT")
 frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 	if event == "ADDON_LOADED" and arg1 == ADDON then
 		DisorderItemManagerDB = DisorderItemManagerDB or {}
 		ns.Rules.Init()
-		ns.Saves.Init()
+		ns.Profiles.Init()
 		self:UnregisterEvent("ADDON_LOADED")
 	elseif event == "PLAYER_LOGIN" then
 		-- A missing file means an incomplete install. Without it the rest of the addon can't work, so say so
@@ -83,15 +82,9 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 			self:UnregisterAllEvents()
 			return
 		end
-		ns.Saves.SetCharacter(ns.Saves.FullName("player"), ns.Saves.WhoIs("player"))
-		ns.Saves.Snapshot() -- safety net; logout normally takes it (only if the rules aren't in History)
+		ns.Profiles.Login(ns.Profiles.FullName("player"), ns.Profiles.ClassOf("player"))
 		ns.SortButton.Setup()
 		ns.BagView.Setup()
-	elseif event == "PLAYER_LOGOUT" then
-		-- Logout, quit and /reload all fire this before WoW writes saved data: a snapshot of the rules if
-		-- they've changed (at logout rather than login; a crash skips it, but then the
-		-- session's changes aren't written either).
-		ns.Saves.Snapshot()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		ns.AutoSort.OnEnteringWorld()
 		ns.NewItems.Scan() -- the baseline: nothing glows at login

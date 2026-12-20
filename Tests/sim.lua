@@ -248,7 +248,7 @@ ns.SortTrace = function(what, verdict)
 	if what == "gave up on swap:" and verdict == "ignored" then Ignored = Ignored + 1 end
 end
 C_Timer.After = function(_, fn) fn() end
-for _, f in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Order/Rules.lua", "Order/Place.lua", "Order/Undo.lua", "Order/Saves.lua",
+for _, f in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Order/Rules.lua", "Order/Place.lua", "Order/Undo.lua", "Order/Profiles.lua",
 	"Bags/Bags.lua", "Bags/Sound.lua", "Bags/Sort.lua", "Bags/Merge.lua", "View/BagView.lua" }) do
 	local fh = assert(io.open(root .. "/" .. f))
 	local src = fh:read("a")

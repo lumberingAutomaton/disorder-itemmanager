@@ -1,6 +1,6 @@
 -- Checks the rules' lifecycle: a new install starts with an empty order, a save in the old weights format is
--- ignored and left alone (no backward compatibility), and the saves (snapshot, created, loading, resetting, pin,
--- delete, the 20-entry limit, in use / the one before) behave. Run: lua Tests/rules_check.lua (from the
+-- ignored and left alone (no backward compatibility), and the profiles (one per character, made on its first change,
+-- shared, copied, new, renamed, deleted, each with its undo history) behave. Run: lua Tests/rules_check.lua (from the
 -- addon folder).
 Enum = { ItemQuality = { Poor = 0 } }
 date = os.date
@@ -11,7 +11,7 @@ local function Load()
 	assert(loadfile("Order/Rules.lua"))("Disorder_ItemManager", ns)
 	assert(loadfile("Order/Place.lua"))("Disorder_ItemManager", ns)
 	assert(loadfile("Order/Undo.lua"))("Disorder_ItemManager", ns)
-	assert(loadfile("Order/Saves.lua"))("Disorder_ItemManager", ns)
+	assert(loadfile("Order/Profiles.lua"))("Disorder_ItemManager", ns)
 	return ns.Rules, ns
 end
 
@@ -35,10 +35,10 @@ local function First() -- the first entry's class
 	end
 end
 
--- New install: just the Empty Space.
+-- A new install: just the free-space line.
 DisorderItemManagerDB = {}
 local W, wns = Load()
-local S, U, P = wns.Saves, wns.Undo, wns.Place
+local S, U, P = wns.Profiles, wns.Undo, wns.Place
 W.Init() S.Init()
 assert(#DisorderItemManagerDB.order == 1 and DisorderItemManagerDB.order[1].divider, "new install isn't empty")
 assert(not W.HasEntries(), "empty rules report as having rules")
@@ -50,104 +50,16 @@ local oldWeights = { sinkLine = 40, default = 39, items = { [6948] = 0 }, flags 
 DisorderItemManagerDB = { weights = oldWeights, weightsVersion = 3, history = { { id = 1, weights = oldWeights } },
 	activeSaveId = 1 }
 W, wns = Load()
-S, U, P = wns.Saves, wns.Undo, wns.Place
+S, U, P = wns.Profiles, wns.Undo, wns.Place
 W.Init() S.Init()
-assert(not W.HasEntries() and #S.History() == 0, "the old weights were read")
+assert(not W.HasEntries() and #DisorderItemManagerDB.profiles == 0, "the old weights were read")
 assert(DisorderItemManagerDB.weights == oldWeights and DisorderItemManagerDB.history[1].weights == oldWeights
 	and DisorderItemManagerDB.activeSaveId == 1, "the old weights were changed or cleared")
-
--- The saves: created by a reset (always new); a snapshot before loading a save or a reset and at logout / login,
--- only if no entry holds the rules in use; one pin; in use / the one before.
-local function Count() return #S.History() end
-S.SetCharacter("Bram")
-W.SetOrder(Order(1, 7))
-local before = Count()
-S.ClearAll() -- Start Fresh
-assert(not W.HasEntries(), "Start Fresh left rules behind")
-assert(Count() == before + 1, "Start Fresh didn't take a Snapshot first")
-local saved = S.History()[1]
-assert(saved.kind == "snapshot" and saved.character == "Bram" and saved.order[1].rules[1].key == 7,
-	"the Snapshot lacks kind, character or order")
-assert(S.ShortTime(saved.time):match("^%a%a%a %d+, %d+:%d+$"), "time: " .. S.ShortTime(saved.time))
-assert(S.VersionSummary(saved) == "1 ordered", "summary: " .. S.VersionSummary(saved))
-S.LoadVersion(saved)
-assert(First() == 7, "loading didn't bring rules back")
-assert(S.ActiveSave() == saved, "the loaded entry isn't Active")
-assert(Count() == before + 1, "loading took a Snapshot of empty rules")
-
--- Loading when the rules in use are already an entry: no snapshot; the one before follows what was in use.
-W.SetOrder(Order(1, 61))
-local x = S.Snapshot()
-W.SetOrder(Order(1, 62))
-local y = S.Snapshot()
-assert(x and y and x ~= y, "Snapshots of different rules weren't made")
-local was = Count()
-assert(S.Snapshot() == nil and Count() == was, "a Snapshot of rules already saved")
-S.LoadVersion(x)
-local count = Count()
-S.LoadVersion(y)
-assert(Count() == count, "Load took a Snapshot of rules already saved")
-assert(S.ActiveSave() == y and S.PreviousSave() == x, "Previous isn't the entry Active before the Load")
-W.SetOrder(Order(1, 63)) -- an edit: no save in use
-assert(S.ActiveSave() == nil and S.PreviousSave() == y, "after an edit, Previous isn't the last Active entry")
-S.LoadVersion(x)
-assert(Count() == count + 1 and S.History()[1].order[1].rules[1].key == 63, "Load didn't take a Snapshot of unsaved rules")
--- The same entries, moved: a different order is different rules.
-W.SetOrder(Order(1, 7, 4))
-local a = S.Snapshot()
-W.SetOrder(Order(1, 4, 7))
-assert(not S.IsCurrent(a) and S.Snapshot(), "a reordered list counted as the same rules")
-W.SetOrder(Order(2, 4, 7))
-assert(S.Snapshot(), "moving the Empty Space counted as the same rules")
-
--- Created: always a new entry, even with rules identical to another.
-local n = Count()
-local c1 = S.Created()
-local c2 = S.Created()
-assert(Count() == n + 2 and c1.kind == "created" and c2 ~= c1, "Created didn't always add an entry")
-assert(c1.kind == "created" and c1.character == "Bram", "a Created save lacks its kind or character")
-assert(S.Snapshot() == nil, "a Snapshot right after Created (same rules)")
-
--- One pin: pinning another moves it; pinned is listed first.
-S.Pin(x)
-S.Pin(y)
-local pins = 0
-for _, e in ipairs(S.History()) do if e.pinned then pins = pins + 1 end end
-assert(pins == 1 and y.pinned and not x.pinned, "more than one pin, or the pin didn't move")
-assert(S.HistoryForDisplay()[1] == y, "the pinned entry isn't first")
-S.Unpin(y)
-assert(not y.pinned, "Unpin didn't")
-S.Pin(y)
-
--- x marks; undo unmarks; purge removes; a mark left at logout goes at the next login.
-S.DeleteVersion(x)
-assert(x.deleted, "x removed at once")
-S.UndeleteVersion(x)
-assert(not x.deleted, "Undo didn't")
-S.DeleteVersion(x)
-S.PurgeDeleted()
-for _, e in ipairs(S.History()) do assert(e ~= x, "purge didn't remove") end
-S.History()[3].deleted = true
-local gone = S.History()[3]
-W.Init() S.Init()
-for _, e in ipairs(S.History()) do assert(e ~= gone, "a marked delete survived login") end
-S.ClearAll()
-assert(S.Snapshot() == nil, "a Snapshot of no rules")
-
--- The newest 20 unpinned entries are kept; the pinned one isn't dropped.
-for i = 1, 30 do
-	W.SetOrder(Order(1, 100 + i))
-	S.Snapshot()
-end
-local unpinned = 0
-for _, e in ipairs(S.History()) do if not e.pinned then unpinned = unpinned + 1 end end
-assert(unpinned == 20 and y.pinned and S.HistoryForDisplay()[1] == y, "limit or pin wrong: " .. unpinned)
 
 -- Item names are kept for item entries (and any item the game named).
 W.RememberName(2218, "Runed Copper Rod")
 assert(W.ItemName(2218) == "Runed Copper Rod" and W.ItemName(1) == nil, "an item name wasn't kept")
--- Whose save: Forever gives the first name and surname apart, and two characters can share a first
--- name. A save keeps the full name and the character's faction, race, sex and class, and show what they kept.
+-- A character's full name: Forever gives the first name and surname apart, and two characters can share a first name.
 UnitName = function() return "Alba", "Stone" end
 assert(S.FullName("player") == "Alba Stone", "full name: " .. tostring(S.FullName("player")))
 Constants = { CharacterNameSeparatorConsts = { CHARACTERNAME_SURNAME_SEPARATOR = "_" } }
@@ -157,78 +69,111 @@ UnitName = function() return "Bram", "" end
 assert(S.FullName("player") == "Bram", "no surname: just the first name")
 UnitName = function() return "Bram", nil end
 assert(S.FullName("player") == "Bram", "nil surname: just the first name")
-UnitRace = function() return "Human", "Human" end
 UnitClass = function() return "Priest", "PRIEST" end
-UnitFactionGroup = function() return "Alliance" end
-UnitSex = function() return 3 end
-local me = S.WhoIs("player")
-assert(me.faction == "Alliance" and me.race == "Human" and me.sex == 3 and me.class == "PRIEST", "WhoIs")
-S.SetCharacter("Alba Stone", me)
-local fresh = S.Snapshot() or S.History()[1]
-W.SetOrder(Order(1, 99))
-fresh = S.Snapshot()
-assert(fresh and fresh.character == "Alba Stone" and fresh.who == me, "a new save lacks the full name or who")
-S.SetCharacter("Alba Other", { faction = "Alliance", race = "NightElf", sex = 3, class = "HUNTER" })
-assert(S.CharacterInfo(fresh) == me, "a new save took the other Alba's icons")
-assert(S.CharacterInfo({ character = "Alba Stone", order = {} }) == nil, "a save that kept no one got someone")
-local then_ = { faction = "Alliance", race = "Human", sex = 3, class = "MAGE" } -- as the save was made, whatever's noted now
-assert(S.CharacterInfo({ character = "Alba Stone", who = then_, order = {} }) == then_, "a save's own who isn't used")
--- A save is the whole setup: the order and its options. A snapshot when either differs from every save; loading
--- puts both back; a look that isn't installed keeps the current one; resetting all settings: a snapshot, then just
--- the free-space line and every option its default. Neither is an undo step: undo and redo start over.
+assert(S.ClassOf("player") == "PRIEST", "the class as the game names it")
+
+-- Profiles. A character runs on the defaults until it changes something; then its profile is made, named after it,
+-- holding the order, the options and the undo steps so far. Settings switched are kept too, with no undo step.
 do
 	local R, rns = Load()
-	local S, U, P = rns.Saves, rns.Undo, rns.Place
+	local S, U = rns.Profiles, rns.Undo
 	DisorderItemManagerDB = {}
+	local db = DisorderItemManagerDB
 	R.Init() S.Init()
 	rns.Borders = { Look = function(id) return id == "glow" or id == "glass" end }
 	local applied = 0
 	S.OptionsApplied = function() applied = applied + 1 end
-	S.SetCharacter("Alba Stone", { class = "PALADIN" })
-	local db = DisorderItemManagerDB
+	S.Login("Alba Stone", "PRIEST")
+	assert(S.Current() == nil and #db.profiles == 0, "a profile before any change")
 	R.SetOrder(Order(1, 2, 4))
-	db.categoryBorders, db.mergeStacks = "glass", false
-	local a = S.Snapshot()
-	assert(a and a.options.categoryBorders == "glass" and a.options.mergeStacks == false, "a save without its options")
-	assert(S.Snapshot() == nil, "a second Snapshot of the same setup")
-	db.categoryBorders = "glow" -- only an option changes
-	local b = S.Snapshot()
-	assert(b and b ~= a and b.options.categoryBorders == "glow", "a changed option didn't make a Snapshot")
-	assert(S.IsCurrent(b) and not S.IsCurrent(a), "Active: the options don't count")
-	-- Loading: both back; undo can't step across it.
-	U.Start()
-	R.SetOrder(Order(1, 9))
-	assert(U.CanUndo(), "an edit isn't an Undo step")
+	local a = S.Current()
+	assert(a and a.name == "Alba Stone" and a.order[1].rules[1].key == 2 and #db.profiles == 1,
+		"the first change made no profile, or not named after the character")
+	assert(U.CanUndo() and U.Stacks() == a.undo, "the first change isn't an undo step, or the profile hasn't the steps")
+	db.categoryBorders = "glass"
+	S.Store()
+	assert(a.options.categoryBorders == "glass" and #a.undo.back == 1, "an option switched isn't kept, or is an undo step")
+	-- Another character: the defaults until it loads one. Loading: the profile's setup, shared, not an undo step.
+	S.Login("Brin Vale", "MAGE")
+	assert(S.Current() == nil and not R.HasEntries() and db.categoryBorders == nil, "a new character not on the defaults")
+	assert(not U.CanUndo(), "the other character's undo steps came along")
 	applied = 0
-	S.LoadVersion(a)
-	assert(First() == 2 and db.categoryBorders == "glass" and db.mergeStacks == false and applied == 1,
-		"Load didn't put the options back, or didn't say so")
-	assert(not U.CanUndo() and not U.CanRedo(), "Undo or Redo across a Load")
-	-- A save whose look was taken out: the current look stays, the rest loads.
-	local gone = { id = 501, kind = "snapshot", order = Order(1, 3),
-		options = { categoryBorders = "stripes", categoryBordersShow = "hover" } }
-	table.insert(S.History(), gone)
-	S.LoadVersion(gone)
-	assert(First() == 3 and db.categoryBorders == "glass" and db.categoryBordersShow == "hover",
+	S.Load(a)
+	assert(S.Current() == a and First() == 2 and db.categoryBorders == "glass" and applied == 1,
+		"loading didn't put the order and the options in place")
+	local users = S.Users(a)
+	assert(#users == 2 and users[1] == "Alba Stone" and users[2] == "Brin Vale", "the profile's users")
+	local classes = S.Classes(a)
+	assert(#classes == 2 and classes[1] == "PRIEST" and classes[2] == "MAGE", "the profile's classes")
+	assert(#a.undo.back == 1 and U.CanUndo(), "loading was an undo step, or the shared history isn't there")
+	R.SetOrder(Order(1, 7))
+	assert(a.order[1].rules[1].key == 7, "an edit on the second character didn't change the shared profile")
+	S.Login("Alba Stone", "PRIEST")
+	assert(First() == 7 and #a.undo.back == 2, "the first character doesn't see the shared edit, or its history")
+	assert(U.Undo() and First() == 2, "undo across characters and sessions doesn't step back")
+	assert(U.Redo() and First() == 7, "redo")
+	-- Copying: the setup in use under L("CopyOfName") with its name, switched to, its own fresh history; a copy of a copy is named
+	-- from the original, with the next free number.
+	local c1 = S.Copy()
+	assert(c1 and c1.name == rns.L("CopyOfName"):format("Alba Stone") and S.Current() == c1 and First() == 7
+		and not U.CanUndo(), "a copy: its name, switched to, the setup, a fresh history")
+	R.SetOrder(Order(1, 8))
+	assert(a.order[1].rules[1].key == 7 and c1.order[1].rules[1].key == 8, "editing the copy changed the original")
+	local c2 = S.Copy()
+	assert(c2.name == rns.L("CopyOfName"):format("Alba Stone") .. " 2", "a copy of a copy: " .. c2.name)
+	-- New: blank, every option its default, named after the character with the next free number.
+	applied = 0
+	local n = S.New()
+	assert(n.name == "Alba Stone 2" and S.Current() == n and not R.HasEntries() and db.categoryBorders == nil
+		and applied == 1, "a new profile: its name, blank, defaults: " .. n.name)
+	-- Renaming: trimmed; blank keeps the name; a name taken gets a number.
+	S.Rename(n, "  Main  ")
+	assert(n.name == "Main", "renaming: " .. n.name)
+	S.Rename(n, "   ")
+	assert(n.name == "Main", "a blank name was taken")
+	S.Rename(n, "Alba Stone")
+	assert(n.name == "Alba Stone 2", "a name taken: " .. n.name)
+	-- The list: this character's first, then the most recently used.
+	local list = S.List()
+	assert(list[1] == n and list[2] == c2 and list[3] == c1 and list[4] == a, "the list's order")
+	-- Deleting: not a profile any character uses; otherwise marked, brought back, or gone when purged.
+	local ok, who = S.Delete(a)
+	assert(not ok and who[1] == "Brin Vale", "a profile in use was deleted")
+	assert(not S.Delete(n), "this character's own profile was deleted")
+	assert(S.Delete(c1) and c1.deleted, "an unused profile wasn't marked")
+	S.Undelete(c1)
+	assert(not c1.deleted, "a deleted profile didn't come back")
+	S.Delete(c1)
+	S.PurgeDeleted()
+	for _, p in ipairs(db.profiles) do assert(p ~= c1, "a deleted profile stayed") end
+	-- A look taken out: loading keeps the current look, the rest loads.
+	local gone = { id = 900, name = "Gone", order = Order(1, 3), options = { categoryBorders = "stripes",
+		categoryBordersShow = "hover" }, undo = { back = {}, ahead = {} } }
+	table.insert(db.profiles, gone)
+	db.categoryBorders = "glow"
+	S.Load(gone)
+	assert(First() == 3 and db.categoryBorders == "glow" and db.categoryBordersShow == "hover",
 		"a missing look didn't keep the current one, or the rest didn't load")
-	-- Resetting all settings: the setup saved first, then the free-space line and every default; no undo.
-	R.SetOrder(Order(1, 11))
-	S.ClearAll()
-	local saved = S.History()[1]
-	assert(saved.order[1].rules[1].key == 11 and saved.options.categoryBorders == "glass"
-		and saved.options.categoryBordersShow == "hover", "Reset didn't save the setup first")
-	assert(not R.HasEntries() and db.categoryBorders == nil and db.categoryBordersShow == nil and db.mergeStacks == nil,
-		"Reset left the order or an option")
-	assert(not U.CanUndo(), "Undo across a Reset")
-	U.Stop()
-	-- An order's key is worked out once per order (an order is never edited in place): asking which save is in use
-	-- serializes nothing new.
-	S.ActiveSave()
-	local serialized, realSerialize = 0, R.Serialize
-	R.Serialize = function(...) serialized = serialized + 1 return realSerialize(...) end
-	S.ActiveSave()
-	S.PreviousSave()
-	R.Serialize = realSerialize
-	assert(serialized <= #S.History() * 2 + 2, "the orders were serialized again: " .. serialized .. " calls")
+	-- The next session: the character's profile put in place, its history with it.
+	local R2, rns2 = Load()
+	R2.Init() rns2.Profiles.Init()
+	rns2.Profiles.Login("Alba Stone", "PRIEST")
+	assert(rns2.Profiles.Current().id == gone.id and First() == 3, "the next session didn't load the profile")
 end
-print("rules check: new install, old saves ignored, history, reset and restore all OK")
+
+-- The first time: the old saves go, and the setup in use becomes the first character's profile.
+do
+	local R, rns = Load()
+	DisorderItemManagerDB = { order = Order(1, 5), categoryBorders = "glass", orderHistory = { { id = 1 } },
+		orderActiveId = 1, orderNextId = 1 }
+	local db = DisorderItemManagerDB
+	R.Init() rns.Profiles.Init()
+	assert(db.orderHistory == nil and db.orderActiveId == nil and db.orderNextId == nil, "the old saves stayed")
+	rns.Profiles.Login("Alba Stone", "PRIEST")
+	local p = rns.Profiles.Current()
+	assert(p and p.name == "Alba Stone" and p.order[1].rules[1].key == 5 and p.options.categoryBorders == "glass",
+		"the setup in use didn't become the first profile")
+	rns.Profiles.Login("Brin Vale", "MAGE")
+	assert(rns.Profiles.Current() == nil and not R.HasEntries(), "the second character took the setup too")
+end
+print("rules check: new install, old saves ignored, profiles, undo and the first start all OK")

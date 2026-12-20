@@ -11,9 +11,9 @@ assert(loadfile("Core/Text.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Rules.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Place.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Undo.lua"))("Disorder_ItemManager", ns)
-assert(loadfile("Order/Saves.lua"))("Disorder_ItemManager", ns)
+assert(loadfile("Order/Profiles.lua"))("Disorder_ItemManager", ns)
 local W = ns.Rules
-local S, U, P = ns.Saves, ns.Undo, ns.Place
+local S, U, P = ns.Profiles, ns.Undo, ns.Place
 local HS = 6948
 
 local function Fresh(order)
@@ -200,7 +200,7 @@ assert(W.WithAdded({ type = "onto", pos = 2 }, { { kind = "class", key = 1 } }) 
 	and W.WithAdded({ type = "home" }, { { kind = "class", key = 1 } }) == nil, "WithAdded took Free Space or no target")
 CheckSaved()
 
--- Copy and restore; a copy shares nothing with the live list.
+-- Copying and restoring; a copy shares nothing with the live list.
 local copy = W.CopyOrder()
 assert(W.RemoveEntry(13)) -- class:7
 W.SetOrder(copy)

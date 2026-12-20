@@ -26,8 +26,8 @@ local function RefreshAll()
 	end
 end
 
--- A save's options put in place (loading a save, resetting all settings: Saves.ApplyOptions): the bag and every page show them.
-ns.Saves.OptionsApplied = function()
+-- A profile's options put in place (loading one, a new one: Profiles.ApplyOptions): the bag and every page show them.
+ns.Profiles.OptionsApplied = function()
 	ns.BagBorders.Refresh()
 	ns.QuestBorders.Refresh()
 	ns.NewItems.Refresh()
@@ -35,6 +35,12 @@ ns.Saves.OptionsApplied = function()
 		ns.AutoSort.Resume()
 	end
 	RefreshAll()
+end
+
+-- A setting switched: in use at once, and kept in the character's profile (Profiles.Store).
+local function Set(key, value)
+	DisorderItemManagerDB[key] = value
+	ns.Profiles.Store()
 end
 
 -- A setting on unless switched off: saved false when off, cleared (the default) when on.
@@ -52,10 +58,10 @@ local function BuildOptionsPage(page)
 	-- Off: nothing in the Item Manager moves an item. On again: merge by auto-sort's rules.
 	page.merge = Pages.CheckRow(page, place, 0, "Merge partial stacks", ns.AutoSort.MergeOn, function(on)
 		if on then
-			DisorderItemManagerDB.mergeStacks = nil
+			Set("mergeStacks", nil)
 			ns.AutoSort.Resume()
 		else
-			DisorderItemManagerDB.mergeStacks = false
+			Set("mergeStacks", false)
 		end
 	end, "Puts partial stacks together while your bags are closed.")
 	-- Category borders: off, then every look (Borders/Looks.lua: pluggable), as radio buttons.
@@ -70,7 +76,7 @@ local function BuildOptionsPage(page)
 		page.borderChoice[choice[2]] = Pages.CheckRow(page, place, 2, choice[2], function()
 			return ns.Display.BorderStyle() == value
 		end, function()
-			DisorderItemManagerDB.categoryBorders = value
+			Set("categoryBorders", value)
 			ns.BagBorders.Refresh()
 			RefreshAll() -- the others go off; this one stays on if clicked again
 		end)
@@ -83,7 +89,7 @@ local function BuildOptionsPage(page)
 		local check, label = Pages.CheckRow(page, place, 2, choice[2], function()
 			return ns.Display.BorderShow() == (value or "always")
 		end, function()
-			DisorderItemManagerDB.categoryBordersShow = value
+			Set("categoryBordersShow", value)
 			ns.BagBorders.Refresh()
 			RefreshAll()
 		end)
@@ -98,17 +104,17 @@ local function BuildOptionsPage(page)
 	-- game's, which it replaces: greyed out while the game's shows.
 	place(Pages.Text(page, "GameFontNormal", ns.L("GameHighlights")), 12, 4)
 	page.hideGameQuest = Pages.CheckRow(page, place, 2, ns.L("HideGameQuest"), ns.Display.HideGameQuest, function(on)
-		DisorderItemManagerDB.hideGameQuestBorders = OnByDefault(on)
+		Set("hideGameQuestBorders", OnByDefault(on))
 		ns.QuestBorders.Refresh()
 	end, "The ! on items that start a quest stays.")
 	page.hideGameNew = Pages.CheckRow(page, place, 2, ns.L("HideGameNew"), ns.Display.HideGameNew, function(on)
-		DisorderItemManagerDB.hideGameNewItems = OnByDefault(on)
+		Set("hideGameNewItems", OnByDefault(on))
 		ns.NewItems.Refresh()
 		RefreshAll()
 	end)
 	local glowLabel = ns.L("NewItemGlow"):format(ns.L("AddonName"))
 	local glowCheck, glowText = Pages.CheckRow(page, place, 2, glowLabel, ns.Display.NewItemGlowChosen, function(on)
-		DisorderItemManagerDB.newItemGlow = OnByDefault(on)
+		Set("newItemGlow", OnByDefault(on))
 		ns.NewItems.Refresh()
 	end, "Until you point at it.", 24)
 	page.newItemGlow = glowCheck
@@ -117,23 +123,6 @@ local function BuildOptionsPage(page)
 		glowCheck:SetEnabled(on)
 		glowText:SetTextColor(on and 1 or 0.5, on and 0.82 or 0.5, on and 0 or 0.5)
 	end
-	-- Resetting all settings at the bottom, no question (a snapshot is taken first, as for loading a save; the saves
-	-- view brings it back).
-	page.reset = CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
-	page.reset:SetSize(150, 22)
-	page.reset:SetPoint("BOTTOMLEFT", 2, 4)
-	page.reset:SetText(ns.L("ResetAllButton"))
-	-- The setup saved first, then just the free-space line and every default (Saves.ClearAll), a created save of
-	-- that, and
-	-- Blizzard's Combined Backpack on if it's off.
-	page.reset:SetScript("OnClick", function()
-		if InCombatLockdown() then
-			return
-		end
-		ns.Saves.ClearAll()
-		ns.Saves.Created()
-		ns.BagView.EnsureCombined()
-	end)
 end
 
 Options.Build = BuildOptionsPage

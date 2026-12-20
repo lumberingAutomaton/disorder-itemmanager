@@ -1,4 +1,4 @@
--- PressDrag: a press that becomes a drag, for the list's rows, the palette's chips and the saves.
+-- PressDrag: a press that becomes a drag, for the list's rows, the palette's chips and the profiles.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
