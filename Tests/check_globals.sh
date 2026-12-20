@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fail if any addon file reads or writes a global that isn't a known WoW API, Lua library or
-# Sediment's own. Catches "local declared below the function that uses it" bugs (twice so far:
+# Our own. Catches "local declared below the function that uses it" bugs (twice so far:
 # cpuMs in Sort.lua, lastBagUpdate in AutoSort.lua), which the sim misses for files it mocks.
 # Usage: sh Tests/check_globals.sh   (from the addon folder). Add new legitimate names to ALLOWED.
 ALLOWED="_G assert bit date error ipairs math next pairs pcall xpcall print select setmetatable string table tonumber tostring type unpack

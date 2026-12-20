@@ -63,9 +63,9 @@ assert(loadfile("Order/Custom.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Rules.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Place.lua"))("Disorder_ItemManager", ns)
 assert(loadfile("Order/Undo.lua"))("Disorder_ItemManager", ns)
-assert(loadfile("Order/Saves.lua"))("Disorder_ItemManager", ns)
+assert(loadfile("Order/Profiles.lua"))("Disorder_ItemManager", ns)
 local C, R = ns.Custom, ns.Rules
-local S, U, P = ns.Saves, ns.Undo, ns.Place
+local S, U, P = ns.Profiles, ns.Undo, ns.Place
 R.Init()
 local arrived = 0
 C.OnArrived = function() arrived = arrived + 1 end
@@ -216,10 +216,9 @@ local p = P.Resolve(fish)
 assert(p > 3 and p < 3.01, "below: the first rule nearest the bottom " .. p)
 print("rank OK")
 
--- Saved like any rule: the key goes through Clean, saves and undo untouched.
-U.Start()
+-- Saved like any rule: the key goes through Clean, profiles and undo untouched.
+U.Bind(nil)
 R.SetOrder({ { rules = { { kind = "custom", key = odd } } }, { divider = true } })
 assert(R.CopyOrder()[1].rules[1].key == odd)
-assert(U.Undo() and R.CopyOrder()[2].rules[1].key == food, "Undo brings the last order back")
-U.Stop()
+assert(U.Undo() and R.CopyOrder()[2].rules[1].key == food, "undo doesn't bring the last order back")
 print("Custom rules OK")

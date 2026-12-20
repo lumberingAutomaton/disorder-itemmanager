@@ -1,6 +1,6 @@
 -- Rules: the order, a list of entries top to bottom (each one or more rules: an item, a custom rule, a flag, a
 -- group/part, a group) with the free-space line among them, and every edit of it. Where an item goes by it: Place.lua.
--- Its saves, with the options: Saves.lua. Its undo and redo: Undo.lua. The order is account-wide.
+-- Its profiles, with the options: Profiles.lua. Its undo and redo: Undo.lua.
 --
 -- Saved (DisorderItemManagerDB):
 --   order          the list: { rules = { { kind, key }, ... } } per entry (Quest Items holds two rules), and one
@@ -74,8 +74,8 @@ local function Clean(list)
 	return out
 end
 
--- Watchers (Rules.Watch): told after every change to the order, from anywhere (an edit, undo, loading a save, a reset), in
--- the order they asked: Undo.lua (a step), Saves.lua (which save is in use), the bag panel (lays the bag out again, a frame
+-- Watchers (Rules.Watch): told after every change to the order, from anywhere (an edit, undo, loading a profile), in the
+-- order they asked: Undo.lua (a step), Profiles.lua (kept in the profile), the bag panel (lays the bag out again, a frame
 -- later). Every change saves a new list, never edits the one in place (Place.lua's index relies on it).
 local watchers = {}
 
@@ -128,7 +128,7 @@ end
 
 -- Comparing -------------------------------------------------------------------------------------------------------
 
--- The same text for the same contents, whatever order pairs() visits them in (saves and undo compare setups so).
+-- The same text for the same contents, whatever order pairs() visits them in (undo compares orders so).
 function Rules.Serialize(v)
 	if type(v) ~= "table" then
 		return tostring(v)
@@ -148,7 +148,7 @@ function Rules.Serialize(v)
 end
 
 -- An order's key: the same for the same order as saved. Kept per order table: an order is never edited in place (see
--- Watchers below), so its key can't go stale; the saves view asks for every save's on each redraw.
+-- Watchers below), so its key can't go stale; undo asks for it on every change.
 local keys = setmetatable({}, { __mode = "k" })
 function Rules.OrderKey(order)
 	if not order then

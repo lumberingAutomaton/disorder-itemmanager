@@ -22,7 +22,7 @@ end
 local function ShowTooltip(owner)
 	GameTooltip:SetOwner(owner, "ANCHOR_TOP")
 	GameTooltip_SetTitle(GameTooltip, L("AddonName"))
-	GameTooltip_AddNormalLine(GameTooltip, L("OrderPanel") .. " beside your bag: your order, options and saves.")
+	GameTooltip_AddNormalLine(GameTooltip, L("OrderPanel") .. " beside your bag: your order, options and profiles.")
 	GameTooltip:Show()
 end
 

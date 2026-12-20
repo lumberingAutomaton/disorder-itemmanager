@@ -1,8 +1,9 @@
--- Undo: undo and redo for the order (Rules.lua) while the bag panel is open. Each change puts the order from before
--- it on the undo stack; undo and redo step back and forth; a new change clears redo. Both stacks go
--- when the panel closes. A step is the whole order, compared by its key (Rules.OrderKey), so an edit that changes
--- nothing isn't one. Loading a save and a reset aren't steps: they start undo and redo over (Undo.Forget), since the
--- snapshot each makes first is the way back.
+-- Undo: undo and redo for the order (Rules.lua). Each change puts the order from before it on the undo stack; undo
+-- and redo step back and forth; a new change clears redo. A step is the whole order, compared by its key
+-- (Rules.OrderKey), so an edit that changes nothing isn't one. The stacks are the profile's own (Profiles.lua: Bind),
+-- kept across sessions and shared by the characters using it, with no limit for now. Putting a profile in place isn't
+-- a step (Profiles.Loading). Before a character has a profile its steps are kept here, and the profile made on its
+-- first change takes them (Stacks).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -10,71 +11,72 @@ ns.loadedFiles["Order/Undo.lua"] = true -- see ns.FILES (Core.lua)
 local Undo = {}
 ns.Undo = Undo
 
-local KEEP = 200
-local back, ahead, now -- the undo stack, the redo stack, the order as it is (nil: not started)
+local stacks = { back = {}, ahead = {} } -- orders: the undo stack and the redo stack (a profile's, once bound)
+local now -- the order as it is, with its key (nil: not looked at yet)
 
-local function State()
-	local order = ns.Rules.CopyOrder()
+local function State(order)
+	order = order or ns.Rules.CopyOrder()
 	return { order = order, key = ns.Rules.OrderKey(order) }
 end
 
 -- Every change to the order, from anywhere: a step, if it changed anything.
 ns.Rules.Watch(function()
-	if not now then
+	local s = State()
+	if not now or (ns.Profiles and ns.Profiles.Loading()) then
+		now = s
 		return
 	end
-	local s = State()
 	if s.key == now.key then
 		return
 	end
-	back[#back + 1] = now
-	if #back > KEEP then
-		table.remove(back, 1)
-	end
-	ahead, now = {}, s
+	stacks.back[#stacks.back + 1] = now.order
+	stacks.ahead, now = {}, s
 end)
 
-local function Restore(s)
-	now = s -- first, so the write below isn't a step of its own
-	ns.Rules.SetOrder(s.order)
+-- From now on undo and redo work on these stacks from now on ({ back, ahead }, kept in a profile; nil: fresh ones).
+function Undo.Bind(s)
+	s = s or {}
+	s.back, s.ahead = s.back or {}, s.ahead or {}
+	stacks, now = s, State()
 end
 
--- The panel opens: a fresh start, nothing to undo. It closes: both stacks go.
+-- The stacks in use, for a profile to take as its own.
+function Undo.Stacks()
+	return stacks
+end
+
+-- The bag panel opens: the order as it is now is where undo starts from, if nothing has looked at it yet.
 function Undo.Start()
-	back, ahead, now = {}, {}, State()
-end
-
-function Undo.Stop()
-	back, ahead, now = nil, nil, nil
-end
-
--- After Load or Reset: nothing before it to undo, nothing to redo (if started at all).
-function Undo.Forget()
-	if now then
-		Undo.Start()
+	if not now then
+		now = State()
 	end
 end
 
 function Undo.CanUndo()
-	return back ~= nil and #back > 0
+	return #stacks.back > 0
 end
 
 function Undo.CanRedo()
-	return ahead ~= nil and #ahead > 0
+	return #stacks.ahead > 0
+end
+
+local function Restore(order)
+	now = State(order) -- first, so the write below isn't a step of its own
+	ns.Rules.SetOrder(order)
 end
 
 function Undo.Undo()
 	if Undo.CanUndo() then
-		ahead[#ahead + 1] = now
-		Restore(table.remove(back))
+		stacks.ahead[#stacks.ahead + 1] = now.order
+		Restore(table.remove(stacks.back))
 		return true
 	end
 end
 
 function Undo.Redo()
 	if Undo.CanRedo() then
-		back[#back + 1] = now
-		Restore(table.remove(ahead))
+		stacks.back[#stacks.back + 1] = now.order
+		Restore(table.remove(stacks.ahead))
 		return true
 	end
 end

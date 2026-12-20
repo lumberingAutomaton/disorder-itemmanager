@@ -1,16 +1,17 @@
--- Preview (ns.SavePreview): pointing at a save in the saves view shows the bag as it would make it, its order and its
--- options, with a label over the bag (no outline round the bag: the items moving and the label are enough). Nothing is saved: the order stands in for the layout only
--- (Rules.TryOrder), the options are read in place of the player's (Display.PreviewOptions). The saves view doesn't edit
--- the bag, so its look is the save's own, borders off included.
+-- Preview (ns.ProfilePreview): pointing at a profile in the profiles view shows the bag as it would make it, its order
+-- and its options, with a label over the bag (no outline round the bag: the items moving and the label are enough).
+-- Nothing is saved: the order stands in for the layout only (Rules.TryOrder), the options are read in place of the
+-- player's (Display.PreviewOptions). The profiles view doesn't edit the bag, so its look is the profile's own, borders
+-- off included.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
-ns.loadedFiles["Panel/Saves/Preview.lua"] = true -- see ns.FILES (Core.lua)
-local SavePreview = {}
-ns.SavePreview = SavePreview
+ns.loadedFiles["Panel/Profiles/Preview.lua"] = true -- see ns.FILES (Core.lua)
+local ProfilePreview = {}
+ns.ProfilePreview = ProfilePreview
 local Look = ns.Look
 
-local previewing -- the save the bag is laid out by, nil: the real order
+local previewing -- the profile the bag is laid out by, nil: the real order
 local banner     -- the label over the bag
 
 local function ShowBanner(label)
@@ -45,8 +46,8 @@ local function ShowBanner(label)
 	banner:Show()
 end
 
--- Show the bag as save `entry` would make it, `label` over it; nil: as it is.
-function SavePreview.Show(entry, label)
+-- Show the bag as profile `entry` would make it, `label` over it; nil: as it is.
+function ProfilePreview.Show(entry, label)
 	if previewing == entry then
 		return
 	end
@@ -60,13 +61,13 @@ function SavePreview.Show(entry, label)
 	ShowBanner(entry and label)
 end
 
--- The save being previewed, or nil.
-function SavePreview.Current()
+-- The profile being previewed, or nil.
+function ProfilePreview.Current()
 	return previewing
 end
 
--- The save shown is being loaded: no preview any more, the label gone; the order's change lays the bag out.
-function SavePreview.Forget()
+-- The profile shown is being loaded: no preview any more, the label gone; the order's change lays the bag out.
+function ProfilePreview.Forget()
 	previewing = nil
 	ShowBanner(nil)
 end

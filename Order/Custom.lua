@@ -1,6 +1,6 @@
 -- Custom: rules the player writes as text. A custom rule matches an item by its name, its tooltip, or either: starts with,
 -- contains, ends with, case-insensitive plain text, every box filled in matching some line. Its key is the boxes and
--- ticks in a fixed text form, so saves, undo and combining handle it like any rule. It ranks just under single items
+-- ticks in a fixed text form, so profiles, undo and combining handle it like any rule. It ranks just under single items
 -- (Rules.lua); when two match one item, the higher entry wins.
 --
 -- Tooltips are read by item ID with C_TooltipInfo (measured in game: about 0.06 ms an item, and none of other

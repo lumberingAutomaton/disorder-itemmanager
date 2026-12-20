@@ -1,7 +1,7 @@
 -- NewItems: what arrived in the bags glows until pointed at (the settings' new item highlight: Display.NewItemGlow).
 --
--- New is a slot newly taken by an item whose count in the bags went up: loot, a purchase, the bank, mail, a trade, a
--- craft. A stack that only grew isn't new, and nothing split, moved or merged within the bags is (its count doesn't go
+-- What's new is a slot newly taken by an item whose count in the bags went up: loot, a purchase, the bank, mail, a
+-- trade, a craft. A stack that only grew isn't new, and nothing split, moved or merged within the bags is (its count doesn't go
 -- up). What the bags hold at login, and what a bag put in brings, isn't new either. What arrives while the glow is
 -- switched off isn't kept.
 --

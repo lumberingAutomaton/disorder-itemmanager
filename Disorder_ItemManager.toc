@@ -13,7 +13,7 @@ Order/Rules.lua
 Order/Names.lua
 Order/Place.lua
 Order/Undo.lua
-Order/Saves.lua
+Order/Profiles.lua
 Bags/Bags.lua
 Bags/Sound.lua
 Bags/Sort.lua
@@ -49,7 +49,7 @@ Panel/Carry.lua
 Panel/SortingView.lua
 Panel/BagPanel.lua
 Panel/Palette.lua
-Panel/Saves/CharacterIcons.lua
-Panel/Saves/Preview.lua
-Panel/Saves/SavesView.lua
+Panel/Profiles/CharacterIcons.lua
+Panel/Profiles/Preview.lua
+Panel/Profiles/ProfilesView.lua
 Core/Core.lua

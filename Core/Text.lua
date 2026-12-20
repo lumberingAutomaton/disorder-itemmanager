@@ -16,17 +16,14 @@ ns.loadedFiles["Core/Text.lua"] = true -- see ns.FILES (Core.lua)
 ns.TEXT = {
 	-- Nouns: the addon's own things.
 	AddonName = "Disorder",
-	SortingTab = "Sorting",        -- the bag panel's tabs: ranking the order, the settings, the saves
+	SortingTab = "Sorting",        -- the bag panel's tabs: ranking the order, the settings, the profiles
 	OptionsTab = "Options",
-	SavesTab = "Saves",
+	ProfilesTab = "Profiles",
 	OrderPanel = "Disorder",       -- the bag panel beside the bag
 	TypesStrip = "Types",          -- the palette over the bag: common kinds of item, each until it has an entry
 	CustomRule = "Custom",         -- a rule the player writes as text (Custom.lua), and its chip in the palette
 	LootGap = "Free Space",        -- where the free slots go, and new loot lands
-	SaveInUse = "Active",          -- the save holding the rules in use
-	SaveBefore = "Previous",       -- the newest save that isn't the rules in use: what you'd roll back to
-	EntryCreated = "Created",      -- a save made by resetting all settings
-	EntrySnapshot = "Snapshot",    -- a save made automatically
+	CopyOfName = "Copy of %s",     -- a copied profile's name; %s: the profile copied
 
 	-- Settings.
 	GameHighlights = "Game highlights",   -- the heading over the game's own highlights
@@ -35,12 +32,14 @@ ns.TEXT = {
 	NewItemGlow = "Enable %s new item highlight", -- %s: the addon's name
 
 	-- Buttons.
-	ResetAllButton = "Reset all settings", -- the bag panel's settings view: the order and every option
 	UndoButton = "Undo",
 	RedoButton = "Redo",
 	SplitEntry = "Split",
 	RemoveEntry = "Remove",
-	DiscardSave = "Delete",        -- a save dragged off the bag panel's saves view
+	DeleteProfile = "Delete",      -- a profile dragged off the bag panel's profiles view
+	InUseBy = "In use by: %s",     -- a profile dragged off that characters use (%s: their names): not deleted
+	CopyProfile = "Copy",          -- the profiles view: the setup in use as a profile of its own
+	NewProfile = "New",            -- the profiles view: a blank profile
 	AddCustom = "Add",             -- the custom rule editor's button
 }
 

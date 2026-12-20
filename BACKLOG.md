@@ -9,7 +9,7 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
   pass. Its parts share a lot of state.
 - Whether the per-file load marks and the login's missing-file check still earn their place (a /reload loads new
   files on Forever).
-- **Tests/setup_check.lua** (2028 lines) into files by area (Order, Bags, Panel, Saves, borders), each able to run on
+- **Tests/setup_check.lua** (2028 lines) into files by area (Order, Bags, Panel, Profiles, borders), each able to run on
   its own; its sections share mocks and state left by earlier ones.
 - A README for players, rewritten from scratch.
 
@@ -27,19 +27,14 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 - **Merging feels slow (open question).** About 1.5-2 s from closing the bag to merged, for 1-3 moves: the quiet wait
   (1.1 s, AutoSort.lua) and the pacing between moves (Sort.lua's budget), both tuned for the old full sort. Options:
   no pacing for merges, a shorter quiet wait, or both; tuned in game.
-- **Profiles replace saves (being built).** Each character runs on one named profile (order and settings) that saves
-  as it goes, made on its first change (named after the character). Profiles are shared between the characters that
-  load them; Copy and New make others. Each keeps an unlimited undo history of order edits, across sessions; settings
-  have none. The view (tab Profiles): this character's profile on top, highlighted, the rest most recently used first;
-  each row its name, one class icon per class using it (names on hover), last change and size; point to preview,
-  click to load. Names are never asked for: Copy and New pick one ("Copy of Alba", "Alba Silverleaf 2"; a number only
-  when needed, never "Copy of Copy of") and open it for editing; a click on a name renames. Dragged off: deleted, or,
-  if any character uses it, grey and "In use by: Alba, Brin". No conversion of old saves.
+- **Remove the first-run adoption.** On the first login with profiles, the setup in use becomes that character's
+  profile (`adoptSetup` in Profiles.lua), so the switch doesn't wipe it. Once every player has made the switch, drop
+  it and its test in rules_check, so a first run starts on the defaults.
 - **Verify: the view after the game's sort, the pointer still on the bag.** It should lay out at once (BagLive.lua,
   one layout); not yet seen working in game. If the sort sends more than one bag update, make it a window of a few
   seconds instead.
-- **The panel's height on Saves and Options** follows the Sorting list, so loading a save with more or fewer entries
-  resizes it under the pointer. Idea: while Saves or Options shows, keep the height it had when the view opened.
+- **The panel's height on the profiles and options views** follows the sorting list, so loading a profile with more or
+  fewer entries resizes it under the pointer. Idea: while either shows, keep the height it had when the view opened.
 - **Verify: a lockbox's cursor in the bag.** Over a Strong Iron Lockbox ("Requires Pick Lock") the cursor didn't change
   once (2026-12-12), though its tooltip showed. Try with both Disorder addons off at character select to see whether
   it's us; Disorder only re-anchors the bag's buttons (BagView.lua), it sets no scripts or cursors on them.

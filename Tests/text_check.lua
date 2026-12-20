@@ -36,10 +36,10 @@ end
 
 -- Nothing outside Text.lua spells a word Text.lua holds: comments and strings name the thing by its role or its key
 -- (L("LootGap")), so a word changed there leaves nothing out of date. A word counts in its own capitalised form, on
--- its own: Custom.lua, ns.Undo and SavesView are names in the code, not the word. In the code's strings only a string
--- that is the word itself counts (a label typed in): a sentence for players may use "Add" as plain English. Comments
--- also carry no history (dates, who asked, step numbers): the reason stands as a rule, and the history is in git.
--- Tests are held to the same.
+-- its own: Custom.lua, ns.Undo and ProfilesView are names in the code, not the word. In the code's strings only a
+-- string that is the word itself counts (a label typed in): a sentence for players may use "Add" as plain English.
+-- Comments also carry no history (dates, who asked, step numbers): the reason stands as a rule, and the history is in
+-- git. Tests are held to the same.
 local words = {}
 for key, word in pairs(ns.TEXT) do
 	words[#words + 1] = { key = key, word = word, pattern = "%f[%w_%.]" .. word:gsub("%p", "%%%0") .. "%f[^%w_%.%(:/]" }

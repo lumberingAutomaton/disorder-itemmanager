@@ -1,4 +1,4 @@
--- Look: what the bag panel, the palette and the saves view share so they read as one: colours, backdrops, plates and
+-- Look: what the bag panel, the palette and the profiles view share so they read as one: colours, backdrops, plates and
 -- rims, a row's size and its item icons, and the bag they sit beside.
 
 local _, ns = ...

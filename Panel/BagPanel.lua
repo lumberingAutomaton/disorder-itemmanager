@@ -1,11 +1,11 @@
 -- BagPanel: the panel beside the bag, titled with L("OrderPanel"): a tall panel left of the Combined Backpack with
--- three views under tabs, sorting (SortingView.lua), settings (Options.lua) and saves (SavesView.lua), and any another
+-- three views under tabs, sorting (SortingView.lua), settings (Options.lua) and profiles (ProfilesView.lua), and any another
 -- addon adds (Panel.AddView); undo and redo on the sorting view.
 -- - Opened by the gear on the bag and /dim, the bag with it; closes with the bag, and in combat.
 -- - Its bottom sits just above the profession bag windows Blizzard puts left of the bag, or level with the bag's
 --   bottom if there are none ("move down if no trade bag"); it grows upward with the sorting view's list, to a margin
 --   under the screen's top, then the list scrolls. One height for every view.
--- - Every change to the order, from anywhere (an edit, undo, loading a save, a reset), lays the open bag
+-- - Every change to the order, from anywhere (an edit, undo, loading a profile), lays the open bag
 --   out again (BagView.LayOutNow) and redraws; while the sorting view shows, the bag shows every group's borders (Display.SetEditing).
 -- The panel is the shell: it knows its views by their pages, not what's in them.
 
@@ -20,13 +20,15 @@ local Look = ns.Look
 local W = 330         -- the panel's width, in the bag's scale
 local PAD = 10
 local HEADER = 70     -- the title and the tab row
+local GAP = 4         -- between header buttons
+local BUTTON_ENDS = 24 -- a header button's width past its label
 local SIDE_GAP = 6    -- between the panel and the bag
 local TOP_MARGIN = 60 -- kept clear under the screen's top (screen pixels)
 local MIN_H = 160
 local OPTIONS_H = 450 -- the settings view's own height: the panel is never shorter while it might show
 
 local frame
-local view = "order"  -- the view showing: order, settings or saves, or one another addon added
+local view = "order"  -- the view showing: order, settings or profiles, or one another addon added
 local pages = {}      -- each view's frame
 local extraViews = {} -- views another addon added (Panel.AddView): { name, build }
 local MakePage        -- below
@@ -72,8 +74,8 @@ local function Place()
 	local top = (Screen(UIParent, "GetTop") or 0) - TOP_MARGIN
 	local room = math.max(MIN_H, (top - bottom) / eff)
 	local want = HEADER + ns.SortingView.ContentHeight() + PAD + 4
-	-- One height for the three views (the same window): the sorting view's, at least the settings'; the saves
-	-- scroll in it.
+	-- One height for the three views (the same window): the sorting view's, at least the settings'; the
+	-- profiles scroll in it.
 	frame:SetHeight(math.max(MIN_H, math.min(math.max(want, OPTIONS_H), room)))
 	frame:ClearAllPoints()
 	frame:SetPoint("BOTTOMRIGHT", bag, "BOTTOMLEFT", -SIDE_GAP, (bottom - bagBottom) / eff)
@@ -92,11 +94,13 @@ function MakePage(name)
 	return page
 end
 
-local function HeaderButton(text, width)
+-- A header button as wide as its label, plus room for the button's ends.
+local function HeaderButton(text)
 	local b = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
-	b:SetSize(width, 22)
 	b:SetText(text)
-	return b
+	local width = math.ceil(b:GetTextWidth()) + BUTTON_ENDS
+	b:SetSize(width, 22)
+	return b, width
 end
 
 local function Build()
@@ -116,30 +120,30 @@ local function Build()
 	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	frame.title:SetPoint("TOPLEFT", PAD + 2, -PAD)
 	frame.title:SetText(L("OrderPanel"))
-	-- Tabs on the left, the current one lit; undo and redo on the right.
+	-- The tabs on their own row, the current one lit; undo and redo on the title's line, at the right.
 	frame.tabs = {}
 	local x = PAD
-	-- Each view's name inside, its width, its label.
-	for _, tab in ipairs({ { "order", 64, L("SortingTab") }, { "settings", 66, L("OptionsTab") }, { "saves", 54, L("SavesTab") } }) do
-		local b = HeaderButton(tab[3], tab[2])
+	-- Each view's name inside, its label.
+	for _, tab in ipairs({ { "order", L("SortingTab") }, { "settings", L("OptionsTab") }, { "profiles", L("ProfilesTab") } }) do
+		local b, width = HeaderButton(tab[2])
 		b:SetPoint("TOPLEFT", x, -34)
 		frame.tabs[tab[1]] = b
-		x = x + tab[2] + 4
+		x = x + width + GAP
 	end
 	for name, b in pairs(frame.tabs) do
 		b:SetScript("OnClick", function()
 			Panel.ShowView(name)
 		end)
 	end
-	frame.redo = HeaderButton(L("RedoButton"), 54)
-	frame.redo:SetPoint("TOPRIGHT", -PAD, -34)
+	frame.redo = HeaderButton(L("RedoButton"))
+	frame.redo:SetPoint("TOPRIGHT", -PAD, -PAD + 3) -- centred on the title
 	frame.redo:SetScript("OnClick", function()
 		if not InCombatLockdown() then
 			ns.Undo.Redo()
 		end
 	end)
-	frame.undo = HeaderButton(L("UndoButton"), 54)
-	frame.undo:SetPoint("RIGHT", frame.redo, "LEFT", -4, 0)
+	frame.undo = HeaderButton(L("UndoButton"))
+	frame.undo:SetPoint("RIGHT", frame.redo, "LEFT", -GAP, 0)
 	frame.undo:SetScript("OnClick", function()
 		if not InCombatLockdown() then
 			ns.Undo.Undo()
@@ -152,13 +156,13 @@ local function Build()
 	rule:SetPoint("TOPRIGHT", -PAD, -HEADER + 6)
 
 	pages.order = ns.SortingView.Build(frame, PAD, HEADER, W)
-	-- The settings and the saves: pages over the same place as the list; then any another addon added (AddView).
-	for _, name in ipairs({ "settings", "saves" }) do
+	-- The settings and the profiles: pages over the same place as the list; then any another addon added (AddView).
+	for _, name in ipairs({ "settings", "profiles" }) do
 		MakePage(name)
 	end
 	frame.pages = pages
 	ns.Options.Build(pages.settings)
-	ns.SavesView.Build(pages.saves)
+	ns.ProfilesView.Build(pages.profiles)
 	for _, v in ipairs(extraViews) do
 		v.build(MakePage(v.name))
 	end
@@ -177,9 +181,8 @@ local function Build()
 			ns.Popup.Close() -- a combine still being asked, or a custom rule being typed: cancelled
 		end
 		ns.SortingView.Closed()
-		ns.SavesView.Close() -- a preview put back, discarded saves gone for good
+		ns.ProfilesView.Close() -- a preview put back, deleted profiles gone for good
 		ns.Palette.Close()
-		ns.Undo.Stop()
 		ns.Display.SetEditing(false)
 	end)
 	local bag = Look.Bag()
@@ -209,15 +212,15 @@ function Panel.Refresh()
 	ns.SortingView.Refresh()
 	Place()
 	ns.Palette.Refresh()
-	if view == "saves" then
-		ns.SavesView.Refresh()
+	if view == "profiles" then
+		ns.ProfilesView.Refresh()
 	elseif view == "settings" then
 		ns.Options.RefreshPage(pages.settings)
 	end
 end
 
--- Switch the view (the header's tabs). The settings and the saves show the player's real settings on the bag, so a
--- switch or a save shows as it is; the sorting view shows every group, as editing does. The palette dims off the
+-- Switch the view (the header's tabs). The settings and the profiles show the player's real settings on the bag, so
+-- a switch or a profile shows as it is; the sorting view shows every group, as editing does. The palette dims off the
 -- sorting view: nothing drops on the others (picking something up switches back).
 function Panel.ShowView(name)
 	if not (frame and pages[name]) then
@@ -226,8 +229,8 @@ function Panel.ShowView(name)
 	if view ~= name then
 		if view == "order" then
 			ns.SortingView.Stop()
-		elseif view == "saves" then
-			ns.SavesView.Leave()
+		elseif view == "profiles" then
+			ns.ProfilesView.Leave()
 		end
 		view = name
 	end
@@ -241,10 +244,10 @@ function Panel.ShowView(name)
 		end
 	end
 	-- Only the sorting view edits the bag (every group shown, a white glow if borders are off). The settings and the
-	-- saves show the real setup, since there you judge what a setting or a save looks like.
+	-- profiles show the real setup, since there you judge what a setting or a profile looks like.
 	ns.Display.SetEditing(name == "order")
 	ns.Palette.SetDimmed(name ~= "order")
-	-- The undo and redo buttons are for order edits: only on the sorting view (loading a save and a reset aren't steps).
+	-- The undo and redo buttons are for order edits: only on the sorting view (loading a profile isn't a step).
 	frame.undo:SetShown(name == "order")
 	frame.redo:SetShown(name == "order")
 	Panel.Refresh()
@@ -301,7 +304,7 @@ function Panel.Close()
 	end
 end
 
--- Is the pointer over the panel (a drag let go off it removes, or deletes a save)?
+-- Is the pointer over the panel (a drag let go off it removes, or deletes a profile)?
 function Panel.IsMouseOver()
 	return frame ~= nil and frame:IsMouseOver()
 end
