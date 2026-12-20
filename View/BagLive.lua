@@ -4,6 +4,10 @@
 -- dropped back would land somewhere else), or combat. Then it waits, looking again every CHECK seconds, and lays out
 -- once when they're done, however many changes came meanwhile. A closed bag is laid out when it opens, so nothing
 -- waits for it.
+--
+-- Except right after the game's sort button (SortButton.lua): the player asked for the bag to change, so its moves,
+-- which come back as one set, are laid out at once with the pointer still on the bag. Once, or SORT_WINDOW seconds
+-- if the sort changed nothing.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -12,6 +16,8 @@ local BagLive = {}
 ns.BagLive = BagLive
 
 local CHECK = 0.1 -- seconds between looks while waiting
+local SORT_WINDOW = 5 -- seconds a sort's moves are waited for
+local sortedAt -- when the sort button was clicked (GetTime), until its moves are laid out
 local pending = false -- a change not laid out yet
 local checking = false -- a look is already due
 
@@ -20,9 +26,18 @@ local function OpenBag()
 	return frame and frame:IsShown() and frame or nil
 end
 
--- Might the player be using the bag right now?
+local function JustSorted()
+	return sortedAt ~= nil and GetTime() - sortedAt < SORT_WINDOW
+end
+
+-- Might the player be using the bag right now? Pointing at it doesn't count just after a sort.
 function BagLive.Busy(frame)
-	return frame:IsMouseOver() or GetCursorInfo() ~= nil or InCombatLockdown()
+	return (frame:IsMouseOver() and not JustSorted()) or GetCursorInfo() ~= nil or InCombatLockdown()
+end
+
+-- The game's sort button was clicked (SortButton.lua): its moves are laid out as soon as they come.
+function BagLive.Sorted()
+	sortedAt = GetTime()
 end
 
 local function Check()
@@ -42,7 +57,7 @@ local function Check()
 		end)
 		return
 	end
-	pending = false
+	pending, sortedAt = false, nil
 	ns.BagView.LayOutNow()
 	ns.BagPanel.Refresh()
 end

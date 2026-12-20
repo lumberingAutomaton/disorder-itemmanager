@@ -16,23 +16,28 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 ## Behaviour
 
 - **The live sort, judged in game:** if the bag rearranging while looting feels busy, a setting to turn it off.
-- **The game's sort button back, the gear beside it.** Uncover Blizzard's sort button (SortButton.lua's
-  `TakeOverSortButton` and `HideArt` go) and put the gear back where it sat before the redesign's step 2: just left of
-  the sort button, at the search box's right end (`b:SetPoint("RIGHT", sortButton, "LEFT", -2, dy)`, SortButton.lua
-  before 606f49d). Disorder no longer moves anything into reagent or profession bags; Blizzard's sort fills them.
+- **Smart glow: the new-item glow follows its item.** The glow is kept per slot (NewItems.lua), so an item moved
+  by Blizzard's sort, the addon's merges or a drag loses it. Follow it to its new slot instead.
+- **Glow check.** The glow shows only while its slot still holds the item marked new: the game redraws the bag a
+  moment before the addon reads it again, so a moved-in item could glow for a frame. Not seen in game.
+- **No glow for what the player drops in (to judge in use).** Splitting a stack, or dragging from the reagent bag,
+  the bank, mail or a trade into the bags, glows today; dropped by hand, it may not need to (pulling a lot from the
+  reagent bag felt like a lot glowing). Arrivals without the cursor would still glow. With it: count the reagent bag
+  as part of the bags (NewItems.lua reads the backpack and four bag slots), so moves between them are moves.
 - **Merging feels slow (open question).** About 1.5-2 s from closing the bag to merged, for 1-3 moves: the quiet wait
   (1.1 s, AutoSort.lua) and the pacing between moves (Sort.lua's budget), both tuned for the old full sort. Options:
   no pacing for merges, a shorter quiet wait, or both; tuned in game.
-- **Snapshot management: hard to navigate** (its own discussion). The list fills with automatic snapshots that read
-  alike; why one appeared, or didn't, isn't clear. The user's points:
-  - The order should be: pinned, Active, Previous, then the rest newest first (`Saves.HistoryForDisplay`).
-  - Pinned reads as Active: its gold rim and plate look like a selection.
-  - Active can show twice (two identical saves): tag only the newest (`Saves.ActiveSave` already picks it).
-  - Sometimes nothing is Active: after an edit no save holds the setup until the next load, reset, /reload or logout.
-    The unsaved setup in use could show as a row of its own.
-  - Reset all settings adds a Created save of the cleared setup (0 ordered): worth keeping at all?
-  - The list doesn't say Created or Snapshot. Ideas: naming saves, fewer automatic snapshots or grouped apart,
-    showing what differs from the setup in use. Per-character saves (or a per-character pinned save) belong here too.
+- **Profiles replace saves (being built).** Each character runs on one named profile (order and settings) that saves
+  as it goes, made on its first change (named after the character). Profiles are shared between the characters that
+  load them; Copy and New make others. Each keeps an unlimited undo history of order edits, across sessions; settings
+  have none. The view (tab Profiles): this character's profile on top, highlighted, the rest most recently used first;
+  each row its name, one class icon per class using it (names on hover), last change and size; point to preview,
+  click to load. Names are never asked for: Copy and New pick one ("Copy of Alba", "Alba Silverleaf 2"; a number only
+  when needed, never "Copy of Copy of") and open it for editing; a click on a name renames. Dragged off: deleted, or,
+  if any character uses it, grey and "In use by: Alba, Brin". No conversion of old saves.
+- **Verify: the view after the game's sort, the pointer still on the bag.** It should lay out at once (BagLive.lua,
+  one layout); not yet seen working in game. If the sort sends more than one bag update, make it a window of a few
+  seconds instead.
 - **The panel's height on Saves and Options** follows the Sorting list, so loading a save with more or fewer entries
   resizes it under the pointer. Idea: while Saves or Options shows, keep the height it had when the view opened.
 - **Verify: a lockbox's cursor in the bag.** Over a Strong Iron Lockbox ("Requires Pick Lock") the cursor didn't change

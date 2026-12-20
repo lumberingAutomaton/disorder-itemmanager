@@ -1,7 +1,7 @@
--- SortButton: the gear over the bag's sort button, which opens the bag panel. The bag shows itself in order, so the
--- sort button no longer sorts: the gear covers it, in its place, and its own click opens the panel too, so Blizzard's
--- sort never runs from it. (The bag menu's own clean-up is left alone: Blizzard's sort moves the items, and the bag
--- still shows them in order.)
+-- SortButton: the gear beside the bag's sort button, which opens the bag panel. The sort button is the game's own,
+-- untouched: Blizzard's sort moves the items (filling the reagent and profession bags, which the addon never does),
+-- and the bag still shows them in order. Its moves come back as one set, so the bag is laid out once after
+-- (BagLive.lua).
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -44,31 +44,22 @@ function SortButton.OnCombat(on)
 end
 
 -- The gear -----------------------------------------------------------------------------------
--- A child of the sort button (so it shows and moves with it), covering it, with the sort button's own art hidden.
--- Blizzard's button-style gear: people read a gear as "settings" (picked in game). The icon is 15 units,
--- centred on the search bar's height (the sort button sits a little lower), re-measured when shown and whenever
--- Blizzard repositions the sort button: when it sat left of the sort button, 15 looked right and 16 half a pixel low.
--- The size and place over the sort button are to be tuned in game.
+-- A child of the sort button (so it shows and moves with it), its size, just left of it at the search box's right
+-- end. Blizzard's button-style gear: people read a gear as "settings" (picked in game). The icon is 15 units (16 sat
+-- half a pixel low), centred on the search bar's height (the sort button sits a little lower), re-measured when shown
+-- and whenever Blizzard repositions the sort button.
 local ICON = "Interface\\Buttons\\UI-OptionsButton"
 local ICON_SIZE = 15
-
-local function HideArt(button)
-	for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do
-		local t = button[get] and button[get](button)
-		if t then
-			t:SetAlpha(0)
-		end
-	end
-end
+local GAP = 2 -- between the gear and the sort button
 
 local function CreateGear()
 	local sortButton = BagItemAutoSortButton
 	if not sortButton or gear then
 		return
 	end
-	HideArt(sortButton)
 	local b = CreateFrame("Button", nil, sortButton)
-	b:SetAllPoints(sortButton)
+	b:SetSize(sortButton:GetSize())
+	b:SetPoint("RIGHT", sortButton, "LEFT", -GAP, 0)
 	b.icon = b:CreateTexture(nil, "ARTWORK")
 	b.icon:SetSize(ICON_SIZE, ICON_SIZE)
 	b.icon:SetTexture(ICON)
@@ -94,23 +85,18 @@ local function CreateGear()
 	b:SetScript("OnLeave", GameTooltip_Hide)
 	gear = b
 	SortButton.OnCombat(InCombatLockdown()) -- logged in during combat
+	-- Its own click still sorts; after it, the bag is laid out as soon as the moves come (BagLive.lua).
+	sortButton:HookScript("OnClick", function()
+		ns.BagLive.Sorted()
+	end)
 end
 
--- The sort button's own click and tooltip, in case anything reaches it under the gear: the same as the gear's. We
--- replace its scripts, never C_Container.SortBags itself: replacing a Blizzard API function taints everything that
--- calls it.
-local function TakeOverSortButton()
-	local button = BagItemAutoSortButton
-	if not button then
-		return -- auto-sort and /dim still work
-	end
-	button:RegisterForClicks("LeftButtonUp")
-	button:SetScript("OnClick", TogglePanel)
-	button:SetScript("OnEnter", ShowTooltip)
-end
-
--- At login: take over the sort button and put the gear over it.
+-- At login: the gear beside the sort button (without one, /dim still opens the panel).
 function SortButton.Setup()
-	TakeOverSortButton()
 	CreateGear()
+end
+
+-- The gear (for tests and outside tools); nil before login or without a sort button.
+function SortButton.Gear()
+	return gear
 end

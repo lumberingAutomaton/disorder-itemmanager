@@ -251,7 +251,7 @@ date = date or os.date
 for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua", "Order/Names.lua", "Order/Place.lua", "Order/Undo.lua",
 	"Order/Saves.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
 	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "Panel/Adding/Popup.lua",
-	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
+	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
 	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Saves/CharacterIcons.lua", "Panel/Saves/Preview.lua", "Panel/Saves/SavesView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
@@ -736,6 +736,25 @@ do
 		Settle()
 		assert(arranged == before and #timers == 0, "a closed bag was laid out")
 		combined.shown, over = true, false
+		-- Right after the game's sort button: its moves laid out at once, the pointer still on the bag; once, then the
+		-- pointer counts again. A sort that changed nothing is forgotten after a few seconds.
+		over = true
+		ns.BagLive.Sorted()
+		before = arranged
+		Settle()
+		assert(arranged == before + 1 and #timers == 0, "a sort's moves waited for the pointer to leave the bag")
+		Settle()
+		assert(arranged == before + 1 and #timers == 1, "after the sort's layout, the pointer on the bag didn't count")
+		over = false
+		Tick()
+		ns.BagLive.Sorted()
+		Wait(6)
+		over = true
+		before = arranged
+		Settle()
+		assert(arranged == before and #timers == 1, "a sort long past still let the bag move under the pointer")
+		over = false
+		Tick()
 		GetCursorInfo, InCombatLockdown, ns.BagPanel.Refresh = realCursor, realCombat, realRefresh
 		combined.IsMouseOver = nil
 	end
@@ -2181,4 +2200,46 @@ do
 	C_Container = realContainer
 	ContainerFrameItemButtonMixin, TEXTURE_ITEM_QUEST_BANG, TEXTURE_ITEM_QUEST_BORDER = nil, nil, nil
 	ContainerFrameCombinedBags, hooksecurefunc, AnchorUtil = realCombined, realHook, nil
+end
+
+-- The sort button is the game's own, untouched: its click, its tooltip and its art stay. The gear sits just left of it,
+-- its size, a child of it (so it shows and moves with it), and opens the bag panel; red in combat, nothing opening.
+do
+	local blizzardSorts = 0
+	local function blizzardSort() blizzardSorts = blizzardSorts + 1 end
+	local sortButton = NewObj()
+	sortButton.GetSize = function() return 28, 26 end
+	sortButton.GetCenter = function() return 0, 0 end
+	sortButton:SetScript("OnClick", blizzardSort)
+	local art = NewObj()
+	sortButton.GetNormalTexture = function() return art end
+	sortButton.GetPushedTexture, sortButton.GetHighlightTexture = function() end, function() end
+	sortButton.GetDisabledTexture = function() end
+	BagItemAutoSortButton = sortButton
+	local realToggle, toggled = ns.BagPanel.Toggle, 0
+	ns.BagPanel.Toggle = function() toggled = toggled + 1 end
+	local realSorted, sorted = ns.BagLive.Sorted, 0
+	ns.BagLive.Sorted = function() sorted = sorted + 1 end
+	ns.SortButton.Setup()
+	local gear = ns.SortButton.Gear()
+	assert(gear and gear.parent == sortButton, "no gear, or it isn't the sort button's")
+	assert(not sortButton.scripts.OnEnter and art.alpha == nil,
+		"the game's sort button was taken over: its click, its tooltip or its art")
+	local p = gear.lastPoint
+	assert(p and p[1] == "RIGHT" and p[2] == sortButton and p[3] == "LEFT" and gear.width == 28 and gear.height == 26,
+		"the gear isn't just left of the sort button, its size")
+	gear.scripts.OnClick(gear, "LeftButton")
+	assert(toggled == 1, "the gear didn't open the panel")
+	sortButton.scripts.OnClick(sortButton, "LeftButton")
+	assert(blizzardSorts == 1 and sorted == 1 and toggled == 1,
+		"the sort button's click didn't sort, wasn't noted for the bag, or opened the panel")
+	InCombatLockdown = function() return true end
+	ns.SortButton.OnCombat(true)
+	gear.scripts.OnClick(gear, "LeftButton")
+	assert(toggled == 1 and gear.combatTint and gear.combatTint.shown, "the gear opened in combat, or isn't red")
+	InCombatLockdown = function() return false end
+	ns.SortButton.OnCombat(false)
+	assert(not gear.combatTint.shown, "the gear stayed red after combat")
+	ns.BagPanel.Toggle, ns.BagLive.Sorted, BagItemAutoSortButton = realToggle, realSorted, nil
+	print("the sort button and the gear OK")
 end
