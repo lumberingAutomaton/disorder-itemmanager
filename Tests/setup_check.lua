@@ -251,7 +251,8 @@ end }
 date = date or os.date
 for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua", "Order/Names.lua", "Order/Place.lua", "Order/Undo.lua",
 	"Order/Profiles.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
-	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "Panel/Adding/Popup.lua",
+	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "View/Looks/BorderedGlass.lua", "View/Looks/Tray.lua",
+	"Panel/Adding/Popup.lua",
 	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
 	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Profiles/CharacterIcons.lua", "Panel/Profiles/Preview.lua", "Panel/Profiles/ProfilesView.lua" }) do
@@ -333,15 +334,15 @@ merge:SetChecked(true)
 merge.scripts.OnClick(merge)
 assert(DisorderItemManagerDB.mergeStacks == nil and ns.AutoSort.MergeOn() and mergeResumed == resumedBefore + 1,
 	"switching merging on didn't clear the setting or make a merge pending")
--- Category borders: off, glow or glass, as radio buttons; off unless chosen. Each saves, redoes the
+-- Category borders: off, then each look, as radio buttons; off unless chosen. Each saves, redoes the
 -- open bag's borders, and leaves only itself on, clicked again too. Older saves: true and "frame" are Glow.
 do
 	local choice = optionsPage.borderChoice
-	assert(choice and choice.Off and choice.Glow and choice.Glass and not choice.Frame,
-		"the Category borders choice isn't Off, Glow, Glass")
+	assert(choice and choice.Off and choice.Glow and choice.Glass and choice["Bordered glass"] and choice.Tray
+		and not choice.Frame, "the Category borders choice isn't Off, Glow, Glass, Bordered glass, Tray")
 	local function On()
 		local list = {}
-		for _, name in ipairs({ "Off", "Glow", "Glass" }) do
+		for _, name in ipairs({ "Off", "Glow", "Glass", "Bordered glass", "Tray" }) do
 			if choice[name]:GetChecked() then list[#list + 1] = name end
 		end
 		return table.concat(list, " ")
@@ -356,24 +357,29 @@ do
 	Pick("Glow")
 	assert(DisorderItemManagerDB.categoryBorders == "glow" and ns.Display.BorderStyle() == "glow" and On() == "Glow",
 		"Glow not saved, or not the only one on: " .. On())
-	Pick("Glass")
-	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Glass", "Glass not saved: " .. On())
-	Pick("Glass") -- clicked again: stays on
-	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Glass", "Glass clicked again went off: " .. On())
+	Pick("Bordered glass")
+	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Bordered glass",
+		"Bordered glass not saved: " .. On())
+	Pick("Bordered glass") -- clicked again: stays on
+	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Bordered glass",
+		"Bordered glass clicked again went off: " .. On())
+	Pick("Glass") -- the pane alone, saved apart from the bordered one
+	assert(DisorderItemManagerDB.categoryBorders == "pane" and On() == "Glass", "Glass not saved: " .. On())
 	Pick("Off")
 	assert(DisorderItemManagerDB.categoryBorders == nil and On() == "Off" and not ns.Display.ShowBorders(),
 		"Off not saved: " .. On())
-	assert(redone == 4, "the bag's borders weren't redone on each choice")
+	assert(redone == 5, "the bag's borders weren't redone on each choice")
 	-- The looks are radio buttons in their order, Off first; a look from outside among them. One saved but not
 	-- installed any more is off.
 	assert(choice.Stripes, "a look added from outside isn't among the radio buttons")
 	local made = {}
 	for i, f in ipairs(allFrames) do made[f] = i end
 	assert(made[choice.Off] < made[choice.Glow] and made[choice.Glow] < made[choice.Glass]
-		and made[choice.Glass] < made[choice.Stripes], "the looks aren't in their order")
+		and made[choice.Glass] < made[choice["Bordered glass"]] and made[choice["Bordered glass"]] < made[choice.Tray]
+		and made[choice["Bordered glass"]] < made[choice.Stripes], "the looks aren't in their order")
 	Pick("Stripes")
 	assert(DisorderItemManagerDB.categoryBorders == "stripes" and ns.Display.BorderStyle() == "stripes"
-		and choice.Stripes:GetChecked() and not choice.Glass:GetChecked(), "a look from outside not saved")
+		and choice.Stripes:GetChecked() and not choice["Bordered glass"]:GetChecked(), "a look from outside not saved")
 	DisorderItemManagerDB.categoryBorders = "neon"
 	assert(ns.Display.BorderStyle() == nil and not ns.Display.ShowBorders(), "a look not installed isn't off")
 	-- Where they show: always or on hover, always by default; greyed out while borders are off.
@@ -798,7 +804,7 @@ do
 				if not e then return "none" end
 				local function AllHidden(q)
 					for k = 1, 4 do
-						assert(not q[k].shown, "a line left showing")
+						assert(not (q[k] and q[k].shown), "a line left showing")
 						assert(not (q.glow and q.glow[k].shown), "a glow left showing")
 					end
 					assert(not (q.fill and q.fill.shown), "a glass pane left showing")
@@ -810,13 +816,14 @@ do
 				if not p then return "none" end
 				local sides = ""
 				for k, letter in ipairs({ "T", "R", "B", "L" }) do
-					if p[k].shown then sides = sides .. letter end
+					if p[k] and p[k].shown then sides = sides .. letter end
 				end
+				if id == "tray" and p.fill.shown then return "tray" end -- no sides: a plate under the slot
 				if sides == "" then AllHidden(p) return "none" end
 				assert(id == ns.Display.ActiveStyle(), "drawn in " .. tostring(id) .. ", not the look in force")
 				local L = B.Look(id)
-				if id == "glass" then
-					assert(not p.glow and p.fill.shown, "glass: a glow, or no pane")
+				if id == "glass" or id == "pane" then
+					assert(not p.glow and p.fill.shown, id .. ": a glow, or no pane")
 				elseif id == "glow" then
 					-- Quiet (the sorting view's white, no look chosen): no glow at rest, so a side's glow may be off.
 					local quiet = ns.Display.Neutral()
@@ -826,8 +833,9 @@ do
 					assert(not p.fill, "glow: a glass pane")
 					assert(p.glow[1].lastPoint[3] == L.LINE_OUT, "the glow isn't just inside the line")
 				end
-				-- On the icon's edge: the top line LINE_OUT + LINE_W above it (Glow's and Glass's line).
-				assert(not L.LINE_W or p[1].lastPoint[3] == L.LINE_OUT + L.LINE_W, "the line isn't on the icon's edge")
+				-- On the icon's edge: the top line LINE_OUT + LINE_W above it (Glow's and bordered glass's line).
+				assert(not L.LINE_W or not p[1].shown or p[1].lastPoint[3] == L.LINE_OUT + L.LINE_W,
+					"the line isn't on the icon's edge")
 				return sides, p[1].color
 			end
 		end
@@ -946,6 +954,45 @@ do
 	assert(#broken == 1 and broken[1].count >= 2 and DisorderItemManagerDB.errors == caught,
 		"a broken look's error wasn't kept once, counted, in the save")
 	stripes.Draw, stripes.failed = realStripes, nil
+	-- Glass: a pane over each run as bordered glass's, no rim, and opaque dark lead filling the gaps on the run's edges, reaching
+	-- across the crossings; inside a run, no lead. Lit: the pane brighter, the lead the same.
+	do
+		local SG = B.Look("pane")
+		Button(1, 1):OnLeave() -- nothing lit
+		RunTimers()
+		DisorderItemManagerDB.categoryBorders = "pane"
+		ns.BagBorders.Refresh()
+		assert(AllBorders() == "TBL TRB TRBL TRBL", "glass, the pane alone: the lead's sides: " .. AllBorders())
+		local p = B.Pieces(Button(1, 1).DisorderEdges)
+		assert(p.fill.lastPoint[2] == B.GAP and p.fill.color[4] == SG.PANE_A, "glass, the pane alone: the pane doesn't reach "
+			.. "across the gap inside its run, or isn't see-through")
+		local lead = p[3]
+		assert(lead.color[1] == SG.LEAD[1] and lead.color[4] == 1, "glass, the pane alone: the lead isn't dark and opaque")
+		assert(lead.lastPoint[1] == "BOTTOMRIGHT" and lead.lastPoint[4] == B.GAP and lead.lastPoint[5] == -B.GAP,
+			"glass, the pane alone: the lead doesn't fill the gap below and reach across the crossing")
+		DisorderItemManagerDB.categoryBordersShow = nil
+		Button(1, 1):OnEnter()
+		assert(p.fill.color[4] == SG.LIT_PANE_A and p[3].color[4] == 1, "glass, the pane alone: lit, the pane isn't brighter, "
+			.. "or the lead changed")
+		Button(1, 1):OnLeave()
+		RunTimers()
+	end
+	-- Tray: a plate under each slot, across the gaps inside its run and a little past its edges, so neighbouring trays
+	-- stay apart; behind the icons.
+	do
+		local TR = B.Look("tray")
+		DisorderItemManagerDB.categoryBorders = "tray"
+		ns.BagBorders.Refresh()
+		assert(AllBorders() == "tray tray tray tray", "tray: not a plate under every slot: " .. AllBorders())
+		local p = B.Pieces(Button(1, 1).DisorderEdges)
+		assert(p.fill.lastPoint[1] == "BOTTOMRIGHT" and p.fill.lastPoint[2] == B.GAP and p.fill.lastPoint[3] == -TR.MARGIN,
+			"tray: the plate doesn't cross the gap inside its run, or reach just past its edge")
+		assert(p.fill.color[4] == TR.TRAY_A and TR.MARGIN * 2 < B.GAP, "tray: its strength, or trays touching")
+		Button(1, 1):OnEnter()
+		assert(p.fill.color[4] == TR.LIT_TRAY_A, "tray: lit, the plate isn't stronger")
+		Button(1, 1):OnLeave()
+		RunTimers()
+	end
 	DisorderItemManagerDB.categoryBorders = nil
 	ns.BagBorders.Refresh()
 	assert(AllBorders() == "none none none none", "borders left after switching off: " .. AllBorders())
