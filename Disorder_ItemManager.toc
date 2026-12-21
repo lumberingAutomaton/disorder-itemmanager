@@ -32,6 +32,8 @@ View/Borders/Kit.lua
 View/Borders/Looks.lua
 View/Looks/Glow.lua
 View/Looks/Glass.lua
+View/Looks/BorderedGlass.lua
+View/Looks/Tray.lua
 Panel/Adding/Popup.lua
 Panel/Adding/Choices.lua
 Panel/Adding/Menu.lua
