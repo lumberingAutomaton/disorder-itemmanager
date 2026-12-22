@@ -2,7 +2,7 @@
 -- a rim (Glass.lua: the pane alone). Its id is "glass", the name saved settings know it by. A fill GLASS_A strong
 -- over the run's slots and the gaps between them, each spot covered once (a slot's fill reaches across the gap to
 -- its right and the one below when they're its group's), and a rim: the same line as Glow's, RIM_A strong, no glow.
--- Lit (the group pointed at, with Show: Always): LIT_GLASS_A and LIT_RIM_A; with the bag panel open, lit STRONG_ and
+-- Lit (the group pointed at, with a look at rest): LIT_GLASS_A and LIT_RIM_A; with the bag panel open, lit STRONG_ and
 -- the other groups FADED_.
 
 local _, ns = ...
@@ -49,6 +49,7 @@ function Glass.Draw(p, shape, c, how)
 	elseif how.faded then
 		fillA, rimA = FADED_GLASS_A, FADED_RIM_A
 	end
+	fillA, rimA = B.Breath(fillA, how, LIT_GLASS_A, STRONG_GLASS_A), B.Breath(rimA, how, LIT_RIM_A, STRONG_RIM_A)
 	-- The pane: this slot, and the gap to its right and the one below when the run carries on that way.
 	p.fill:ClearAllPoints()
 	p.fill:SetPoint("TOPLEFT", 0, 0)

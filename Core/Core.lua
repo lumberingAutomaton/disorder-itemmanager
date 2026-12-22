@@ -18,11 +18,12 @@ ns.FILES = { "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom
 	"Bags/Sort.lua", "Bags/Merge.lua", "Bags/AutoSort.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua",
 	"UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua",
 	"View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua", "View/Looks/Glow.lua",
-	"View/Looks/Glass.lua", "View/Looks/BorderedGlass.lua", "View/Looks/Tray.lua", "Panel/Adding/Popup.lua",
-	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua",
-	"Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua",
-	"View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua", "View/BagView.lua", "View/BagLive.lua",
-	"Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
+	"View/Looks/Glass.lua", "View/Looks/BorderedGlass.lua", "View/Looks/Tray.lua", "View/Effects/Brighten.lua",
+	"View/Effects/Breathe.lua", "View/Effects/Glint.lua", "Panel/Adding/Popup.lua",
+	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua",
+	"Panel/SortButton.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
+	"View/BagView.lua", "View/BagLive.lua", "View/Motion.lua", "Panel/DragCopy.lua", "Panel/Carry.lua",
+	"Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Profiles/CharacterIcons.lua", "Panel/Profiles/Preview.lua", "Panel/Profiles/ProfilesView.lua", "Core/Core.lua" }
 ns.ADDON = ADDON
 
@@ -86,6 +87,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
 		ns.Profiles.Login(ns.Profiles.FullName("player"), ns.Profiles.ClassOf("player"))
 		ns.SortButton.Setup()
 		ns.BagView.Setup()
+		ns.Motion.Setup()
 	elseif event == "PLAYER_ENTERING_WORLD" then
 		ns.AutoSort.OnEnteringWorld()
 		ns.NewItems.Scan() -- the baseline: nothing glows at login

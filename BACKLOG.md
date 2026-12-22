@@ -51,6 +51,11 @@ Splitting big files into single-job modules, then a pass for waste. Next, as agr
 - **Ready-made entries, and Customs that stay in the palette** after leaving the order (the palette's 4d, set aside):
   if typing the same Custom twice, or a new player stuck at an empty list.
 - **Category border colours chosen per category**, once borders are settled.
+- **Stitched, a look:** the outline as a dashed line, like stitching on leather. Held back to see how Tray and Glass
+  fare. The hard parts: the 45 degree corners (Borders/Kit.lua), and dashes that come out even along each run.
+- **Stained glass, a look:** reads as a window, not a grid. A web of lead in irregular shapes round and between the
+  items, not square to the slots, with flat colour in the panes, as Tray's. Unsettled; the game's lines at any angle
+  (CreateLine, used for the corners) could draw the web.
 - **A category tab on item tooltips** (like the game's "Equipped" tab): may first need named groups of entries.
 - **Category browser:** add entries for kinds of items you don't carry yet, from a list of every group, part and flag.
 - **Rules export / import** as a text string (replace or merge; the order only, or the options too; copy the profile

@@ -94,7 +94,7 @@ local allFrames = {}
 function Methods.GetParent(o) return o.parent end
 function CreateFrame(_, name, parent, template)
 	local o = NewObj(name)
-	o.parent = parent
+	o.parent, o.template = parent, template
 	if template == "UIPanelScrollFrameTemplate" then o.ScrollBar = NewObj() end
 	if name then _G[name] = o end
 	allFrames[#allFrames + 1] = o
@@ -252,9 +252,11 @@ date = date or os.date
 for _, file in ipairs({ "Core/Errors.lua", "Core/Trace.lua", "Core/Text.lua", "Order/Custom.lua", "Order/Rules.lua", "Order/Names.lua", "Order/Place.lua", "Order/Undo.lua",
 	"Order/Profiles.lua", "UI/Look.lua", "UI/PressDrag.lua", "UI/Tooltip.lua", "UI/Pages.lua", "Panel/Entries.lua", "Panel/List.lua", "View/Borders/Groups.lua", "View/Borders/Shape.lua", "View/Borders/Colours.lua", "View/Borders/Kit.lua", "View/Borders/Looks.lua",
 	"View/Looks/Glow.lua", "View/Looks/Glass.lua", "View/Looks/BorderedGlass.lua", "View/Looks/Tray.lua",
+	"View/Effects/Brighten.lua", "View/Effects/Breathe.lua", "View/Effects/Glint.lua",
 	"Panel/Adding/Popup.lua",
 	"Panel/Adding/Choices.lua", "Panel/Adding/Menu.lua", "Panel/Adding/CustomEditor.lua", "Panel/Options.lua", "Panel/SortButton.lua", "View/Display.lua", "View/QuestBorders.lua", "View/NewItems.lua", "View/BagBorders.lua",
-	"View/BagView.lua", "View/BagLive.lua", "Panel/DragCopy.lua", "Panel/Carry.lua", "Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
+	"View/BagView.lua", "View/BagLive.lua", "View/Motion.lua", "Panel/DragCopy.lua", "Panel/Carry.lua",
+	"Panel/SortingView.lua", "Panel/BagPanel.lua", "Panel/Palette.lua",
 	"Panel/Profiles/CharacterIcons.lua", "Panel/Profiles/Preview.lua", "Panel/Profiles/ProfilesView.lua" }) do
 	assert(loadfile(file))("Disorder_ItemManager", ns)
 end
@@ -334,74 +336,111 @@ merge:SetChecked(true)
 merge.scripts.OnClick(merge)
 assert(DisorderItemManagerDB.mergeStacks == nil and ns.AutoSort.MergeOn() and mergeResumed == resumedBefore + 1,
 	"switching merging on didn't clear the setting or make a merge pending")
--- Category borders: off, then each look, as radio buttons; off unless chosen. Each saves, redoes the
--- open bag's borders, and leaves only itself on, clicked again too. Older saves: true and "frame" are Glow.
+-- The looks: a grid, a row per look after off, a radio button at rest (always) and one for the group pointed at
+-- (hover). One per column: picking one puts the rest out; picked again it stays; off for none. Each saves and redoes
+-- the open bag's borders.
 do
-	local choice = optionsPage.borderChoice
-	assert(choice and choice.Off and choice.Glow and choice.Glass and choice["Bordered glass"] and choice.Tray
-		and not choice.Frame, "the Category borders choice isn't Off, Glow, Glass, Bordered glass, Tray")
-	local function On()
+	local OFF = ns.L("LookNone")
+	local always, hover = optionsPage.lookAlways, optionsPage.lookHover
+	for _, name in ipairs({ OFF, "Glow", "Glass", "Bordered glass", "Tray" }) do
+		assert(always and always[name] and hover and hover[name], "the looks' grid has no row for " .. name)
+		assert(always[name].template == "UIRadioButtonTemplate" and hover[name].template == "UIRadioButtonTemplate",
+			"the looks' grid isn't radio buttons: " .. name)
+	end
+	assert(not always.Frame, "the looks' grid has an old look")
+	local function On(col)
 		local list = {}
-		for _, name in ipairs({ "Off", "Glow", "Glass", "Bordered glass", "Tray" }) do
-			if choice[name]:GetChecked() then list[#list + 1] = name end
+		for _, name in ipairs({ OFF, "Glow", "Glass", "Bordered glass", "Tray" }) do
+			if col[name] and col[name]:GetChecked() then list[#list + 1] = name end
 		end
 		return table.concat(list, " ")
 	end
-	assert(On() == "Off" and not ns.Display.ShowBorders(), "category borders aren't off by default: " .. On())
+	assert(On(always) == OFF and On(hover) == OFF and not ns.Display.ShowBorders(), "a look is on by default")
 	local realRefreshBorders, redone = ns.BagBorders.Refresh, 0
 	ns.BagBorders.Refresh = function() redone = redone + 1 end
-	local function Pick(name)
-		choice[name]:SetChecked(not choice[name]:GetChecked()) -- what a click does to a check button
-		choice[name].scripts.OnClick(choice[name])
+	local function Pick(col, name)
+		col[name]:SetChecked(not col[name]:GetChecked()) -- what a click does to a check button
+		col[name].scripts.OnClick(col[name])
 	end
-	Pick("Glow")
-	assert(DisorderItemManagerDB.categoryBorders == "glow" and ns.Display.BorderStyle() == "glow" and On() == "Glow",
-		"Glow not saved, or not the only one on: " .. On())
-	Pick("Bordered glass")
-	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Bordered glass",
-		"Bordered glass not saved: " .. On())
-	Pick("Bordered glass") -- clicked again: stays on
-	assert(DisorderItemManagerDB.categoryBorders == "glass" and On() == "Bordered glass",
-		"Bordered glass clicked again went off: " .. On())
-	Pick("Glass") -- the pane alone, saved apart from the bordered one
-	assert(DisorderItemManagerDB.categoryBorders == "pane" and On() == "Glass", "Glass not saved: " .. On())
-	Pick("Off")
-	assert(DisorderItemManagerDB.categoryBorders == nil and On() == "Off" and not ns.Display.ShowBorders(),
-		"Off not saved: " .. On())
-	assert(redone == 5, "the bag's borders weren't redone on each choice")
-	-- The looks are radio buttons in their order, Off first; a look from outside among them. One saved but not
-	-- installed any more is off.
-	assert(choice.Stripes, "a look added from outside isn't among the radio buttons")
+	Pick(always, "Glow")
+	assert(DisorderItemManagerDB.categoryBorders == "glow" and ns.Display.BorderStyle() == "glow"
+		and On(always) == "Glow" and On(hover) == OFF, "Glow at rest not saved, or not the only one: " .. On(always))
+	Pick(always, "Bordered glass")
+	assert(DisorderItemManagerDB.categoryBorders == "glass" and On(always) == "Bordered glass",
+		"Bordered glass at rest not saved, or Glow still on: " .. On(always))
+	Pick(always, "Bordered glass") -- picked again: stays
+	assert(DisorderItemManagerDB.categoryBorders == "glass" and On(always) == "Bordered glass",
+		"Bordered glass picked again went off: " .. On(always))
+	Pick(always, "Glass") -- the pane alone, saved apart from the bordered one
+	assert(DisorderItemManagerDB.categoryBorders == "pane" and On(always) == "Glass", "Glass not saved: " .. On(always))
+	Pick(hover, "Bordered glass") -- the other column: its own look, the one at rest kept
+	assert(DisorderItemManagerDB.hoverLook == "glass" and ns.Display.HoverLook() == "glass"
+		and DisorderItemManagerDB.categoryBorders == "pane" and On(always) == "Glass" and On(hover) == "Bordered glass",
+		"a hover look not saved, or it moved the one at rest")
+	assert(ns.Display.BorderShow() == "always" and ns.Display.LitStyle() == "glass", "the hover look isn't the lit one")
+	Pick(always, OFF) -- none at rest, the hover look alone
+	assert(DisorderItemManagerDB.categoryBorders == nil and On(always) == OFF and ns.Display.BorderShow() == "hover",
+		"off at rest didn't leave the borders on hover only")
+	Pick(hover, OFF)
+	assert(DisorderItemManagerDB.hoverLook == nil and On(hover) == OFF and not ns.Display.ShowBorders(),
+		"off on hover not saved")
+	assert(redone == 7, "the bag's borders weren't redone on each pick: " .. redone)
+	-- The rows in the looks' order, one from outside among them. One saved but not installed any more is none.
+	assert(always.Stripes and hover.Stripes, "a look added from outside isn't in the grid")
 	local made = {}
 	for i, f in ipairs(allFrames) do made[f] = i end
-	assert(made[choice.Off] < made[choice.Glow] and made[choice.Glow] < made[choice.Glass]
-		and made[choice.Glass] < made[choice["Bordered glass"]] and made[choice["Bordered glass"]] < made[choice.Tray]
-		and made[choice["Bordered glass"]] < made[choice.Stripes], "the looks aren't in their order")
-	Pick("Stripes")
-	assert(DisorderItemManagerDB.categoryBorders == "stripes" and ns.Display.BorderStyle() == "stripes"
-		and choice.Stripes:GetChecked() and not choice["Bordered glass"]:GetChecked(), "a look from outside not saved")
-	DisorderItemManagerDB.categoryBorders = "neon"
-	assert(ns.Display.BorderStyle() == nil and not ns.Display.ShowBorders(), "a look not installed isn't off")
-	-- Where they show: always or on hover, always by default; greyed out while borders are off.
-	local show = optionsPage.borderShow
-	assert(show and show.Always and show["On hover"], "no Show choice: Always, On hover")
-	DisorderItemManagerDB.categoryBorders = nil
+	assert(made[always[OFF]] < made[always.Glow] and made[always.Glow] < made[always.Glass]
+		and made[always.Glass] < made[always["Bordered glass"]]
+		and made[always["Bordered glass"]] < made[always.Tray] and made[always["Bordered glass"]] < made[always.Stripes],
+		"the looks aren't in their order")
+	Pick(always, "Stripes")
+	assert(DisorderItemManagerDB.categoryBorders == "stripes" and ns.Display.BorderStyle() == "stripes",
+		"a look from outside not saved")
+	DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = "neon", "neon"
+	assert(ns.Display.BorderStyle() == nil and ns.Display.HoverLook() == nil and not ns.Display.ShowBorders(),
+		"a look not installed isn't none")
+	-- The effects: a grid too, a row per effect, a box for each of its lists (on the group pointed at; now and then on
+	-- one group of the resting bag); any number ticked. Brighten is ticked on hover by default (saved nil); idles
+	-- start with none. Each saves a fresh set: profiles may hold the old one.
+	DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = nil, nil
 	ns.Options.RefreshPage(optionsPage)
-	assert(show.Always:GetChecked() and not show["On hover"]:GetChecked() and ns.Display.BorderShow() == "always",
-		"Show isn't Always by default")
-	assert(not show.Always:IsEnabled() and not show["On hover"]:IsEnabled(), "Show isn't greyed out while borders are Off")
-	Pick("Glass")
-	assert(show.Always:IsEnabled() and show["On hover"]:IsEnabled(), "Show still greyed out with Glass")
+	local eh, ei = optionsPage.effectHover, optionsPage.effectIdle
+	for _, name in ipairs({ "Brighten", "Breathe", "Glint" }) do
+		assert(eh and eh[name] and ei and ei[name], "the effects' grid has no boxes for " .. name)
+		assert(eh[name].template == "UICheckButtonTemplate", "the effects' grid isn't checkboxes: " .. name)
+	end
+	assert(made[eh.Brighten] < made[eh.Breathe] and made[eh.Breathe] < made[eh.Glint], "the effects' order")
+	assert(made[ei.Brighten] < made[eh.Brighten], "the effects' columns aren't idle, then hover")
+	local function Ticked(col)
+		local list = {}
+		for _, name in ipairs({ "Brighten", "Breathe", "Glint" }) do
+			if col[name]:GetChecked() then list[#list + 1] = name end
+		end
+		return table.concat(list, " ")
+	end
+	assert(Ticked(eh) == "Brighten" and Ticked(ei) == "" and ns.Display.LitBrighter(),
+		"the effects aren't brighten on hover, nothing idle, by default: " .. Ticked(eh) .. " / " .. Ticked(ei))
 	redone = 0
-	show["On hover"]:SetChecked(true)
-	show["On hover"].scripts.OnClick(show["On hover"])
-	assert(DisorderItemManagerDB.categoryBordersShow == "hover" and ns.Display.BorderShow() == "hover"
-		and show["On hover"]:GetChecked() and not show.Always:GetChecked() and redone == 1, "On hover not saved")
-	show.Always:SetChecked(true)
-	show.Always.scripts.OnClick(show.Always)
-	assert(DisorderItemManagerDB.categoryBordersShow == nil and show.Always:GetChecked()
-		and not show["On hover"]:GetChecked() and redone == 2, "Always not saved")
-	DisorderItemManagerDB.categoryBorders = nil
+	Pick(eh, "Glint")
+	local first = DisorderItemManagerDB.hoverEffects
+	assert(first and first.brighten and first.glint and Ticked(eh) == "Brighten Glint",
+		"a second hover effect didn't add to the first: " .. Ticked(eh))
+	Pick(eh, "Brighten")
+	local now = DisorderItemManagerDB.hoverEffects
+	assert(now ~= first and first.brighten and not now.brighten
+		and Ticked(eh) == "Glint" and not ns.Display.LitBrighter(), "unticking brighten: changed in place, or still bright")
+	Pick(eh, "Glint")
+	assert(next(DisorderItemManagerDB.hoverEffects) == nil and Ticked(eh) == "", "no hover effect not kept as none")
+	Pick(eh, "Brighten")
+	assert(DisorderItemManagerDB.hoverEffects == nil and Ticked(eh) == "Brighten", "brighten alone not the default (nil)")
+	Pick(ei, "Glint")
+	Pick(ei, "Breathe")
+	assert(DisorderItemManagerDB.idleEffects.glint and DisorderItemManagerDB.idleEffects.breathe
+		and Ticked(ei) == "Breathe Glint" and Ticked(eh) == "Brighten", "idle effects not saved, or mixed with hovers")
+	Pick(ei, "Glint")
+	Pick(ei, "Breathe")
+	assert(DisorderItemManagerDB.idleEffects == nil, "no idle effect leaves a setting saved")
+	assert(redone == 8, "the bag's borders weren't redone on each effect tick: " .. redone)
 	ns.BagBorders.Refresh = realRefreshBorders
 	realRefreshBorders() -- no layout yet: nothing to draw, no error
 end
@@ -920,18 +959,23 @@ do
 	assert(Pane(1, 2) == GL.LIT_GLASS_A, "put out without the wait")
 	RunTimers()
 	assert(Pane(1, 2) == GL.GLASS_A, "pointing at nothing didn't put it out")
-	DisorderItemManagerDB.categoryBordersShow = "hover"
+	-- No look at rest, a hover look: only the group pointed at, in it; lit as brighten is ticked, or not.
+	DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = nil, "glass"
+	DisorderItemManagerDB.hoverEffects = {}
 	ns.BagBorders.Refresh()
 	assert(AllBorders() == "none none none none", "On hover: borders before pointing: " .. AllBorders())
 	Button(0, 2):OnEnter()
 	assert(AllBorders() == "none none none TRBL" and Pane(0, 2) == GL.GLASS_A,
 		"On hover: not just the group pointed at, at its usual strength: " .. AllBorders())
+	DisorderItemManagerDB.hoverEffects = nil -- brighten
+	ns.BagBorders.Refresh()
+	assert(Pane(0, 2) == GL.LIT_GLASS_A, "On hover with brighten ticked: not lit")
 	Button(1, 1):OnEnter()
 	assert(AllBorders() == "TBL TRB none none", "On hover: didn't switch group: " .. AllBorders())
 	combined.OnHide(combined) -- the bag closes
 	assert(AllBorders() == "none none none none", "On hover: still lit after the bag closed: " .. AllBorders())
 	Button(1, 1):OnEnter()
-	DisorderItemManagerDB.categoryBordersShow = nil
+	DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = "glass", nil
 	-- A look from outside draws on the bag, the look before it hidden; one that errors is put out and noted, and the
 	-- layout stands.
 	DisorderItemManagerDB.categoryBorders = "stripes"
@@ -970,7 +1014,6 @@ do
 		assert(lead.color[1] == SG.LEAD[1] and lead.color[4] == 1, "glass, the pane alone: the lead isn't dark and opaque")
 		assert(lead.lastPoint[1] == "BOTTOMRIGHT" and lead.lastPoint[4] == B.GAP and lead.lastPoint[5] == -B.GAP,
 			"glass, the pane alone: the lead doesn't fill the gap below and reach across the crossing")
-		DisorderItemManagerDB.categoryBordersShow = nil
 		Button(1, 1):OnEnter()
 		assert(p.fill.color[4] == SG.LIT_PANE_A and p[3].color[4] == 1, "glass, the pane alone: lit, the pane isn't brighter, "
 			.. "or the lead changed")
@@ -992,6 +1035,162 @@ do
 		assert(p.fill.color[4] == TR.LIT_TRAY_A, "tray: lit, the plate isn't stronger")
 		Button(1, 1):OnLeave()
 		RunTimers()
+	end
+	-- Motion (Motion.lua), each effect on any look. Breathe: the group pointed at swells toward the strong lit strength
+	-- and back, one breath a period; pointing away stills it. Glint: a band of light crosses the group once. Ticked
+	-- together, both. Brighten: nothing moves. Idle: one ticked effect on one group of the resting bag, only when one
+	-- is ticked, nothing lit, nothing else moving, not in combat, the pointer out of the bag.
+	do
+		local M = ns.Motion
+		local realAfter = C_Timer.After
+		C_Timer.After = function() end -- the idle round, which repeats for good, not queued here
+		M.Setup()
+		C_Timer.After = realAfter
+		local function Tick(seconds)
+			Wait(seconds)
+			if M.frame.scripts.OnUpdate then M.frame.scripts.OnUpdate(M.frame) end
+		end
+		local function Strength() return (B.Pieces(Button(1, 1).DisorderEdges)).fill.color[4] end
+		local GA, PERIOD = B.Look("pane"), B.Hover("breathe").PERIOD
+		DisorderItemManagerDB.categoryBorders = "pane"
+		DisorderItemManagerDB.hoverEffects = { brighten = true, breathe = true }
+		ns.BagBorders.Refresh()
+		Button(1, 1):OnEnter()
+		local breathing, glinting = M.Moving()
+		assert(breathing and not glinting and M.frame.scripts.OnUpdate, "breathe: no breath, or a glint")
+		assert(Strength() == GA.LIT_PANE_A, "breathe: it doesn't start as it lights")
+		Tick(PERIOD / 4) -- a quarter breath: halfway up
+		assert(Strength() > GA.LIT_PANE_A + 0.01 and Strength() < 0.6, "a quarter breath in, not halfway: " .. Strength())
+		assert((B.Pieces(Button(0, 2).DisorderEdges)).fill.color[4] == GA.PANE_A, "another group breathes")
+		Tick(PERIOD / 4) -- half a breath: full
+		assert(math.abs(Strength() - 0.6) < 0.001, "half a breath in, not full")
+		Button(1, 1):OnLeave()
+		RunTimers()
+		assert(not M.Moving() and Strength() == GA.PANE_A, "pointing away left it breathing, or not at rest")
+		Tick(0.1)
+		assert(M.frame.scripts.OnUpdate == nil, "the frame still runs with nothing moving")
+		-- Glint, on a look without glass too: no breath, a band crossing the group, then gone.
+		DisorderItemManagerDB.categoryBorders = "tray"
+		DisorderItemManagerDB.hoverEffects = { brighten = true, glint = true }
+		ns.BagBorders.Refresh()
+		Button(1, 1):OnEnter()
+		breathing, glinting = M.Moving()
+		assert(glinting and not breathing, "glint: no glint, or a breath")
+		Tick(0.05)
+		local lightOn = false
+		for _, b in ipairs({ Button(1, 1), Button(0, 1) }) do
+			local h = b.DisorderGlint
+			if h and (h[1].shown or h[2].shown) then lightOn = true end
+		end
+		assert(lightOn, "no glint showing on the group as it's crossed")
+		Tick(3)
+		assert(not select(2, M.Moving()) and not Button(1, 1).DisorderGlint[1].shown
+			and not Button(1, 1).DisorderGlint[2].shown, "the glint didn't end")
+		Button(1, 1):OnLeave()
+		RunTimers()
+		-- Breathe and glint ticked together: both.
+		DisorderItemManagerDB.hoverEffects = { brighten = true, breathe = true, glint = true }
+		Button(1, 1):OnEnter()
+		breathing, glinting = M.Moving()
+		assert(breathing and glinting, "breathe and glint ticked: not both")
+		Button(1, 1):OnLeave()
+		RunTimers()
+		Tick(3)
+		-- A hover look over another look at rest: the group pointed at in the hover's look, lit; the rest as they rest.
+		DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = "glow", "pane"
+		DisorderItemManagerDB.hoverEffects = nil
+		ns.BagBorders.Refresh()
+		Button(1, 1):OnEnter()
+		local litPieces, litLook = B.Pieces(Button(1, 1).DisorderEdges)
+		local _, restLook = B.Pieces(Button(0, 2).DisorderEdges)
+		assert(litLook == "pane" and restLook == "glow" and litPieces.fill.color[4] == GA.LIT_PANE_A,
+			"a look's hover: the group pointed at not in it, lit, or the rest not as they rest")
+		Button(1, 1):OnLeave()
+		RunTimers()
+		assert(select(2, B.Pieces(Button(1, 1).DisorderEdges)) == "glow", "pointing away left the hover's look")
+		-- Brighten: nothing moves.
+		DisorderItemManagerDB.hoverLook = nil
+		ns.BagBorders.Refresh()
+		Button(1, 1):OnEnter()
+		breathing, glinting = M.Moving()
+		assert(not breathing and not glinting, "brighten moves")
+		Button(1, 1):OnLeave()
+		RunTimers()
+		-- The idle.
+		local realRandom = M.random
+		M.random = function(n) return n and 1 or 0.5 end
+		combined.IsMouseOver = function() return false end
+		M.Idle()
+		assert(not select(2, M.Moving()), "an idle glint with none ticked")
+		DisorderItemManagerDB.idleEffects = { glint = true }
+		InCombatLockdown = function() return true end
+		M.Idle()
+		assert(not select(2, M.Moving()), "an idle glint in combat")
+		InCombatLockdown = function() return false end
+		combined.IsMouseOver = function() return true end
+		M.Idle()
+		assert(not select(2, M.Moving()), "an idle glint with the pointer in the bag")
+		combined.IsMouseOver = function() return false end
+		M.Idle()
+		breathing, glinting = M.Moving()
+		assert(glinting and not breathing, "no idle glint on the resting bag, or it breathes")
+		M.Idle()
+		assert(not select(3, M.Moving()), "an idle moment while a glint crosses")
+		Tick(3)
+		-- Brighten, idle: one group lights up and fades back, the rest as they rest; then nothing moves.
+		local BR = B.Idle("brighten")
+		DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.idleEffects = "glass", { brighten = true }
+		ns.BagBorders.Refresh()
+		M.Idle()
+		local g = ns.BagBorders.Swelling()
+		local g = ns.BagBorders.Swelling()
+		assert(g and g ~= "gap" and select(3, M.Moving()), "brighten, idle: no group swelling, or the free space")
+		local cells = ns.BagBorders.Cells(g)
+		local function Fill(b) return (B.Pieces(b.DisorderEdges)).fill.color[4] end
+		Tick(BR.RISE)
+		assert(math.abs(Fill(cells[1].button) - B.Look("glass").STRONG_GLASS_A) < 0.001,
+			"brighten, idle: not lit up at its peak: " .. Fill(cells[1].button))
+		Tick(0.5)
+		local mid = Fill(cells[1].button)
+		assert(mid > B.Look("glass").GLASS_A and mid < B.Look("glass").STRONG_GLASS_A, "brighten, idle: not fading back")
+		Tick(1)
+		assert(Fill(cells[1].button) == B.Look("glass").GLASS_A and not select(3, M.Moving())
+			and ns.BagBorders.Swelling() == nil, "brighten, idle: not back at rest, or still moving")
+		-- Breathe, idle: one breath, then over.
+		DisorderItemManagerDB.idleEffects = { breathe = true }
+		M.Idle()
+		Tick(PERIOD / 2)
+		assert(math.abs(Fill(cells[1].button) - B.Look("glass").STRONG_GLASS_A) < 0.001, "breathe, idle: no full breath")
+		Tick(PERIOD)
+		assert(Fill(cells[1].button) == B.Look("glass").GLASS_A and not select(3, M.Moving()),
+			"breathe, idle: more than one breath")
+		-- No look at rest, a hover look: the group fades into view in it and out again, the rest unseen.
+		DisorderItemManagerDB.categoryBorders, DisorderItemManagerDB.hoverLook = nil, "pane"
+		DisorderItemManagerDB.idleEffects = { brighten = true }
+		ns.BagBorders.Refresh()
+		M.Idle()
+		Tick(0.15)
+		local p = B.Pieces(cells[1].button.DisorderEdges)
+		assert(p and math.abs(p.fill.color[4] - GA.LIT_PANE_A) < 0.001 and p[1].color[4] > 0.999,
+			"brighten, idle, on hover only: the group not in the hover look, lit")
+		local shown = 0
+		for _, b in ipairs({ Button(0, 1), Button(1, 1), Button(0, 2), Button(1, 2) }) do
+			if B.Pieces(b.DisorderEdges) and select(2, B.Pieces(b.DisorderEdges)) then shown = shown + 1 end
+		end
+		assert(shown == #cells, "brighten, idle, on hover only: other groups showing")
+		Tick(0.5)
+		assert(p.fill.color[4] < GA.LIT_PANE_A and p.fill.color[4] > 0 and p[1].color[4] < 1 and p[1].color[4] > 0,
+			"brighten, idle, on hover only: not fading out, the lead with it")
+		-- Pointing in the bag stops it at once.
+		cells[1].button:OnEnter()
+		assert(ns.BagBorders.Swelling() == nil and not select(3, M.Moving()), "pointing didn't stop the idle moment")
+		cells[1].button:OnLeave()
+		RunTimers()
+		Tick(3)
+		DisorderItemManagerDB.idleEffects, DisorderItemManagerDB.hoverLook = nil, nil
+		combined.IsMouseOver, M.random = nil, realRandom
+		DisorderItemManagerDB.categoryBorders = "glass"
+		ns.BagBorders.Refresh()
 	end
 	DisorderItemManagerDB.categoryBorders = nil
 	ns.BagBorders.Refresh()
@@ -1184,7 +1383,7 @@ do
 		RunTimers()
 		-- The sorting view follows where borders show too: with a look and on hover, nothing at rest, only the group pointed at; a chip's marks still show, alone.
 		local db = DisorderItemManagerDB
-		db.categoryBorders, db.categoryBordersShow = "glow", "hover"
+		db.categoryBorders, db.hoverLook = nil, "glow"
 		ns.BagBorders.Refresh()
 		ns.BagPanel.Refresh()
 		assert(AllBorders() == "none none none none", "On hover on Sorting: borders at rest: " .. AllBorders())
@@ -1200,12 +1399,10 @@ do
 		assert(AllBorders() == "none none none TRBL", "On hover on Sorting: a mark hidden, or others shown: "
 			.. AllBorders())
 		ns.BagBorders.Mark(nil)
-		-- No look: where borders show has nothing to say (greyed in the settings); the quiet white shows every group.
-		db.categoryBorders = nil
+		-- No look at rest nor on hover: the quiet white shows every group.
+		db.hoverLook = nil
 		ns.BagBorders.Refresh()
-		assert(AllBorders() == "TBL TRB TRBL TRBL", "no look with On hover kept: not every group in white: "
-			.. AllBorders())
-		db.categoryBordersShow = nil
+		assert(AllBorders() == "TBL TRB TRBL TRBL", "no look at all: not every group in white: " .. AllBorders())
 		DisorderItemManagerDB.categoryBorders = "glass"
 		ns.BagBorders.Refresh()
 		ns.BagPanel.Refresh()
@@ -1828,13 +2025,15 @@ do
 		-- A switch on the panel's settings draws on the bag at once: borders were off, here Glow.
 		assert(AllBorders() == "none none none none", "Options: borders show though they're off: " .. AllBorders())
 		do
-		local glow = pages.settings.borderChoice.Glow
+		local glow = pages.settings.lookAlways.Glow
+		glow:SetChecked(true) -- what a click does to a check button
 		glow.scripts.OnClick(glow)
 		assert(DisorderItemManagerDB.categoryBorders == "glow" and AllBorders() ~= "none none none none"
-			and glow.checked and not pages.settings.borderChoice.Off.checked, "a switch on the panel didn't show on the bag")
-		local off = pages.settings.borderChoice.Off
+			and glow.checked, "a switch on the panel didn't show on the bag")
+		local off = pages.settings.lookAlways[ns.L("LookNone")]
+		off:SetChecked(true)
 		off.scripts.OnClick(off)
-		assert(DisorderItemManagerDB.categoryBorders == nil, "Off didn't turn them off")
+		assert(DisorderItemManagerDB.categoryBorders == nil and not glow.checked, "off didn't turn them off")
 		-- Picking up a chip on Options: back to Order to drop it.
 		local aChip
 		for _, f in ipairs(allFrames) do if f.paletteChip and f.shown then aChip = f end end
@@ -1856,7 +2055,7 @@ do
 		local p2 = { id = 902, name = "Alts", changed = "2026-12-15 18:02", used = 5, order = { E("9:3"), { divider = true } },
 			options = {}, undo = { back = {}, ahead = {} } }
 		local p3 = { id = 903, name = "Spare", changed = "2026-12-14 10:00", used = 3, order = { E("9:1"), { divider = true } },
-			options = { categoryBorders = "glow", categoryBordersShow = "hover" }, undo = { back = {}, ahead = {} } }
+			options = { hoverLook = "glow" }, undo = { back = {}, ahead = {} } }
 		db.profiles = { p3, p2, p1 }
 		db.profileOf = { ["Alba Stone"] = 901, ["Bram Hill"] = 902, ["Cora Hill"] = 902 }
 		db.characters = { ["Alba Stone"] = { class = "PRIEST" }, ["Bram Hill"] = { class = "MAGE" },
@@ -1927,8 +2126,8 @@ do
 		assert(seen == "9:1" and ns.ProfilePreview.Current() == p3, "pointing at a profile didn't lay the bag out by it")
 		assert(W.CopyOrder()[1].rules[1].key == real, "the preview changed the order")
 		-- Its options too: read in place of the player's, never written.
-		assert(ns.Display.BorderStyle() == "glow" and ns.Display.BorderShow() == "hover" and not ns.Display.Editing()
-			and db.categoryBorders == nil and db.categoryBordersShow == nil,
+		assert(ns.Display.HoverLook() == "glow" and ns.Display.BorderShow() == "hover" and not ns.Display.Editing()
+			and db.categoryBorders == nil and db.hoverLook == nil,
 			"the preview didn't show the profile's options, or wrote them")
 		local banner
 		for _, f in ipairs(allFrames) do if f.plate and f.label and f.strata == "HIGH" then banner = f end end

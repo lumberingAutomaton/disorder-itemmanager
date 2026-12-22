@@ -2,7 +2,7 @@
 -- A plate TRAY_A strong under the run's slots (the icons cover it; it shows in the gaps): across the gaps between the
 -- run's own slots, and MARGIN pixels past its edges, so neighbouring trays stay apart. Each spot covered once, as in
 -- BorderedGlass.lua (a slot's plate reaches across the gap to its right and the one below when they're its group's).
--- Lit (the group pointed at, with Show: Always): LIT_TRAY_A; with the bag panel open, lit STRONG_TRAY_A and the other
+-- Lit (the group pointed at, with a look at rest): LIT_TRAY_A; with the bag panel open, lit STRONG_TRAY_A and the other
 -- groups FADED_TRAY_A.
 
 local _, ns = ...
@@ -36,6 +36,7 @@ function Tray.Draw(p, shape, c, how)
 	elseif how.faded then
 		a = FADED_TRAY_A
 	end
+	a = B.Breath(a, how, LIT_TRAY_A, STRONG_TRAY_A)
 	local e = shape.edge
 	p.fill:ClearAllPoints()
 	p.fill:SetPoint("TOPLEFT", e[4] and -MARGIN or 0, e[1] and MARGIN or 0)

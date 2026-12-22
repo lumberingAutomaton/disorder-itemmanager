@@ -144,11 +144,12 @@ local function Draw(row, e)
 	local c = not row.dim and (lit or ns.Display.ActiveShow() ~= "hover") and colourOf[row.id]
 	Look.PlateStyle(row, row.dim and "dim" or "normal", row.label)
 	Wash(row, c and ns.Borders.Soft(c) or NEUTRAL)
+	row.lookColour, row.lookLit = c, lit -- for breathing (the panel's own OnBreathe below)
 	if c then
 		-- Its group's colour and look, as the bag draws it, lit with it (Display.ActiveStyle: white Glow if borders are off).
 		Look.HideRim(row)
-		ns.Borders.Draw(row.look, BOX, c, 0.9, ns.Display.ActiveStyle(), lit,
-			{ strong = true, quiet = ns.Display.Neutral() }) -- lit as the bag's lit group, with the panel open
+		ns.Borders.Draw(row.look, BOX, c, 0.9, lit and ns.Display.LitStyle() or ns.Display.ActiveStyle(),
+			lit and ns.Display.LitBrighter(), { strong = true, quiet = ns.Display.Neutral() }) -- as the bag's, panel open
 	else
 		ns.Borders.HideEdges(row.look)
 	end
@@ -277,7 +278,7 @@ local function DragStart(row)
 		colour = dragColour, like = row, divider = divider })
 end
 
--- Off the panel, letting go removes it: the copy turns red and reads L("RemoveEntry"), back as it was
+-- Outside the panel, letting go removes it: the copy turns red and reads L("RemoveEntry"), back as it was
 -- over the panel again. The free-space line can't be removed (the list never asks for it).
 local function OverOut()
 	return not ns.BagPanel.IsMouseOver()
@@ -438,6 +439,19 @@ ns.BagBorders.OnLit(function(g)
 		end
 	end
 	list.SetHover(litId)
+end)
+
+-- The lit group breathing (Motion.lua): its row breathes with it, only its look drawn again.
+ns.BagBorders.OnBreathe(function(b)
+	if not ns.BagPanel.IsOpen() or litId == nil then
+		return
+	end
+	for _, row in ipairs(list.rows) do
+		if row:IsShown() and row.id == litId and row.lookColour and row.look and not row.lifted and row ~= marked then
+			ns.Borders.Draw(row.look, BOX, row.lookColour, 0.9, ns.Display.LitStyle(),
+				row.lookLit and ns.Display.LitBrighter(), { strong = true, quiet = ns.Display.Neutral(), breath = b })
+		end
+	end
 end)
 
 -- The view ---------------------------------------------------------------------------------------------------------

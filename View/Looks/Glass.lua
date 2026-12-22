@@ -5,7 +5,7 @@
 -- - The lead: LEAD, opaque, filling the whole gap along each of the run's edges and reaching across the gap at each
 --   end, so the joins where gaps cross are filled too. Opaque, so a gap two neighbouring runs both lead looks the same
 --   as one; drawn over the panes.
--- - Lit (the group pointed at, with Show: Always): LIT_PANE_A; with the bag panel open, lit STRONG_PANE_A and the
+-- - Lit (the group pointed at, with a look at rest): LIT_PANE_A; with the bag panel open, lit STRONG_PANE_A and the
 --   other groups FADED_PANE_A. The lead stays as it is.
 
 local _, ns = ...
@@ -54,6 +54,7 @@ function Glass.Draw(p, shape, c, how)
 	elseif how.faded then
 		a = FADED_PANE_A
 	end
+	a = B.Breath(a, how, LIT_PANE_A, STRONG_PANE_A)
 	local e = shape.edge
 	-- The pane: this slot, and the gap to its right and the one below when the run carries on that way.
 	p.fill:ClearAllPoints()
@@ -66,7 +67,7 @@ function Glass.Draw(p, shape, c, how)
 		lead:ClearAllPoints()
 		lead:SetPoint(at[1][1], p.frame, at[1][2], at[1][3], at[1][4])
 		lead:SetPoint(at[2][1], p.frame, at[2][2], at[2][3], at[2][4])
-		lead:SetColorTexture(LEAD[1], LEAD[2], LEAD[3], 1)
+		lead:SetColorTexture(LEAD[1], LEAD[2], LEAD[3], B.Breath(1, how, 1, 1))
 		lead:SetShown(e[k])
 	end
 end

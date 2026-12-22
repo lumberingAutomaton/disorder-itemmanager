@@ -29,6 +29,12 @@ ns.TEXT = {
 	GameHighlights = "Game highlights",   -- the heading over the game's own highlights
 	HideGameQuest = "Disable default quest item highlight",
 	HideGameNew = "Disable default new item highlight",
+	LooksHeading = "Looks",        -- the settings' category borders: how groups are drawn,
+	EffectsHeading = "Effects",    -- and what moves them;
+	AlwaysColumn = "Always",       -- a look's column: every group, at rest
+	LookNone = "None",             -- the looks' first row: no look in that column
+	HoverColumn = "Hover",         -- a column: the group pointed at
+	IdleColumn = "Idle",           -- an effect's column: now and then, one group of the resting bag
 	NewItemGlow = "Enable %s new item highlight", -- %s: the addon's name
 
 	-- Buttons.
