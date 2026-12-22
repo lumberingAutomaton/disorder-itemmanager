@@ -109,3 +109,16 @@ function Borders.Fade(t, orient, c, from, to)
 		t:SetColorTexture(c[1], c[2], c[3], (from + to) / 2)
 	end
 end
+
+-- Breathing (how.breath, 0 to 1: Motion.lua): a strength as drawn (`base`), moved by how.breath toward the look's
+-- strong lit strength, or with the bag panel open (how.strong: already strong) toward its plain lit one; so the group
+-- pointed at swells and settles. Without how.breath: `base`. Appearing (how.appear, 0 to 1: a group not shown at
+-- rest, swelling into view and out): that much of it. Every strength a look draws goes through here, so each fades.
+function Borders.Breath(base, how, litA, strongA)
+	local a = base
+	if how.breath then
+		local target = how.strong and litA or strongA
+		a = base + (target - base) * how.breath
+	end
+	return a * (how.appear or 1)
+end

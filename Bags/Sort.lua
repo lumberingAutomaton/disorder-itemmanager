@@ -48,7 +48,7 @@ local function SlotText(s)
 end
 
 -- Watchers (a hook for outside tools): fn(event, info) when a run starts ("start") and when it stops ("finish", with
--- what it did: kind, startedAt, seconds, moves, rounds, finished, message). None for players.
+-- what it did: kind, startedAt, seconds, moves, rounds, finished, message). Not for players.
 local watchers = {}
 function Sort.Watch(fn)
 	watchers[#watchers + 1] = fn

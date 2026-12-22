@@ -175,8 +175,8 @@ end
 -- Blizzard lays the bag out twice for each open, in the same frame (from showing it and from building
 -- it): the second time, the same buttons get the order already worked out, and nothing else is
 -- redone (the borders are on the buttons, so they go with them). Halves an open's cost (about 1.5 ms a layout with
--- borders off, 1.9 with On hover, 3.9 with Always, 76 buttons). A layout in another frame, or of other buttons, is
--- worked out afresh.
+-- borders off, 1.9 shown on hover only, 3.9 shown at rest, 76 buttons). A layout in another frame, or of other
+-- buttons, is worked out afresh.
 local last -- the last layout: at (its frame's GetTime), count and has (its buttons), order (as given to GridLayout)
 
 local function SameLayout(buttons)

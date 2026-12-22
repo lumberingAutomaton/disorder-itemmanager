@@ -179,7 +179,7 @@ local function DragStart(row)
 	row:SetAlpha(0.3)
 end
 
--- Off the panel: red and L("DeleteProfile"), or grey and who uses it.
+-- Outside the panel: red and L("DeleteProfile"), or grey and who uses it.
 local function DragMove()
 	local users = dragging and dragging.entry and ns.Profiles.Users(dragging.entry) or {}
 	if #users > 0 then

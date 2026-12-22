@@ -1,6 +1,6 @@
 -- DragCopy: the copy that follows the pointer while something is dragged: a row of the sorting view's list, a palette
--- chip, a profile. A row's size and look, its icons and name on a plate in the drag's colour, so the pickup shows. Off the
--- panel it can turn red and read what letting go would do (L("RemoveEntry"), L("DeleteProfile")).
+-- chip, a profile. A row's size and look, its icons and name on a plate in the drag's colour, so the pickup shows.
+-- Outside the panel it can turn red and read what letting go would do (L("RemoveEntry"), L("DeleteProfile")).
 -- One at a time.
 
 local _, ns = ...
@@ -158,7 +158,7 @@ local function Lines(refusedNames, word)
 	end
 end
 
--- Off the panel (`on`): red, reading `word` (L("RemoveEntry") if none); grey instead when letting go there won't do
+-- Outside the panel (`on`): red, reading `word` (L("RemoveEntry") if none); grey instead when letting go there won't do
 -- it (`refused`: the word says why). Refused with `names` (a list), `word` is a format for them (%s), and the copy
 -- shows them on two lines in place of its icons. Back over it: as shown.
 function DragCopy.Out(on, word, refused, names)

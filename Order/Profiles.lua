@@ -32,8 +32,8 @@ local loading = false -- a profile being put in place: not a change of it, not a
 -- Settings --------------------------------------------------------------------------------------------------------
 
 -- The options a profile holds with its order. nil is each one's default.
-Profiles.OPTION_KEYS = { "mergeStacks", "categoryBorders", "categoryBordersShow", "hideGameQuestBorders",
-	"hideGameNewItems", "newItemGlow" }
+Profiles.OPTION_KEYS = { "mergeStacks", "categoryBorders", "hoverLook", "hoverEffects", "idleEffects",
+	"hideGameQuestBorders", "hideGameNewItems", "newItemGlow" }
 
 function Profiles.CurrentOptions()
 	local db, out = DisorderItemManagerDB, {}
@@ -43,13 +43,13 @@ function Profiles.CurrentOptions()
 	return out
 end
 
--- Put options in place. A look that isn't installed any more (looks are files, which can be taken out) keeps the
--- current one. Profiles.OptionsApplied (Options.lua) redraws what shows them.
+-- Put options in place. A look that isn't installed any more (looks are files, which can be taken out), at rest or on
+-- hover, keeps the current one. Profiles.OptionsApplied (Options.lua) redraws what shows them.
 function Profiles.ApplyOptions(opts)
 	local db = DisorderItemManagerDB
 	for _, k in ipairs(Profiles.OPTION_KEYS) do
 		local v = opts[k]
-		if not (k == "categoryBorders" and v ~= nil and ns.Borders and not ns.Borders.Look(v)) then
+		if not ((k == "categoryBorders" or k == "hoverLook") and v ~= nil and ns.Borders and not ns.Borders.Look(v)) then
 			db[k] = v
 		end
 	end

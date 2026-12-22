@@ -5,9 +5,11 @@
 --
 -- Pointing: pointing at a button lights its group, an empty slot lights the free space's. Another button of
 -- the same group, or the gaps between buttons, change nothing; a button of another group switches at once. Pointing at
--- none for HOLD seconds puts it out; so does the bag closing. Lit: brighter with Always, the only group shown with On
--- hover. The bag panel points at groups too, and hears when the lit one changes (one highlight for
--- both). Marking: items set apart, each a box of its own, every group faded round them.
+-- none for HOLD seconds puts it out; so does the bag closing. Lit: in the hover look if one's chosen, brighter if
+-- brighten's ticked; with no look at rest, the only group shown. The bag panel points at groups too, and hears when
+-- the lit one changes (one highlight for both). Marking: items set apart, each a box of its own, every group faded
+-- round them. Swelling: an idle moment's group (Motion.lua) brightening and settling, or fading in and out when it
+-- isn't shown at rest.
 
 local _, ns = ...
 ns.loadedFiles = ns.loadedFiles or {}
@@ -27,6 +29,10 @@ local lit         -- the group pointed at, or nil
 local holding     -- the wait before lit goes out: a fresh table each time, so an older wait does nothing
 local litWatchers = {} -- told when lit changes (the bag panel's sorting view: its rows light with the bag's)
 local marking     -- while set, fn(item): is it marked (the palette's chip hovered, the custom rule editor's preview)
+local breath      -- the lit group's breathing, 0 to 1 (Motion.lua), or nil
+local breathWatchers = {} -- told each breath (the bag panel's lit row breathes with its group)
+local swelling    -- an idle moment's group and how far it has swelled, 0 to 1: { g, s }, or nil
+local bag         -- the Combined Backpack (Setup)
 
 -- A group's colour as drawn: its own, or white while sorting with no look.
 local function ColourOf(g)
@@ -53,7 +59,8 @@ local function DrawAt(i)
 		local ok, on = ns.Safe(marking, shown.held[i])
 		marked = type(shown.held[i]) == "table" and ok and on
 	end
-	if hover and g ~= lit and not marked then
+	local swells = swelling and swelling.g == g and g ~= lit
+	if hover and g ~= lit and not marked and not swells then
 		if drawn[b] then
 			B.HideEdges(b.DisorderEdges)
 			drawn[b] = nil
@@ -76,8 +83,22 @@ local function DrawAt(i)
 	-- With the bag panel open (editing): the lit group stronger, the others faded while one is lit (lit
 	-- from a row, anything less is too subtle). Otherwise as before.
 	local focus = Display.Editing() and lit ~= nil
-	B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.ActiveStyle(),
-		not hover and g == lit, { strong = focus, faded = focus and g ~= lit, quiet = Display.Neutral() })
+	local isLit = g == lit
+	if swells then
+		-- Shown at rest: its look moved toward lit. Not: in the hover look, fading in and out.
+		if hover then
+			B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.LitStyle(), Display.LitBrighter(),
+				{ appear = swelling.s })
+		else
+			B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, Display.ActiveStyle(), false,
+				{ breath = swelling.s })
+		end
+		drawn[b] = true
+		return
+	end
+	B.Draw(b.DisorderEdges, ShapeAt(i), ColourOf(g), 0.9, isLit and Display.LitStyle() or Display.ActiveStyle(),
+		isLit and Display.LitBrighter(), { strong = focus, faded = focus and not isLit, quiet = Display.Neutral(),
+			breath = isLit and breath or nil })
 	drawn[b] = true
 end
 
@@ -113,7 +134,7 @@ local function Light(g)
 		return
 	end
 	local old = lit
-	lit = g
+	lit, breath = g, nil
 	for _, fn in ipairs(litWatchers) do
 		ns.Safe(fn, g)
 	end
@@ -234,8 +255,87 @@ function BagBorders.Colours()
 	return painted.colours
 end
 
+-- The lit group breathing (Motion.lua): b from 0 to 1, or nil when it stops; only its buttons are drawn again.
+function BagBorders.Breathe(b)
+	if not lit then
+		return
+	end
+	breath = b
+	if painted then
+		for i = 1, painted.n do
+			if painted.groups[i] == lit then
+				ns.Safe(DrawAt, i)
+			end
+		end
+	end
+	for _, fn in ipairs(breathWatchers) do
+		ns.Safe(fn, b)
+	end
+end
+
+function BagBorders.OnBreathe(fn)
+	breathWatchers[#breathWatchers + 1] = fn
+end
+
+-- An idle moment's group g swelling s of the way, 0 to 1 (Motion.lua); g nil: none, the one before drawn as it rests.
+function BagBorders.Swell(g, s)
+	local old = swelling and swelling.g
+	swelling = g and { g = g, s = s } or nil
+	if painted then
+		for i = 1, painted.n do
+			local gi = painted.groups[i]
+			if gi and (gi == g or gi == old) then
+				ns.Safe(DrawAt, i)
+			end
+		end
+	end
+end
+
+-- The group swelling now, and how far (for the tests).
+function BagBorders.Swelling()
+	return swelling and swelling.g, swelling and swelling.s
+end
+
+-- Group g's buttons in the last layout, each { button, col, row } on the bag's grid (row 0 at the top), for a glint
+-- to cross (Motion.lua); none when no borders are drawn.
+function BagBorders.Cells(g)
+	local out = {}
+	if not painted then
+		return out
+	end
+	for i = 1, painted.n do
+		if painted.groups[i] == g then
+			local at = i + painted.lead - 1
+			out[#out + 1] = { button = shown.list[i], col = at % ns.Borders.COLS, row = math.floor(at / ns.Borders.COLS) }
+		end
+	end
+	return out
+end
+
+-- The groups in the last layout, each once (nil when none are drawn).
+function BagBorders.Groups()
+	if not painted then
+		return nil
+	end
+	local seen, out = {}, {}
+	for i = 1, painted.n do
+		local g = painted.groups[i]
+		if g and not seen[g] then
+			seen[g] = true
+			out[#out + 1] = g
+		end
+	end
+	return out
+end
+
+-- The bag, shown and not pointed at.
+function BagBorders.Resting()
+	return bag ~= nil and bag:IsShown() and not bag:IsMouseOver()
+end
+
 -- At login (BagView.Setup): the bag closing puts the lit group out.
 function BagBorders.Setup(frame)
+	bag = frame
 	if frame.HookScript then
 		frame:HookScript("OnHide", function()
 			holding = nil

@@ -146,13 +146,13 @@ do
 	S.Delete(c1)
 	S.PurgeDeleted()
 	for _, p in ipairs(db.profiles) do assert(p ~= c1, "a deleted profile stayed") end
-	-- A look taken out: loading keeps the current look, the rest loads.
+	-- A look taken out, at rest or on hover: loading keeps the current look, the rest loads.
 	local gone = { id = 900, name = "Gone", order = Order(1, 3), options = { categoryBorders = "stripes",
-		categoryBordersShow = "hover" }, undo = { back = {}, ahead = {} } }
+		hoverLook = "stripes", hoverEffects = { breathe = true } }, undo = { back = {}, ahead = {} } }
 	table.insert(db.profiles, gone)
-	db.categoryBorders = "glow"
+	db.categoryBorders, db.hoverLook = "glow", "tray"
 	S.Load(gone)
-	assert(First() == 3 and db.categoryBorders == "glow" and db.categoryBordersShow == "hover",
+	assert(First() == 3 and db.categoryBorders == "glow" and db.hoverLook == "tray" and db.hoverEffects.breathe,
 		"a missing look didn't keep the current one, or the rest didn't load")
 	-- The next session: the character's profile put in place, its history with it.
 	local R2, rns2 = Load()

@@ -73,6 +73,9 @@ function Glow.Draw(p, shape, c, how)
 	elseif how.faded then
 		a, glowA = FADED_LINE_A, FADED_GLOW_A
 	end
+	if not how.quiet then
+		a, glowA = B.Breath(a, how, 1, 1), B.Breath(glowA, how, LIT_GLOW_A, STRONG_GLOW_A)
+	end
 	B.PlaceSides(p, B.LineEnds(shape, LINE_W, LINE_AT), -LINE_AT)
 	B.DrawCorners(p.corners, shape, LINE_W, LINE_AT, c, a)
 	local tb, lr = Glow.Ends(shape, "glowTB"), Glow.Ends(shape, "glowLR")

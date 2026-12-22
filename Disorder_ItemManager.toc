@@ -34,6 +34,9 @@ View/Looks/Glow.lua
 View/Looks/Glass.lua
 View/Looks/BorderedGlass.lua
 View/Looks/Tray.lua
+View/Effects/Brighten.lua
+View/Effects/Breathe.lua
+View/Effects/Glint.lua
 Panel/Adding/Popup.lua
 Panel/Adding/Choices.lua
 Panel/Adding/Menu.lua
@@ -46,6 +49,7 @@ View/NewItems.lua
 View/BagBorders.lua
 View/BagView.lua
 View/BagLive.lua
+View/Motion.lua
 Panel/DragCopy.lua
 Panel/Carry.lua
 Panel/SortingView.lua

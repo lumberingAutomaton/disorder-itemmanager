@@ -1,6 +1,6 @@
 -- CustomEditor: the custom rule chip let go on the list: a small editor beside the pointer (a popup:
--- Popup.lua) in place of the menu. Look in Name and/or Tooltip; starts with, contains, ends with; how many items match,
--- marked in the bag while typing; its add button. Cancelled as the menu is: a click outside,
+-- Popup.lua) in place of the menu. Searching the name and/or the tooltip; starts with, contains, ends with; how many
+-- items match, marked in the bag while typing; its add button. Cancelled as the menu is: a click outside,
 -- right-click on it, or Escape.
 
 local _, ns = ...
@@ -124,7 +124,7 @@ local function Build()
 		fs:SetText(text)
 		return fs
 	end
-	-- Look in: Name, Tooltip.
+	-- Where to search: the name, the tooltip.
 	local y = -26
 	Label("Look in", y - 2)
 	local function Tick(text, x)
